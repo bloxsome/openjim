@@ -127,6 +127,31 @@ test('a failed reload in the background does not make the till forget a payment 
   await expect(row(owner, 'Water')).toHaveCount(2);
 });
 
+test('the location cannot be changed while a payment is unresolved or at the reader', async ({ owner, gym }) => {
+  await gym.addReader(await shop(gym), 'fake-reader-wait', 'Slow reader');
+  await gym.addLocation('Second Floor');
+  await owner.goto('/till');
+  const location = owner.getByLabel('Location');
+  await location.selectOption({ label: 'Main Floor' });
+  await key(owner, 'Water').click();
+  await expect(location).toBeEnabled();
+  await loseNextAnswer(owner, '/orgs/*/sales');
+  await pay(owner, 'Cash').click();
+  await expect(cart(owner)).toContainText('It is not known whether this was sold');
+  await expect(location).toBeDisabled();
+  await pay(owner, 'Check again').click();
+  await expect(cart(owner).getByRole('heading', { name: 'Sold for $2.50' })).toBeVisible();
+  await expect(location).toBeEnabled();
+
+  await key(owner, 'Water').click();
+  await pay(owner, 'Take $2.50 on Slow reader').click();
+  await expect(cart(owner)).toContainText('Waiting for the card');
+  await expect(location).toBeDisabled();
+  await pay(owner, 'Cancel the payment').click();
+  await expect(cart(owner).getByRole('heading', { name: 'Not sold' })).toBeVisible();
+  await expect(location).toBeEnabled();
+});
+
 test('a declined card sells nothing, and another way to pay does', async ({ owner, gym }) => {
   await shop(gym);
   const { id } = await gym.addPerson('Dora', 'Declined');
