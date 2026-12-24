@@ -1,6 +1,6 @@
 import type { api } from '@openjim/contracts';
 import type { ChargeResult, DeclineReason } from '@openjim/provider-kit';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, count, eq, gt } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
 import { invoices, payments, people, plans, subscriptions } from '../../db/schema.js';
@@ -208,6 +208,19 @@ export async function markInvoicePaid(deps: BillingDeps, orgId: string, invoiceI
   });
 }
 
+/** How many cards a member can try on an overdue membership in a day without staff. */
+const MEMBER_CARDS_PER_DAY = 5;
+
+/** Every change of the method of an overdue membership charges it at once. The membership must be locked. */
+export async function assertFewCardsTried(tx: Tx, subscriptionId: string, now: Date): Promise<void> {
+  const [recent] = await tx
+    .select({ n: count() })
+    .from(payments)
+    .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
+    .where(and(eq(invoices.subscriptionId, subscriptionId), eq(payments.methodChangedBy, 'member'), gt(payments.createdAt, new Date(now.getTime() - 86_400_000))));
+  if (recent!.n >= MEMBER_CARDS_PER_DAY) throw new HttpError(429, 'rate_limited', 'That was a lot of payment methods for one day. Try again tomorrow or ask the gym');
+}
+
 /**
  * Charge an open invoice now with the payment method of its subscription or appointment. Counts as
  * an attempt, so a failure moves the invoice along the retry schedule.
@@ -230,6 +243,8 @@ export async function retryInvoice(deps: BillingDeps, orgId: string, invoiceId: 
     if (await isSettling(tx, invoice.id)) throw conflict('A payment for this invoice is still being processed');
     const interrupted = await interruptedAttempt(tx, invoice);
     if (interrupted) return { attempt: interrupted, replay: true };
+    // Checked again here: requests sent at once have all passed the check before the method was changed.
+    if (sub && methodChangedBy === 'member') await assertFewCardsTried(tx, sub.id, now);
     return { attempt: await startAttempt(tx, invoice, methodId, true, methodChangedBy), replay: false };
   });
   const result = await collect(deps, attempt, now);

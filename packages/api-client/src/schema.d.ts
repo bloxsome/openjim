@@ -10427,7 +10427,7 @@ export interface paths {
         get?: never;
         /**
          * Change the payment method my membership is charged to
-         * @description An overdue invoice is charged to it at once. If that fails, the retry schedule goes on from where it was.
+         * @description An overdue invoice is charged to it at once. If that fails, the retry schedule goes on from where it was. While one is overdue, this can be done five times a day.
          */
         put: {
             parameters: {
@@ -10544,6 +10544,20 @@ export interface paths {
                 };
                 /** @description Default Response */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };

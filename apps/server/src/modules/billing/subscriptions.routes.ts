@@ -10,7 +10,7 @@ import { conflict, forbidden, notFound } from '../../lib/errors.js';
 import { usableMethod } from '../families/relations.js';
 import { toInvoices } from './invoices.js';
 import { requirePerson } from './person.js';
-import { firstCharge, purchase, retryInvoice } from './purchasing.js';
+import { assertFewCardsTried, firstCharge, purchase, retryInvoice } from './purchasing.js';
 import { forMember, loadSubscriptions, paidWithMethodOf } from './subscription-views.js';
 import { cancelSubscription, resumeSubscription } from './subscriptions.js';
 
@@ -85,6 +85,7 @@ export const subscriptionRoutes =
           .select({ id: invoices.id })
           .from(invoices)
           .where(and(eq(invoices.subscriptionId, sub.id), eq(invoices.status, 'open')));
+        if (open && chosenBy) await assertFewCardsTried(tx, sub.id, now);
         return open?.id;
       });
       if (overdueInvoiceId) {
@@ -310,10 +311,10 @@ export const subscriptionRoutes =
         schema: {
           tags: ['subscriptions'],
           summary: 'Change the payment method my membership is charged to',
-          description: 'An overdue invoice is charged to it at once. If that fails, the retry schedule goes on from where it was.',
+          description: 'An overdue invoice is charged to it at once. If that fails, the retry schedule goes on from where it was. While one is overdue, this can be done five times a day.',
           params: SubscriptionParams,
           body: api.ChangePaymentMethodBody,
-          response: { 200: api.Subscription, 409: api.ErrorResponse, ...memberErrors },
+          response: { 200: api.Subscription, 409: api.ErrorResponse, 429: api.ErrorResponse, ...memberErrors },
         },
       },
       async (req) => {
