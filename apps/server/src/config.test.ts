@@ -43,4 +43,15 @@ describe('configuration', () => {
     expect(loadConfig({ DATABASE_URL, NODE_ENV, SYSTEM_SENDER_ALLOWS_MARKETING: 'true' }).systemSender.allowsMarketing).toBe(true);
     expect(loadConfig({ DATABASE_URL, SYSTEM_SENDER_ALLOWS_MARKETING: 'false' }).systemSender.allowsMarketing).toBe(false);
   });
+
+  it.each<[string, Record<string, string>, string[]]>([
+    ['email', { SYSTEM_EMAIL_PROVIDER: 'resend' }, ['SYSTEM_EMAIL_FROM', 'RESEND_API_KEY', 'RESEND_WEBHOOK_SECRET']],
+    ['SMS', { SYSTEM_SMS_PROVIDER: 'twilio' }, ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_SENDER']],
+  ])('names what the chosen %s sender still needs, in development too', (_, chosen, needed) => {
+    const complete: Record<string, string> = { DATABASE_URL, ...chosen, ...Object.fromEntries(needed.map((name) => [name, 'x'])) };
+    for (const NODE_ENV of ['', 'development', 'production']) {
+      expect(() => loadConfig({ ...complete, NODE_ENV })).not.toThrow();
+      for (const name of needed) expect(() => loadConfig({ ...complete, NODE_ENV, [name]: '' })).toThrow(`at ${name}`);
+    }
+  });
 });

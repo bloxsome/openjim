@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const Env = z.object({
+const Settings = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.string().min(1),
   HOST: z.string().default('0.0.0.0'),
@@ -46,6 +46,23 @@ const Env = z.object({
    * default in production: one gym's spam complaints would hurt every gym's mail.
    */
   SYSTEM_SENDER_ALLOWS_MARKETING: z.enum(['true', 'false']).optional(),
+});
+type Setting = keyof z.infer<typeof Settings>;
+
+/** What a provider needs to work as the installation's own sender. */
+const SENDER_NEEDS: Record<string, Setting[]> = {
+  resend: ['SYSTEM_EMAIL_FROM', 'RESEND_API_KEY', 'RESEND_WEBHOOK_SECRET'],
+  twilio: ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_SENDER'],
+};
+
+/** Settings that are fine one by one can still make no sense together. */
+const Env = Settings.superRefine((e, ctx) => {
+  const refuse = (setting: Setting, message: string) => ctx.addIssue({ code: 'custom', path: [setting], message });
+  for (const chosen of ['SYSTEM_EMAIL_PROVIDER', 'SYSTEM_SMS_PROVIDER'] as const) {
+    for (const needed of SENDER_NEEDS[e[chosen] ?? ''] ?? []) {
+      if (!e[needed]) refuse(needed, `Required because ${chosen} is "${e[chosen]}"`);
+    }
+  }
 });
 
 export type Config = ReturnType<typeof loadConfig>;
