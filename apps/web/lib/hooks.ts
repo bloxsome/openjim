@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { errorMessage, newRequestId, type ApiResult } from './api';
+import { errorCode, errorMessage, newRequestId, type ApiResult } from './api';
 
 export interface Loaded<T> {
   data: T | undefined;
@@ -160,6 +160,10 @@ export function useUnsavedWarning(dirty: boolean, question: string) {
  * The request id of a command that must not be done twice. `idFor(what)` keeps giving the same id until `settle` hears a
  * definite answer or `what` changes: when an answer is lost, or the server could not tell how it went, sending again asks
  * about the same command instead of starting another.
+ *
+ * Leave `what` out of a form that can be corrected between two tries: the server compares the content, and answers
+ * `already_sent` when an earlier try with other content went through. The id stays then too, so that pressing the button
+ * once more cannot do it a second time. Whoever wants that closes the form, looks, and starts again.
  */
 export function useRequestId() {
   const held = useRef<{ what: string; id: string }>(undefined);
@@ -168,7 +172,7 @@ export function useRequestId() {
     return held.current.id;
   }, []);
   const settle = useCallback((result: ApiResult) => {
-    if (result.response.status < 500) held.current = undefined;
+    if (result.response.status < 500 && errorCode(result.error) !== 'already_sent') held.current = undefined;
   }, []);
   return { idFor, settle };
 }

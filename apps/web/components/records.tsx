@@ -34,6 +34,10 @@ export function RecordsView({ of, source }: { of: string; source: RecordsSource 
   const [adding, setAdding] = useState(false);
   const [made, setMade] = useState<LoggedResult['records']>([]);
   const records = useLoad<PersonalRecords>(source.records, [of]);
+  const stopAdding = () => {
+    setAdding(false);
+    records.reload();
+  };
   const { data } = records;
 
   if (open) {
@@ -105,10 +109,10 @@ export function RecordsView({ of, source }: { of: string; source: RecordsSource 
       </Card>
       <ResultLog of={of} source={source} />
       {adding && source.own && (
-        <Modal title="Add a lift" onClose={() => setAdding(false)}>
+        <Modal title="Add a lift" onClose={stopAdding}>
           <AddLiftForm
             own={source.own}
-            onCancel={() => setAdding(false)}
+            onCancel={stopAdding}
             onDone={(next) => {
               setAdding(false);
               setMade(next);
