@@ -153,6 +153,13 @@ export async function lockSession(tx: Tx, sessionId: string): Promise<SessionRow
   return row;
 }
 
+/** Lock several sessions, earliest first as everywhere. Returns the ids of those that exist. */
+export async function lockSessions(tx: Tx, sessionIds: string[]): Promise<string[]> {
+  if (!sessionIds.length) return [];
+  const rows = await tx.select({ id: classSessions.id }).from(classSessions).where(inArray(classSessions.id, sessionIds)).orderBy(asc(classSessions.startsAt), asc(classSessions.id)).for('update');
+  return rows.map((r) => r.id);
+}
+
 export async function assertLocation(tx: Tx, locationId: string): Promise<typeof locations.$inferSelect> {
   const [location] = await tx.select().from(locations).where(eq(locations.id, locationId));
   if (!location) throw badRequest('Unknown location');
