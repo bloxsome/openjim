@@ -3,7 +3,8 @@
   "globalPassThroughEnv": [
     "TEST_DATABASE_URL",
     "DATABASE_URL",
-    "API_URL"
+    "API_URL",
+    "OPENJIM_APP_SCHEME"
   ],
   "tasks": {
     "build": {
@@ -38,7 +39,8 @@
         "^build"
       ],
       "env": [
-        "API_URL"
+        "API_URL",
+        "OPENJIM_APP_SCHEME"
       ],
       "outputs": [
         ".next/**",

@@ -4,9 +4,12 @@ import type { NextConfig } from 'next';
 // cookie is first-party and no CORS configuration is needed.
 const API_URL = process.env.API_URL ?? 'http://localhost:4000';
 
+// The scheme the gym's own build of the mobile app answers to.
+const OPENJIM_APP_SCHEME = process.env.OPENJIM_APP_SCHEME ?? 'openjim';
+
 const nextConfig: NextConfig = {
-  // Compiled into proxy.ts as well, like the rewrite below.
-  env: { API_URL },
+  // Compiled into proxy.ts and the pages, like the rewrite below.
+  env: { API_URL, OPENJIM_APP_SCHEME },
   output: 'standalone',
   // The sidebar's account links sit bottom-left, where the dev indicator would cover them.
   devIndicators: { position: 'bottom-right' },
