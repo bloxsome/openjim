@@ -6,7 +6,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { DateField } from '@/components/DateField';
 import { Segments } from '@/components/Segments';
 import { Button, Card, Choice, Empty, ErrorNotice, Field, Loading, Muted, Screen } from '@/components/ui';
-import { toApiError, unwrap, type BillingSettings, type Subscription } from '@/lib/api';
+import { isOver, toApiError, unwrap, type BillingSettings, type Subscription } from '@/lib/api';
 import { dateIn, dayIn, dayTimeIn, money, shiftDay } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
@@ -83,8 +83,7 @@ function HoldForm({ sub, settings, onDone }: { sub: Subscription; settings: Bill
           }),
         );
       } catch (err) {
-        const { status } = toApiError(err);
-        if (status > 0 && status < 500) requestId.current = undefined;
+        if (isOver(toApiError(err))) requestId.current = undefined;
         // Something may have been booked meanwhile.
         void preview.reload();
         throw err;
