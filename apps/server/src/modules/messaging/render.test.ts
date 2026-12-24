@@ -24,6 +24,7 @@ describe('message rendering', () => {
     const hrefs = (body: string) => [...renderHtml(body, data, frame).matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
     expect(hrefs('[One]({{link.url}}) or [two](https://gym.example/b)')).toEqual(['https://gym.example/a', 'https://gym.example/b']);
     expect(hrefs('[One]({{link.url}}) (works once)')).toEqual(['https://gym.example/a']);
+    expect(hrefs('See [one]({{ link.url }}).')).toEqual(['https://gym.example/a']);
     expect(renderHtml('[Map](https://maps.example/Gym_(Main St))', data, frame)).toMatch(/background:#111827[^>]*>Map<\/a>/);
   });
 
