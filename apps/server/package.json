@@ -1,0 +1,38 @@
+{
+  "name": "@openjim/server",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "tsc -p tsconfig.build.json && cp -r src/db/migrations dist/db/",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "db:migrate": "tsx src/db/migrate.ts",
+    "openapi": "tsx src/openapi.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/swagger": "^9.10.0",
+    "@openjim/checkin-code": "workspace:*",
+    "@openjim/contracts": "workspace:*",
+    "@openjim/email-resend": "workspace:*",
+    "@openjim/payments-square": "workspace:*",
+    "@openjim/payments-stripe": "workspace:*",
+    "@openjim/provider-kit": "workspace:*",
+    "@openjim/sms-twilio": "workspace:*",
+    "@openjim/training": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.10",
+    "fastify-type-provider-zod": "^7.0.0",
+    "pg": "^8.23.1",
+    "pg-boss": "^12.43.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
+  }
+}

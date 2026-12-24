@@ -1,0 +1,46 @@
+import type { ConfigContext, ExpoConfig } from 'expo/config';
+
+/**
+ * A gym's branded app is this same code with different values here.
+ * Set these in the build environment (or an .env file) per gym:
+ *
+ *   OPENJIM_APP_NAME      name under the icon            (default "OpenJim")
+ *   OPENJIM_APP_SLUG      Expo project slug              (default "openjim")
+ *   OPENJIM_APP_ID        bundle id / Android package    (default "org.openjim.app")
+ *   OPENJIM_BRAND_COLOR   primary color, hex             (default from @openjim/ui)
+ *   EXPO_PUBLIC_API_URL   the gym's OpenJim server       (default http://localhost:4000)
+ */
+export default ({ config }: ConfigContext): ExpoConfig => {
+  const appId = process.env.OPENJIM_APP_ID ?? 'org.openjim.app';
+  return {
+    ...config,
+    name: process.env.OPENJIM_APP_NAME ?? 'OpenJim',
+    slug: process.env.OPENJIM_APP_SLUG ?? 'openjim',
+    scheme: 'openjim',
+    version: '0.0.0',
+    orientation: 'default',
+    icon: './assets/icon.png',
+    userInterfaceStyle: 'light',
+    ios: { supportsTablet: true, bundleIdentifier: appId },
+    android: {
+      package: appId,
+      adaptiveIcon: {
+        backgroundColor: '#E6F4FE',
+        foregroundImage: './assets/android-icon-foreground.png',
+        backgroundImage: './assets/android-icon-background.png',
+        monochromeImage: './assets/android-icon-monochrome.png',
+      },
+    },
+    web: { favicon: './assets/favicon.png', bundler: 'metro', output: 'single' },
+    plugins: [
+      'expo-router',
+      'expo-secure-store',
+      [
+        'expo-camera',
+        // Only pictures are looked at, for the codes in them; without these two the plugin would also ask for the microphone.
+        { cameraPermission: 'Staff scan the check-in codes and cards of members with the camera.', microphonePermission: false, recordAudioAndroid: false },
+      ],
+    ],
+    extra: { brandColor: process.env.OPENJIM_BRAND_COLOR ?? null },
+  };
+};

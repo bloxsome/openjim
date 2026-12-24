@@ -1,0 +1,135 @@
+import type { DomainEvent } from '@openjim/contracts';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createDatabase, type Database } from './db/client.js';
+import { orgs } from './db/schema.js';
+import { emit } from './events/outbox.js';
+import type { EventSubscriber } from './events/subscribers.js';
+import type { JobDeps } from './jobs/index.js';
+import { createTestDatabase, type TestDatabase } from './test/databases.js';
+import { unique } from './test/harness.js';
+import { startWorker, type Worker, type WorkerOptions } from './worker.js';
+
+// A database of its own: a worker takes every organization's events.
+let scratch: TestDatabase;
+let db: Database;
+let orgId: string;
+beforeAll(async () => {
+  scratch = await createTestDatabase();
+  db = createDatabase(scratch.url);
+  const [org] = await db.system.insert(orgs).values({ name: 'Iron Works', slug: 'iron-works' }).returning();
+  orgId = org!.id;
+});
+afterAll(async () => {
+  await db.close();
+  await scratch.drop();
+});
+
+let workers: Worker[];
+const log = { info: vi.fn<WorkerOptions['log']['info']>(), error: vi.fn<WorkerOptions['log']['error']>() };
+beforeEach(() => {
+  workers = [];
+  vi.clearAllMocks();
+});
+afterEach(async () => {
+  await Promise.all(workers.map((w) => w.stop()));
+});
+
+async function start(options: Partial<WorkerOptions>): Promise<Worker> {
+  const worker = await startWorker({ databaseUrl: scratch.url, db, subscribers: [], relayIntervalMs: 0, log, ...options });
+  workers.push(worker);
+  return worker;
+}
+const rename = (name: string) => emit(db.system, orgId, 'org.updated', { orgId, name });
+const waiting = async () => (await db.pool.query('select 1 from outbox_events where dispatched_at is null')).rowCount;
+const collector = (received: string[], handle?: (event: DomainEvent) => void): EventSubscriber => ({
+  name: `test-${unique()}`,
+  events: ['org.updated'],
+  async handle(event) {
+    handle?.(event);
+    received.push((event.payload as { name: string }).name);
+  },
+});
+const soon = { timeout: 20_000 };
+
+describe('worker', () => {
+  it('relays new events by itself, each once although two workers poll', async () => {
+    const received: string[] = [];
+    const subscriber = collector(received);
+    await start({ subscribers: [subscriber], relayIntervalMs: 20 });
+    await start({ subscribers: [subscriber], relayIntervalMs: 20 });
+    const names = Array.from({ length: 150 }, (_, i) => `Name ${i}`);
+    for (const name of names) await rename(name);
+    await expect.poll(() => received.length, soon).toBeGreaterThanOrEqual(names.length);
+    expect([...received].sort()).toEqual([...names].sort());
+    expect(await waiting()).toBe(0);
+  }, 30_000);
+
+  it('delivers again to a subscriber that failed, without holding up the others', async () => {
+    const steady: string[] = [];
+    const shaky: string[] = [];
+    let attempts = 0;
+    const failOnce = () => {
+      if (++attempts === 1) throw new Error('not now');
+    };
+    const worker = await start({ subscribers: [collector(shaky, failOnce), collector(steady)] });
+    await rename('Steel Works');
+    expect(await worker.relayNow()).toBe(1);
+    await expect.poll(() => steady, soon).toEqual(['Steel Works']);
+    await expect.poll(() => shaky, soon).toEqual(['Steel Works']);
+    expect(attempts).toBe(2);
+  }, 30_000);
+
+  it('keeps events when they cannot be queued', async () => {
+    const worker = await start({ subscribers: [collector([])] });
+    await worker.stop();
+    workers = [];
+    await rename('Kept');
+    await expect(worker.relayNow()).rejects.toThrow();
+    expect(await waiting()).toBe(1);
+
+    const received: string[] = [];
+    await (await start({ subscribers: [collector(received)] })).relayNow();
+    await expect.poll(() => received, soon).toEqual(['Kept']);
+  }, 30_000);
+
+  it('goes on after a failed delivery round, never runs two at once, and lets the last one finish', async () => {
+    let rounds = 0;
+    let running = 0;
+    let most = 0;
+    let release = () => {};
+    const worker = await start({
+      relayIntervalMs: 5,
+      async deliverMessages() {
+        rounds++;
+        if (rounds === 1) throw new Error('database gone');
+        most = Math.max(most, ++running);
+        await new Promise<void>((resolve) => (release = resolve));
+        running--;
+        return 1;
+      },
+    });
+    await expect.poll(() => rounds, soon).toBe(2);
+    expect(log.error).toHaveBeenCalledWith({ err: new Error('database gone') }, 'message delivery failed');
+    release();
+    await expect.poll(() => rounds, soon).toBe(3);
+    let stopped = false;
+    const stopping = worker.stop().then(() => (stopped = true));
+    workers = [];
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(stopped).toBe(false);
+    release();
+    await stopping;
+    expect({ running, most, rounds }).toEqual({ running: 0, most: 1, rounds: 3 });
+  }, 30_000);
+
+  it('runs scheduled jobs from the queue', async () => {
+    const run = vi.fn(async () => undefined);
+    const name = `test-${unique()}`;
+    const jobDeps = { db } as JobDeps;
+    await start({ jobs: [{ name, cron: '* * * * *', run }], jobDeps });
+    expect((await db.pool.query('select cron from pgboss.schedule where name = $1', [`jobs.${name}`])).rows).toEqual([{ cron: '* * * * *' }]);
+    // What the schedule does when its minute comes.
+    await db.pool.query('insert into pgboss.job (name, policy) values ($1, $2)', [`jobs.${name}`, 'singleton']);
+    await expect.poll(() => run.mock.calls, soon).toEqual([[jobDeps, expect.any(Date)]]);
+  }, 30_000);
+});

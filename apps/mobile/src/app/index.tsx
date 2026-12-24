@@ -1,0 +1,31 @@
+import { Redirect } from 'expo-router';
+import { Text } from 'react-native';
+import { NoGym } from '@/components/NoGym';
+import { Button, Centered, Loading } from '@/components/ui';
+import { openingMode } from '@/lib/mode';
+import { useSession } from '@/lib/session';
+import { theme } from '@/lib/theme';
+
+export default function Index() {
+  const { me, mode, selectMode } = useSession();
+  if (me === undefined) return <Loading />;
+  if (me === null) return <Redirect href="/sign-in" />;
+  switch (openingMode(me, mode)) {
+    case 'member':
+      return <Redirect href="/schedule" />;
+    case 'staff':
+      return <Redirect href="/staff" />;
+    case 'none':
+      return <NoGym />;
+    case 'choose':
+      return (
+        <Centered title="How do you want to use the app?">
+          <Text style={{ fontSize: theme.font.size.md, lineHeight: 22, color: theme.color.text }}>
+            You work at a gym and are a member of one. You can switch at any time, in your profile or account.
+          </Text>
+          <Button label="As staff" onPress={() => void selectMode('staff')} />
+          <Button label="As a member" variant="secondary" onPress={() => void selectMode('member')} />
+        </Centered>
+      );
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "@openjim/checkin-code",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./qr": { "types": "./dist/qr.d.ts", "default": "./dist/qr.js" },
+    "./scan": { "types": "./dist/scan.d.ts", "default": "./dist/scan.js" },
+    "./reading": { "types": "./dist/reading.d.ts", "default": "./dist/reading.js" },
+    "./camera": { "types": "./dist/camera.d.ts", "default": "./dist/camera.js" }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "qr": "^0.7.2"
+  }
+}

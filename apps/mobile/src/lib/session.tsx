@@ -1,0 +1,198 @@
+import { createApiClient, type ApiClient } from '@openjim/api-client';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { unwrap, type Gym, type Me, type SessionResponse, type StaffGym } from './api';
+import { forgetFamily } from './family';
+import type { Mode } from './mode';
+import { storage } from './storage';
+
+const TOKEN_KEY = 'openjim.session';
+const GYM_KEY = 'openjim.gym';
+const STAFF_GYM_KEY = 'openjim.staffGym';
+const MODE_KEY = 'openjim.mode';
+const ME_KEY = 'openjim.me';
+export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
+
+/**
+ * Who was signed in last, for a start without a connection. Kept small, because the keychain takes about 2 KB per entry.
+ * Staff memberships are left out: everything staff do needs the server.
+ */
+async function remember({ user, memberOf }: Me): Promise<void> {
+  await storage.set(ME_KEY, JSON.stringify({ user, memberships: [], memberOf: memberOf.slice(0, 5) })).catch(() => undefined);
+}
+async function remembered(): Promise<Me | null> {
+  try {
+    return JSON.parse((await storage.get(ME_KEY)) ?? 'null') as Me | null;
+  } catch {
+    return null;
+  }
+}
+
+/** Leave nothing of whoever was signed in on this device. */
+async function forget(memberOf: Gym[]): Promise<void> {
+  const gyms = new Set([...memberOf, ...((await remembered())?.memberOf ?? [])].map((g) => g.orgId));
+  await Promise.all([...[TOKEN_KEY, ME_KEY].map((key) => storage.remove(key).catch(() => undefined)), ...[...gyms].map(forgetFamily)]);
+}
+
+export interface JoinInput {
+  slug: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
+  inviteCode?: string;
+  /** The member asked for news and offers. Left out unless they did. */
+  marketingOptIn?: boolean;
+}
+
+type Acting = { orgId: string; personId: string } | undefined;
+
+interface Session {
+  api: ApiClient;
+  /** From now on the member routes of that gym are asked about this child. */
+  actFor(child: Acting): void;
+  /** undefined while the stored session is being restored. */
+  me: Me | null | undefined;
+  /** The gym the member is looking at: the remembered choice, else the first one. */
+  gym: Gym | undefined;
+  selectGym(orgId: string): Promise<void>;
+  /** The gym they work at that is shown in staff mode: the remembered choice, else the first one. */
+  staffGym: StaffGym | undefined;
+  selectStaffGym(orgId: string): Promise<void>;
+  /** The side of the app chosen on this device; see `openingMode` for what it means for this account. */
+  mode: Mode | null;
+  selectMode(mode: Mode): Promise<void>;
+  /** The server could not be asked at the start, so `me` is what this device remembers. */
+  offline: boolean;
+  /** Both throw an ApiError with the server's message when refused. */
+  signIn(email: string, password: string): Promise<void>;
+  join(input: JoinInput): Promise<void>;
+  signOut(): Promise<void>;
+  /** Look again at who is signed in, e.g. whether the email was confirmed meanwhile. Keeps what is known if that fails. */
+  refreshMe(): Promise<void>;
+}
+
+const SessionContext = createContext<Session | null>(null);
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const token = useRef<string | null>(null);
+  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [gymId, setGymId] = useState<string | null>(null);
+  const [staffGymId, setStaffGymId] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode | null>(null);
+  const [offline, setOffline] = useState(false);
+  const acting = useRef<Acting>(undefined);
+  const api = useMemo(
+    () => createApiClient({ baseUrl: API_URL, getToken: () => token.current, actingFor: (orgId) => (acting.current?.orgId === orgId ? acting.current.personId : undefined) }),
+    [],
+  );
+  const actFor = useCallback((child: Acting) => {
+    acting.current = child;
+  }, []);
+
+  const know = useCallback((known: Me) => {
+    setMe(known);
+    setOffline(false);
+    void remember(known);
+  }, []);
+
+  useEffect(() => {
+    void (async () => {
+      const [storedToken, storedGym, storedStaffGym, storedMode] = await Promise.all([TOKEN_KEY, GYM_KEY, STAFF_GYM_KEY, MODE_KEY].map((key) => storage.get(key))).catch(() => []);
+      token.current = storedToken ?? null;
+      setGymId(storedGym ?? null);
+      setStaffGymId(storedStaffGym ?? null);
+      setMode(storedMode === 'member' || storedMode === 'staff' ? storedMode : null);
+      if (!token.current) return setMe(null);
+      const { data, response } = await api.GET('/v1/me').catch(() => ({ data: undefined, response: undefined }));
+      if (data) return know(data);
+      if (response?.status === 401) {
+        token.current = null;
+        await forget([]);
+        return setMe(null);
+      }
+      // The server cannot be asked. Whoever was signed in still is: at the gym's door they need their check-in code, not a sign-in form.
+      setOffline(true);
+      setMe(await remembered());
+    })();
+  }, [api, know]);
+
+  const selectMode = useCallback(async (chosen: Mode) => {
+    setMode(chosen);
+    await storage.set(MODE_KEY, chosen).catch(() => undefined);
+  }, []);
+
+  const accept = useCallback(async (session: SessionResponse, preferOrgId?: string) => {
+    token.current = session.token;
+    await storage.set(TOKEN_KEY, session.token);
+    if (preferOrgId) {
+      setGymId(preferOrgId);
+      await storage.set(GYM_KEY, preferOrgId);
+    }
+    // The sign-in answer does not say whether the email is confirmed; signing in still works if asking fails.
+    const { data } = await api.GET('/v1/me').catch(() => ({ data: undefined }));
+    know(data ?? { user: session.user, memberships: session.memberships, memberOf: session.memberOf });
+  }, [api, know]);
+
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      await accept(await unwrap(api.POST('/v1/auth/login', { body: { email, password } })));
+    },
+    [api, accept],
+  );
+
+  const join = useCallback(
+    async ({ slug, inviteCode, ...rest }: JoinInput) => {
+      const session = await unwrap(
+        api.POST('/v1/public/orgs/{slug}/join', {
+          params: { path: { slug } },
+          body: { ...rest, ...(inviteCode ? { inviteCode } : {}) },
+        }),
+      );
+      // Whoever has just joined a gym wants to see it, also on a phone last used for work.
+      await selectMode('member');
+      await accept(session, session.memberOf.find((g) => g.orgSlug === slug)?.orgId);
+    },
+    [api, accept, selectMode],
+  );
+
+  const signOut = useCallback(async () => {
+    // The local session ends even if the server cannot be reached; the token then simply expires there.
+    await api.POST('/v1/auth/logout').catch(() => undefined);
+    token.current = null;
+    await forget(me?.memberOf ?? []);
+    setMe(null);
+  }, [api, me]);
+
+  const refreshMe = useCallback(async () => {
+    const asked = token.current;
+    if (!asked) return;
+    const { data } = await api.GET('/v1/me').catch(() => ({ data: undefined }));
+    // Ignore an answer that arrives after signing out.
+    if (data && token.current === asked) know(data);
+  }, [api, know]);
+
+  const selectGym = useCallback(async (orgId: string) => {
+    setGymId(orgId);
+    await storage.set(GYM_KEY, orgId);
+  }, []);
+
+  const selectStaffGym = useCallback(async (orgId: string) => {
+    setStaffGymId(orgId);
+    await storage.set(STAFF_GYM_KEY, orgId);
+  }, []);
+
+  const gym = useMemo(() => me?.memberOf.find((g) => g.orgId === gymId) ?? me?.memberOf[0], [me, gymId]);
+  const staffGym = useMemo(() => me?.memberships.find((m) => m.org.id === staffGymId) ?? me?.memberships[0], [me, staffGymId]);
+
+  const value = useMemo(
+    () => ({ api, actFor, me, gym, selectGym, staffGym, selectStaffGym, mode, selectMode, offline, signIn, join, signOut, refreshMe }),
+    [api, actFor, me, gym, selectGym, staffGym, selectStaffGym, mode, selectMode, offline, signIn, join, signOut, refreshMe],
+  );
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
+export function useSession(): Session {
+  const session = useContext(SessionContext);
+  if (!session) throw new Error('useSession must be used inside SessionProvider');
+  return session;
+}

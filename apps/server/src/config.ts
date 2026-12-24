@@ -1,0 +1,87 @@
+import { z } from 'zod';
+
+const Env = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  DATABASE_URL: z.string().min(1),
+  HOST: z.string().default('0.0.0.0'),
+  PORT: z.coerce.number().int().default(4000),
+  /** api: HTTP only. worker: jobs only. all: both in one process (small installs). */
+  ROLE: z.enum(['api', 'worker', 'all']).default('all'),
+  /** Comma-separated origins allowed to send cookie-authenticated writes. */
+  WEB_ORIGINS: z.string().default('http://localhost:3000'),
+  SESSION_TTL_DAYS: z.coerce.number().int().positive().default(30),
+  /** Sign-in and registration attempts allowed per client address per minute. */
+  AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(10),
+  /**
+   * Which proxies in front of this API to believe about a caller's address: how many there are,
+   * or their addresses (comma-separated). Unset = none, because anyone can send the header.
+   */
+  TRUST_PROXY: z.string().optional(),
+  LOG_LEVEL: z.string().default('info'),
+  /** 32 random bytes, base64. Encrypts payment provider keys at rest. Required to connect Stripe. */
+  SECRETS_KEY: z.string().optional(),
+  /** Where this API is reachable from the internet; used to show each gym its webhook address. */
+  PUBLIC_API_URL: z.string().url().optional(),
+  /** Comma-separated URL schemes of mobile apps that a hosted payment form may return to. */
+  APP_RETURN_SCHEMES: z.string().default('openjim'),
+  /** Where people open the web app; links in messages point here. Defaults to the first of WEB_ORIGINS. */
+  PUBLIC_WEB_URL: z.string().url().optional(),
+  /** Where the source code of this installation is. If you changed OpenJim, its license has you offer your version to everyone who uses it. */
+  SOURCE_URL: z.url({ protocol: /^https?$/ }).default('https://github.com/bloxsome/openjim'),
+  /**
+   * The installation's own sender: password resets always use it, and gyms
+   * without their own account send through it. Development uses in-memory fakes.
+   */
+  SYSTEM_EMAIL_PROVIDER: z.string().optional(),
+  SYSTEM_EMAIL_FROM: z.string().optional(),
+  SYSTEM_SMS_PROVIDER: z.string().optional(),
+  RESEND_API_KEY: z.string().optional(),
+  RESEND_WEBHOOK_SECRET: z.string().optional(),
+  TWILIO_ACCOUNT_SID: z.string().optional(),
+  TWILIO_AUTH_TOKEN: z.string().optional(),
+  /** A phone number (+15551234567) or messaging service (MG…). */
+  TWILIO_SENDER: z.string().optional(),
+  /**
+   * Whether gyms may send marketing through the installation's sender. Off by
+   * default in production: one gym's spam complaints would hurt every gym's mail.
+   */
+  SYSTEM_SENDER_ALLOWS_MARKETING: z.enum(['true', 'false']).optional(),
+});
+
+export type Config = ReturnType<typeof loadConfig>;
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
+  // Docker compose passes unset variables as empty strings.
+  const parsed = Env.safeParse(Object.fromEntries(Object.entries(env).filter(([, v]) => v !== '')));
+  if (!parsed.success) {
+    throw new Error(`Invalid configuration:\n${z.prettifyError(parsed.error)}`);
+  }
+  const e = parsed.data;
+  const webOrigins = e.WEB_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean);
+  const production = e.NODE_ENV === 'production';
+  return {
+    env: e.NODE_ENV,
+    databaseUrl: e.DATABASE_URL,
+    host: e.HOST,
+    port: e.PORT,
+    role: e.ROLE,
+    webOrigins,
+    sessionTtlDays: e.SESSION_TTL_DAYS,
+    authRateLimitPerMinute: e.AUTH_RATE_LIMIT_PER_MINUTE,
+    trustProxy: e.TRUST_PROXY === undefined ? false : /^\d+$/.test(e.TRUST_PROXY) ? Number(e.TRUST_PROXY) : e.TRUST_PROXY,
+    logLevel: e.LOG_LEVEL,
+    secretsKey: e.SECRETS_KEY || undefined,
+    publicApiUrl: (e.PUBLIC_API_URL ?? `http://localhost:${e.PORT}`).replace(/\/+$/, ''),
+    publicWebUrl: (e.PUBLIC_WEB_URL ?? webOrigins[0] ?? 'http://localhost:3000').replace(/\/+$/, ''),
+    sourceUrl: e.SOURCE_URL,
+    systemSender: {
+      emailProvider: e.SYSTEM_EMAIL_PROVIDER || (production ? undefined : 'fake-email'),
+      emailFrom: e.SYSTEM_EMAIL_FROM || (production ? undefined : 'openjim@localhost.test'),
+      smsProvider: e.SYSTEM_SMS_PROVIDER || (production ? undefined : 'fake-sms'),
+      resend: { apiKey: e.RESEND_API_KEY, webhookSecret: e.RESEND_WEBHOOK_SECRET } as Record<string, string | undefined>,
+      twilio: { accountSid: e.TWILIO_ACCOUNT_SID, authToken: e.TWILIO_AUTH_TOKEN, sender: e.TWILIO_SENDER } as Record<string, string | undefined>,
+      allowsMarketing: e.SYSTEM_SENDER_ALLOWS_MARKETING ? e.SYSTEM_SENDER_ALLOWS_MARKETING === 'true' : !production,
+    },
+    appReturnSchemes: e.APP_RETURN_SCHEMES.split(',').map((o) => o.trim().toLowerCase()).filter(Boolean),
+  };
+}

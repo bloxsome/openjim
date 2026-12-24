@@ -1,0 +1,150 @@
+import { and, asc, eq, gt, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
+import { appointmentBookings, appointments, appointmentTypes } from '../db/schema.js';
+import { payWhenDue } from '../modules/appointments/booking.js';
+import { appointmentData } from '../modules/appointments/messages.js';
+import { moveMoney, paymentsOf, refund, settleCharge } from '../modules/appointments/payment.js';
+import { RECONCILE_AFTER_MS } from '../modules/billing/charging.js';
+import type { ScheduledJob } from './index.js';
+
+/**
+ * Finish what a request left open because the provider did not answer or the
+ * server stopped: bookings whose charge has since been cleared up, and
+ * payments that still have to go back.
+ */
+const settle: ScheduledJob = {
+  name: 'appointments.settle',
+  cron: '*/5 * * * *',
+  async run(deps, now) {
+    const { db, log } = deps;
+    const waiting = await db.system
+      .select({ id: appointmentBookings.id, orgId: appointmentBookings.orgId })
+      .from(appointmentBookings)
+      // Younger ones still have someone waiting for the answer.
+      .where(and(eq(appointmentBookings.awaitingPayment, true), lte(appointmentBookings.createdAt, new Date(now.getTime() - RECONCILE_AFTER_MS))));
+    for (const { id, orgId } of waiting) {
+      try {
+        await db.withOrg(orgId, (tx) => settleCharge(tx, id, { now, waiting: false }));
+      } catch (err) {
+        log.error({ err, job: 'appointments.settle', id }, 'could not settle the payment of an appointment');
+      }
+    }
+    const owed = await db.system
+      .select({ id: appointmentBookings.id, orgId: appointmentBookings.orgId })
+      .from(appointmentBookings)
+      .where(eq(appointmentBookings.refundDue, true));
+    for (const { id, orgId } of owed) {
+      try {
+        await refund(deps, orgId, id);
+      } catch (err) {
+        log.error({ err, job: 'appointments.settle', id }, 'could not return the payment of an appointment');
+      }
+    }
+  },
+};
+
+const WEEK_MS = 7 * 24 * 3_600_000;
+
+/**
+ * Pay for the dates of repeating appointments: those due by charge or invoice, and those that a plan has begun to cover
+ * since it renewed or was bought, soonest first, so that credits go to the next dates. A week ahead, whoever has nothing
+ * that covers a date is told, once for each time it is moved to.
+ */
+const pay: ScheduledJob = {
+  name: 'appointments.pay',
+  cron: '*/15 * * * *',
+  async run(deps, now) {
+    const { db, config, messenger, log } = deps;
+    const due = sql`${appointments.startsAt} <= ${now.toISOString()}::timestamptz + greatest(${appointmentTypes.cancelCutoffMinutes}, 1440) * interval '1 minute'`;
+    const soon = new Date(now.getTime() + WEEK_MS);
+    // Narrows down whom to look at; the rules themselves are applied to each.
+    const mayBeCovered = sql`exists (
+      select 1 from subscriptions s join plans p on p.id = s.plan_id
+      where s.org_id = ${appointmentBookings.orgId} and s.person_id = ${appointmentBookings.personId} and s.status = 'active' and coalesce(s.credits_remaining, 1) > 0
+        and coalesce(s.current_period_end > ${appointments.startsAt}, true) and ${appointments.typeId} = any (p.appointment_type_ids))`;
+    const waiting = await db.system
+      .select({ id: appointmentBookings.id, orgId: appointmentBookings.orgId })
+      .from(appointmentBookings)
+      .innerJoin(appointments, eq(appointments.id, appointmentBookings.appointmentId))
+      .innerJoin(appointmentTypes, eq(appointmentTypes.id, appointments.typeId))
+      .where(
+        and(
+          eq(appointmentBookings.status, 'booked'),
+          isNotNull(appointmentBookings.payWith),
+          or(and(inArray(appointmentBookings.payWith, ['method', 'later']), due), and(eq(appointmentBookings.payWith, 'plan'), or(lte(appointments.startsAt, soon), mayBeCovered))),
+        ),
+      )
+      .orderBy(asc(appointments.startsAt));
+    for (const { id, orgId } of waiting) {
+      try {
+        const after = await db.withOrg(orgId, async (tx) => {
+          const { booking, appointment, ...rest } = await payWhenDue(tx, id, now);
+          // Whoever booked within the last week has just been told.
+          const tell = booking.status === 'booked' && booking.payWith === 'plan' && appointment.startsAt > now && appointment.startsAt <= soon && booking.createdAt <= new Date(appointment.startsAt.getTime() - WEEK_MS);
+          const payment = tell ? (await paymentsOf(tx, [booking])).get(id)! : undefined;
+          if (payment?.kind === 'uncovered') {
+            const { fields, link } = await appointmentData(tx, config, id);
+            const key = 'appointment.uncovered';
+            await messenger.enqueue(tx, orgId, {
+              template: { key },
+              personId: booking.personId,
+              data: { appointment: { ...fields, payment: payment.problem }, link },
+              key: `${key}:${id}:${appointment.startsAt.toISOString()}`,
+            });
+          }
+          return rest;
+        });
+        await moveMoney(deps, orgId, after, now);
+      } catch (err) {
+        log.error({ err, job: 'appointments.pay', id }, 'could not pay for an appointment of a series');
+      }
+    }
+  },
+};
+
+const AHEAD_MS = 24 * 3_600_000;
+
+/** Remind people of an appointment, once for each time it is moved to, the day before. */
+const reminders: ScheduledJob = {
+  name: 'appointments.reminders',
+  cron: '*/15 * * * *',
+  async run({ db, config, messenger, log }, now) {
+    const due = and(
+      eq(appointmentBookings.status, 'booked'),
+      eq(appointmentBookings.awaitingPayment, false),
+      gt(appointments.startsAt, now),
+      lte(appointments.startsAt, new Date(now.getTime() + AHEAD_MS)),
+      // Whoever booked within the last day has just had it in front of them.
+      lte(appointmentBookings.createdAt, sql`${appointments.startsAt} - interval '1 day'`),
+    );
+    const upcoming = await db.system
+      .select({ id: appointmentBookings.id, orgId: appointmentBookings.orgId })
+      .from(appointmentBookings)
+      .innerJoin(appointments, eq(appointments.id, appointmentBookings.appointmentId))
+      .where(due);
+    for (const { id, orgId } of upcoming) {
+      try {
+        await db.withOrg(orgId, async (tx) => {
+          const [still] = await tx
+            .select({ id: appointmentBookings.id })
+            .from(appointmentBookings)
+            .innerJoin(appointments, eq(appointments.id, appointmentBookings.appointmentId))
+            .where(and(eq(appointmentBookings.id, id), due));
+          if (!still) return;
+          const { row, fields, link } = await appointmentData(tx, config, id);
+          for (const key of ['appointment.reminder', 'appointment.reminder_sms']) {
+            await messenger.enqueue(tx, orgId, {
+              template: { key },
+              personId: row.booking.personId,
+              data: { appointment: fields, link },
+              key: `${key}:${id}:${row.appointment.startsAt.toISOString()}`,
+            });
+          }
+        });
+      } catch (err) {
+        log.error({ err, job: 'appointments.reminders', id }, 'could not queue an appointment reminder');
+      }
+    }
+  },
+};
+
+export const appointmentJobs: ScheduledJob[] = [settle, pay, reminders];

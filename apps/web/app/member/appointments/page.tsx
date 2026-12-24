@@ -1,0 +1,47 @@
+'use client';
+
+import { appointmentWhen, BookingStatus, paymentWords } from '@/components/appointments';
+import { BookAppointment, UpcomingAppointments, useMyAppointments, useMyAppointmentTypes } from '@/components/member-appointments';
+import { Card, ErrorNote } from '../../ui';
+
+export default function MemberAppointmentsPage() {
+  const types = useMyAppointmentTypes();
+  const upcoming = useMyAppointments();
+  const all = useMyAppointments(true);
+  const coming = new Set(upcoming.data?.map((a) => a.id));
+  const earlier = (all.data ?? []).filter((a) => upcoming.data && !coming.has(a.id));
+  // Booking and canceling both change what is left on a pack.
+  const refresh = () => {
+    all.reload();
+    types.reload();
+  };
+  return (
+    <div className="space-y-6">
+      <Card title="Upcoming appointments">
+        <UpcomingAppointments appointments={upcoming} types={types.data ?? []} onChanged={refresh} />
+      </Card>
+      <BookAppointment
+        types={types}
+        onBooked={() => {
+          upcoming.reload();
+          refresh();
+        }}
+      />
+      <ErrorNote>{all.error}</ErrorNote>
+      {earlier.length > 0 && (
+        <Card title="Earlier">
+          <ul aria-label="Earlier appointments" className="divide-y divide-border text-sm">
+            {earlier.map((a) => (
+              <li key={a.id} className="py-3">
+                <span className="font-medium">{a.type.name}</span> with {a.coach.name} <BookingStatus booking={a} />
+                <span className="block text-muted">
+                  {appointmentWhen(a)} · {paymentWords(a.payment, a.location.timezone)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </div>
+  );
+}

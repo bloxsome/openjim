@@ -1,0 +1,54 @@
+@import 'tailwindcss';
+
+/* Color values come from @openjim/ui tokens, injected as --oj-* variables in layout.tsx. */
+@theme inline {
+  --color-brand: var(--oj-brand);
+  --color-brand-text: var(--oj-brand-text);
+  --color-background: var(--oj-background);
+  --color-surface: var(--oj-surface);
+  --color-border: var(--oj-border);
+  --color-text: var(--oj-text);
+  --color-muted: var(--oj-text-muted);
+  --color-danger: var(--oj-danger);
+  --color-success: var(--oj-success);
+}
+
+body {
+  background: var(--oj-background);
+  color: var(--oj-text);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Tables on a phone: one stacked block per row, each value under its column heading. */
+@media (max-width: 639px) {
+  .oj-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .oj-table tbody tr {
+    display: block;
+    padding: 0.625rem 0;
+  }
+  .oj-table tbody td:not(.hidden) {
+    display: block;
+    padding: 0.2rem 0;
+    white-space: normal;
+  }
+  .oj-table tbody td:empty {
+    display: none;
+  }
+  .oj-table tbody td[data-label]:not(:first-child)::before {
+    content: attr(data-label);
+    display: inline-block;
+    min-width: 6.5rem;
+    padding-right: 0.5rem;
+    font-size: 0.7rem;
+    letter-spacing: 0.025em;
+    text-transform: uppercase;
+    color: var(--oj-text-muted);
+  }
+}

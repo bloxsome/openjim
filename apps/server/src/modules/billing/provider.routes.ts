@@ -1,0 +1,72 @@
+import { api } from '@openjim/contracts';
+import { eq } from 'drizzle-orm';
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import type { AppDeps } from '../../app.js';
+import { orgs } from '../../db/schema.js';
+import { emit } from '../../events/outbox.js';
+import { badRequest, notFound } from '../../lib/errors.js';
+import { toOrg } from '../mappers.js';
+import { webhookUrl } from './provider.js';
+
+const OrgParams = z.object({ orgId: z.uuid() });
+const errors = { 403: api.ErrorResponse, 404: api.ErrorResponse };
+
+export const providerRoutes =
+  ({ db, auth, payments: registry, credentials, config }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    app.put(
+      '/orgs/:orgId/payment-provider',
+      {
+        schema: {
+          tags: ['payments'],
+          summary: 'Choose the payment provider this organization charges through',
+          description: 'The provider must be installed on this server. Null goes back to manual payments only.',
+          params: OrgParams,
+          body: api.SetPaymentProviderBody,
+          response: { 200: api.Org, 400: api.ErrorResponse, ...errors },
+        },
+      },
+      async (req) => {
+        const ctx = await auth.orgContext(req, req.params.orgId, 'payments.configure');
+        const { provider } = req.body;
+        const adapter = provider === null ? undefined : registry.list().find((p) => p.id === provider);
+        if (provider !== null && !adapter) throw badRequest(`Payment provider "${provider}" is not installed on this server`);
+
+        if (adapter) {
+          const [org] = await db.withOrg(ctx.orgId, (tx) => tx.select({ currency: orgs.defaultCurrency }).from(orgs));
+          await credentials.connect(ctx.orgId, adapter, req.body.credentials, org);
+        }
+        const org = await db.withOrg(ctx.orgId, async (tx) => {
+          const [org] = await tx.update(orgs).set({ paymentProvider: provider }).where(eq(orgs.id, ctx.orgId)).returning();
+          if (!org) throw notFound();
+          await emit(tx, ctx.orgId, 'org.updated', { orgId: org.id, name: org.name });
+          return org;
+        });
+        return toOrg(org);
+      },
+    );
+
+    app.get(
+      '/orgs/:orgId/payment-provider',
+      {
+        schema: {
+          tags: ['payments'],
+          summary: 'The payment provider in use and how to finish connecting it',
+          params: OrgParams,
+          response: { 200: api.PaymentProviderStatus, ...errors },
+        },
+      },
+      async (req) => {
+        const ctx = await auth.orgContext(req, req.params.orgId, 'payments.configure');
+        const [org] = await db.withOrg(ctx.orgId, (tx) => tx.select({ provider: orgs.paymentProvider }).from(orgs));
+        const adapter = org?.provider ? registry.list().find((p) => p.id === org.provider) : undefined;
+        if (!adapter) return { provider: null, connected: false, webhookUrl: null };
+        return {
+          provider: adapter.id,
+          connected: !adapter.credentialFields?.length || (await credentials.has(ctx.orgId, adapter.id)),
+          webhookUrl: webhookUrl(config, adapter.id, ctx.orgId),
+        };
+      },
+    );
+  };

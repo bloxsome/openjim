@@ -1,0 +1,306 @@
+'use client';
+
+import { useState } from 'react';
+import { api, failure, type AppointmentType, type Plan, type TaxRate } from '@/lib/api';
+import { formatMoney, minorToInput, moneyHint, parseMoney, planLimits, planTerms, taxLabel, taxTerms, text, wholeNumber } from '@/lib/format';
+import { useClassTypes } from '@/components/class-types';
+import { useLoad } from '@/lib/hooks';
+import { useStaff } from '@/lib/session';
+import { ActionButton, Badge, Button, Card, Checkbox, EmptyState, ErrorNote, Field, Form, Loading, Modal, PageHeader, Select, Table, Td, Textarea, Th } from '../../ui';
+
+const KIND_LABELS: Record<Plan['kind'], string> = { recurring: 'Membership', pack: 'Pack', drop_in: 'Drop-in' };
+
+export default function PlansPage() {
+  const { orgId, org, can } = useStaff();
+  const manage = can('plan.manage');
+  const [dialog, setDialog] = useState<'new' | Plan>();
+  const plans = useLoad<Plan[]>(() => api.GET('/v1/orgs/{orgId}/plans', { params: { path: { orgId } } }), [orgId]);
+
+  return (
+    <>
+      <PageHeader
+        title="Plans"
+        subtitle="Memberships, packs and drop-ins you sell"
+        actions={manage && <Button onClick={() => setDialog('new')}>New plan</Button>}
+      />
+      <Card>
+        <ErrorNote>{plans.error}</ErrorNote>
+        {!plans.data && !plans.error && <Loading />}
+        {plans.data?.length === 0 && (
+          <EmptyState title="No plans yet" action={manage ? <Button onClick={() => setDialog('new')}>New plan</Button> : undefined}>
+            Create a recurring membership, a pack of classes or a single drop-in. Members need one of these to book classes.
+          </EmptyState>
+        )}
+        {plans.data && plans.data.length > 0 && (
+          <Table
+            caption="Plans"
+            head={
+              <>
+                <Th>Plan</Th>
+                <Th>Type</Th>
+                <Th>Price</Th>
+                <Th>Status</Th>
+                <Th>
+                  <span className="sr-only">Actions</span>
+                </Th>
+              </>
+            }
+          >
+            {plans.data.map((plan) => (
+              <tr key={plan.id}>
+                <Td>
+                  <span className="font-medium">{plan.name}</span>
+                  <span className="block text-xs text-muted">{planTerms(plan)}</span>
+                  {planLimits(plan) && <span className="block text-xs text-muted">{planLimits(plan)}</span>}
+                  {plan.description && <span className="mt-1 block max-w-md text-xs whitespace-normal text-muted">{plan.description}</span>}
+                </Td>
+                <Td>{KIND_LABELS[plan.kind]}</Td>
+                <Td>
+                  {formatMoney(plan.priceAmount, plan.currency)}
+                  {taxTerms(plan) && <span className="block text-xs text-muted">{taxTerms(plan)}</span>}
+                </Td>
+                <Td>
+                  {plan.active ? <Badge tone="good">For sale</Badge> : <Badge>Not for sale</Badge>}
+                  {plan.active && plan.membersMayChoose && <span className="mt-1 block text-xs text-muted">Members can change to it</span>}
+                </Td>
+                <Td>
+                  {manage && (
+                    <span className="flex flex-wrap gap-2">
+                      <Button small variant="secondary" onClick={() => setDialog(plan)}>
+                        Edit
+                      </Button>
+                      <ActionButton
+                        confirm={
+                          plan.active
+                            ? {
+                                title: `Stop selling ${plan.name}?`,
+                                body: 'Nobody can buy it any more. People who already have it keep it, and memberships keep renewing.',
+                                action: 'Deactivate',
+                              }
+                            : undefined
+                        }
+                        onAction={async () => {
+                          const result = await api.PATCH('/v1/orgs/{orgId}/plans/{planId}', {
+                            params: { path: { orgId, planId: plan.id } },
+                            body: { active: !plan.active },
+                          });
+                          const message = failure(result, 'Could not update the plan');
+                          if (message) return message;
+                          plans.reload();
+                        }}
+                      >
+                        {plan.active ? 'Deactivate' : 'Activate'}
+                      </ActionButton>
+                    </span>
+                  )}
+                </Td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Card>
+      {dialog && (
+        <Modal title={dialog === 'new' ? 'New plan' : `Edit ${dialog.name}`} onClose={() => setDialog(undefined)}>
+          <PlanForm
+            plan={dialog === 'new' ? undefined : dialog}
+            currency={dialog === 'new' ? org.defaultCurrency : dialog.currency}
+            onCancel={() => setDialog(undefined)}
+            onDone={() => {
+              setDialog(undefined);
+              plans.reload();
+            }}
+          />
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function PlanForm({ plan, currency, onCancel, onDone }: { plan?: Plan; currency: string; onCancel: () => void; onDone: () => void }) {
+  const { orgId } = useStaff();
+  const [kind, setKind] = useState<Plan['kind']>(plan?.kind ?? 'recurring');
+  const recurring = kind === 'recurring';
+  const types = useClassTypes();
+  const rates = useLoad<TaxRate[]>(() => api.GET('/v1/orgs/{orgId}/tax-rates', { params: { path: { orgId } } }), [orgId]);
+  const appointmentTypes = useLoad<AppointmentType[]>(() => api.GET('/v1/orgs/{orgId}/appointment-types', { params: { path: { orgId } } }), [orgId]);
+  const [classes, setClasses] = useState<'all' | 'some' | 'none'>(!plan?.classTypes ? 'all' : plan.classTypes.length ? 'some' : 'none');
+
+  const error = types.error ?? rates.error ?? appointmentTypes.error;
+  if (error) return <ErrorNote>{error}</ErrorNote>;
+  if (!types.data || !rates.data || !appointmentTypes.data) return <Loading />;
+  const covered = new Set(plan?.classTypes?.map((t) => t.id));
+  const typeChoices = types.data.filter((t) => t.active || covered.has(t.id));
+  const coveredAppointments = new Set(plan?.appointmentTypes.map((t) => t.id));
+  const appointmentChoices = appointmentTypes.data.filter((t) => t.active || coveredAppointments.has(t.id));
+  const rateChoices = rates.data.filter((r) => r.active || r.id === plan?.tax?.id);
+
+  return (
+    <Form
+      submit={plan ? 'Save changes' : 'Create plan'}
+      onCancel={onCancel}
+      onSubmit={async (form) => {
+        const name = text(form, 'name') ?? '';
+        const priceAmount = parseMoney(String(form.get('price') ?? ''), currency);
+        if (priceAmount === null) return `Enter the price as a number, for example 49 or 49.50. ${moneyHint(currency)}.`;
+        if (priceAmount > 100_000_000) return 'That price is too high.';
+        const credits = wholeNumber(form, 'classCredits');
+        if (Number.isNaN(credits) || (credits !== null && (credits < 1 || credits > 10_000))) return 'Credits must be a whole number between 1 and 10,000.';
+        if (!recurring && credits === null) return 'Say how many credits this includes.';
+        const description = text(form, 'description');
+        const classTypeIds = classes === 'all' ? null : classes === 'some' ? form.getAll('classTypeIds').map(String) : [];
+        if (classes === 'some' && classTypeIds?.length === 0) return 'Choose at least one class type, or let the plan cover every class.';
+        const covers = { classTypeIds, appointmentTypeIds: form.getAll('appointmentTypeIds').map(String), openGym: form.get('openGym') === 'on' };
+        const taxRateId = text(form, 'taxRateId') ?? null;
+        const holdFeeAmount = recurring ? parseMoney(String(form.get('holdFee') || '0'), currency) : 0;
+        if (holdFeeAmount === null) return `Enter the hold fee as a number. ${moneyHint(currency)}.`;
+
+        const membersMayChoose = form.get('membersMayChoose') === 'on';
+
+        if (plan) {
+          const result = await api.PATCH('/v1/orgs/{orgId}/plans/{planId}', {
+            params: { path: { orgId, planId: plan.id } },
+            body: { name, description: description ?? null, priceAmount, classCredits: credits, taxRateId, holdFeeAmount, membersMayChoose, ...covers },
+          });
+          const message = failure(result, 'Could not save the plan');
+          if (message) return message;
+          return onDone();
+        }
+
+        const intervalCount = wholeNumber(form, 'intervalCount');
+        if (recurring && (intervalCount === null || Number.isNaN(intervalCount) || intervalCount < 1 || intervalCount > 24)) {
+          return 'The billing interval must be a whole number between 1 and 24.';
+        }
+        const expires = wholeNumber(form, 'expiresAfterDays');
+        if (Number.isNaN(expires) || (expires !== null && (expires < 1 || expires > 3650))) return 'Expiry must be a whole number of days between 1 and 3650.';
+        const result = await api.POST('/v1/orgs/{orgId}/plans', {
+          params: { path: { orgId } },
+          body: {
+            name,
+            kind,
+            priceAmount,
+            currency,
+            taxRateId,
+            ...covers,
+            ...(description ? { description } : {}),
+            ...(recurring
+              ? { intervalUnit: String(form.get('intervalUnit')) as 'week' | 'month' | 'year', intervalCount: intervalCount!, classCredits: credits, holdFeeAmount, membersMayChoose }
+              : { classCredits: credits, expiresAfterDays: expires }),
+          },
+        });
+        const message = failure(result, 'Could not create the plan');
+        if (message) return message;
+        onDone();
+      }}
+    >
+      {plan ? (
+        <p className="text-sm text-muted">
+          {KIND_LABELS[plan.kind]} · {planTerms(plan)}. People who already have this plan keep the price they bought it at. A change to what it covers
+          applies to them too, from their next booking, and a change of tax from their next renewal.
+        </p>
+      ) : (
+        <Select label="Type" value={kind} onChange={(event) => setKind(event.target.value as Plan['kind'])}>
+          <option value="recurring">Membership: billed on a schedule</option>
+          <option value="pack">Pack: a number of classes or sessions, paid once</option>
+          <option value="drop_in">Drop-in: a single visit, paid once</option>
+        </Select>
+      )}
+      <Field label="Name" name="name" required maxLength={120} defaultValue={plan?.name} placeholder={recurring ? 'e.g. Unlimited monthly' : 'e.g. 10-class pack'} />
+      <Field
+        label={`Price (${currency})`}
+        name="price"
+        required
+        inputMode="decimal"
+        defaultValue={plan ? minorToInput(plan.priceAmount, plan.currency) : ''}
+        placeholder={minorToInput(4900, currency)}
+        hint={moneyHint(currency)}
+      />
+      {rateChoices.length > 0 && (
+        <Select label="Tax" name="taxRateId" defaultValue={plan?.tax?.id ?? ''}>
+          <option value="">No tax</option>
+          {rateChoices.map((r) => (
+            <option key={r.id} value={r.id}>
+              {taxLabel(r)}, {r.inclusive ? 'already in the price' : 'added to the price'}
+            </option>
+          ))}
+        </Select>
+      )}
+      {recurring && !plan && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Bill every" name="intervalCount" type="number" min={1} max={24} required defaultValue={1} />
+          <Select label="Period" name="intervalUnit" defaultValue="month">
+            <option value="week">Week(s)</option>
+            <option value="month">Month(s)</option>
+            <option value="year">Year(s)</option>
+          </Select>
+        </div>
+      )}
+      <Field
+        key={kind}
+        label={recurring ? 'Credits per billing period (optional)' : 'Credits'}
+        name="classCredits"
+        type="number"
+        min={1}
+        max={10000}
+        required={!recurring}
+        defaultValue={plan ? (plan.classCredits ?? '') : kind === 'drop_in' ? 1 : ''}
+        hint={recurring ? 'Each class or appointment takes one. Leave empty for unlimited.' : 'Each class or appointment takes one'}
+      />
+      {recurring && (
+        <Field
+          label={`Fee while on hold (${currency}, optional)`}
+          name="holdFee"
+          inputMode="decimal"
+          defaultValue={plan?.holdFeeAmount ? minorToInput(plan.holdFeeAmount, currency) : ''}
+          hint="Charged when a hold begins and for every further billing period. Leave empty to charge nothing."
+        />
+      )}
+      {!recurring && !plan && (
+        <Field
+          label="Days until unused credits expire (optional)"
+          name="expiresAfterDays"
+          type="number"
+          min={1}
+          max={3650}
+          hint="Leave empty if they never expire"
+        />
+      )}
+      {(typeChoices.length > 0 || appointmentChoices.length > 0) && (
+        <Select label="Covers" value={classes} onChange={(event) => setClasses(event.target.value as typeof classes)}>
+          <option value="all">Every class</option>
+          {typeChoices.length > 0 && <option value="some">Only some class types</option>}
+          {(appointmentChoices.length > 0 || classes === 'none') && <option value="none">No classes</option>}
+        </Select>
+      )}
+      {classes === 'some' && (
+        <fieldset>
+          <legend className="text-sm font-medium">Class types covered</legend>
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+            {typeChoices.map((t) => (
+              <Checkbox key={t.id} name="classTypeIds" value={t.id} label={t.name} defaultChecked={covered.has(t.id)} />
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {appointmentChoices.length > 0 && (
+        <fieldset>
+          <legend className="text-sm font-medium">Appointments covered</legend>
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+            {appointmentChoices.map((t) => (
+              <Checkbox key={t.id} name="appointmentTypeIds" value={t.id} label={t.name} defaultChecked={coveredAppointments.has(t.id)} />
+            ))}
+          </div>
+        </fieldset>
+      )}
+      <Checkbox name="openGym" label="Covers open gym" hint="Checking in without a class or appointment" defaultChecked={plan?.openGym ?? true} />
+      {recurring && (
+        <Checkbox
+          name="membersMayChoose"
+          label="Members can change to this plan themselves"
+          hint="From another membership, if Settings → Memberships lets members change plans"
+          defaultChecked={plan?.membersMayChoose ?? false}
+        />
+      )}
+      <Textarea label="Description (optional)" name="description" rows={2} maxLength={2000} defaultValue={plan?.description ?? ''} />
+    </Form>
+  );
+}

@@ -1,0 +1,363 @@
+# OpenJim architecture and tech stack (proposal)
+
+Status: phases 0 to 2 are built, except tap to pay. So are workouts, records, leaderboards and the TV display of phase 3, leads, email, SMS and automations of phase 4, and reporting of phase 5; see the [README](../README.md#what-is-built). The rest is still a proposal. Of the stack below, these are not in use yet: server-sent events (screens ask again on a timer), object storage, full-text search, OpenTelemetry, shadcn/ui and TanStack Query, passkeys and OIDC.
+
+The feature scope comes from [competitor-feature-profile.md](competitor-feature-profile.md). This document decides how to build it.
+
+## 1. What drives the design
+
+| Driver | Consequence |
+| --- | --- |
+| Open source and self-hostable | Few moving parts. One database, one server image, `docker compose up` works for a single gym |
+| Web and mobile from the start | One language and one set of types across server, web and mobile |
+| Payments behind an abstract interface | Billing logic lives in OpenJim; processors only move money |
+| Broad feature surface (11 domains) | A modular monolith with hard module boundaries, not microservices |
+| Automations, webhooks and a public API are core features | Every state change emits a domain event; the API our own apps use is the public API |
+| Real-time surfaces (rosters, leaderboards, TV, kiosk) | Server push built in, without an extra broker |
+| Gyms outside the US | Multi-currency, time zones per location, and translation from day one |
+
+## 2. Recommended stack
+
+| Layer | Choice | Why |
+| --- | --- | --- |
+| Language | TypeScript everywhere | Shared types and validation between server, web and mobile; largest contributor pool |
+| Monorepo | pnpm workspaces + Turborepo | Standard for mixed web, mobile and server TypeScript |
+| Database | PostgreSQL | Transactions for money, row-level security for tenancy, full-text search, queue and pub/sub in one dependency |
+| Server | Node.js (current LTS) + Fastify | Fast, small, schema-first; easy to keep as one deployable |
+| Validation and API contract | Zod schemas, emitted as OpenAPI | One definition gives runtime validation, API docs, and typed clients |
+| Data access | Drizzle ORM with SQL migrations | Typed queries that stay close to SQL, which matters for billing and reporting |
+| Background jobs | pg-boss (Postgres-backed queue) | Scheduled billing runs, retries, reminders, automations, with no Redis to operate |
+| Real-time | Server-sent events, fanned out with Postgres `LISTEN/NOTIFY` | Enough for rosters, leaderboards and TV; works through proxies |
+| Web | Next.js (React), Tailwind, shadcn/ui, TanStack Query | Server-rendered public pages (sales pages, schedules, lead forms) plus the admin app in one codebase |
+| Mobile | React Native with Expo, Expo Router | One codebase for iOS and Android; config-driven builds make per-gym branded apps cheap; over-the-air updates |
+| Auth | Self-hosted sessions for web, tokens for mobile; email link, password, passkeys; optional OIDC sign-in | No dependency on a hosted identity vendor |
+| Files | S3-compatible object storage (MinIO when self-hosting) | Signed waivers, media library, exports |
+| Search | PostgreSQL full-text | Member and lead lookup without another service |
+| Observability | OpenTelemetry, structured JSON logs | Vendor-neutral |
+| Tests | Vitest, Playwright, and a contract suite every provider adapter must pass | Keeps adapters interchangeable |
+
+### Alternatives considered
+
+| Alternative | Why not |
+| --- | --- |
+| Django or Rails server | Mature and productive, but splits the codebase into two languages and loses shared types with the mobile app |
+| Go or Elixir server | Strong runtime, smaller contributor pool for a product this UI-heavy |
+| Flutter mobile | Good kiosk and TV story, but a second language and no code sharing with the web app |
+| Microservices | Operational cost that self-hosting gyms cannot carry; a modular monolith can be split later along the same boundaries |
+| Redis, Kafka, Elasticsearch | Each is an extra service to run; Postgres covers queue, pub/sub and search at gym scale |
+| tRPC or GraphQL as the main API | A documented REST API is itself a feature here; OpenAPI serves third parties and our own clients alike |
+
+## 3. System shape
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    W[Web app<br/>admin, member, public pages, TV]
+    M[Mobile app<br/>member, staff, kiosk modes]
+    X[Third parties<br/>API and webhooks]
+  end
+  subgraph Server[OpenJim server - one image, two roles]
+    A[API role<br/>REST, SSE]
+    K[Worker role<br/>jobs, billing runs, automations]
+  end
+  DB[(PostgreSQL<br/>data, queue, events)]
+  S3[(Object storage)]
+  P[Provider adapters<br/>payments, email, SMS, push, door access]
+  W --> A
+  M --> A
+  X --> A
+  A --> DB
+  K --> DB
+  A --> S3
+  K --> P
+  A --> P
+  P -. provider webhooks .-> A
+```
+
+- **One image, two roles.** The same container runs as `api` or `worker`. A small gym runs both in one process.
+- **Deployment.** `docker compose` with server, web, Postgres and optional MinIO. A Helm chart can follow for hosted multi-gym operators.
+
+### Repository layout
+
+```
+apps/
+  server/        Fastify API and worker
+  web/           Next.js
+  mobile/        Expo app (member, staff, kiosk modes)
+packages/
+  contracts/     Zod schemas, event catalogue, generated OpenAPI
+  api-client/    Typed client generated from OpenAPI
+  training/      Workout units, scoring, ranking and records, shared by server and apps
+  ui/            Design tokens shared by web and mobile
+  provider-kit/  Adapter interfaces, contract tests, fake providers
+providers/
+  payments-stripe/  payments-square/  sms-twilio/  email-smtp/  access-kisi/ ...
+```
+
+## 4. Domain modules
+
+Each module owns its tables and exposes a service interface. Modules talk through those interfaces and through events, never through each other's tables.
+
+| Module | Owns |
+| --- | --- |
+| identity | Users, sessions, roles, permissions, households |
+| org | Organization, locations, settings, terminology, branding |
+| people | Member and lead profiles, custom fields, notes, tags |
+| catalog | Plans, price options, class packs, credits, products, discounts, promo codes |
+| billing | Subscriptions, invoices, payment attempts, dunning, refunds, ledger |
+| payments | Provider registry, payment methods, provider webhooks |
+| scheduling | Class templates and occurrences, reservations, waitlists, appointments, events |
+| coaching | Coach profiles, qualifications, availability, time off, cover, hours and pay |
+| attendance | Check-ins from every path, streaks, milestones |
+| documents | Waiver and contract templates, signatures, signed PDFs |
+| retail | Products, the stock ledger, stocktakes, sales and returns at the till, card readers |
+| commerce | Links with an outside till, the counts both sides last agreed on, the sync log |
+| training | Workouts, components, results, records, leaderboards, habits |
+| progression | Belts, ranks, criteria, promotions |
+| crm | Pipeline, lead sources, tasks |
+| messaging | Inbox, email, SMS, push, in-app chat, announcements |
+| automation | Triggers, conditions, actions, run history |
+| access | Door-access rules and sync |
+| reporting | Read models, dashboards, exports |
+| platform | Events, outbound webhooks, API keys, audit log |
+
+## 5. Cross-cutting decisions
+
+### 5.1 Tenancy
+
+Every row carries `org_id`, and most carry `location_id`. PostgreSQL row-level security enforces isolation below the application code. A self-hosting gym is simply an installation with one organization; a hosted operator runs many in the same database. Multi-location is the same mechanism, which covers a gap in both competitors' published material.
+
+### 5.2 Roles and permissions
+
+Permissions are fine-grained strings such as `billing.refund` or `training.program.edit`. Roles are named sets of permissions, shipped with sensible defaults and fully editable. Neither competitor documents custom roles.
+
+#### Families
+
+Staff link people of a gym into a family. A person is in one family at most, as a guardian, another adult or a child.
+
+- A guardian acts for the children, and for nobody else. A request to a `/my` route names the child in the `x-person-id` header. Only `auth.personContext` reads it, and `access.test.ts` tries it on every `/my` route, new ones included.
+- One person can pay for the family. Being billed for somebody shows that membership and its invoices, and nothing else about them. An invoice says whom it is for (`person_id`) and who is asked when that is someone else (`payer_id`).
+- A child has no account. Waivers are signed by a guardian, which counts until the child is made an adult. Messages about a child go to a guardian.
+- Nobody leaves or stops paying while a membership is still charged to the payer's method, and no child is left without a guardian.
+
+### 5.3 Events, webhooks and automations
+
+One mechanism serves three features.
+
+1. A module changes state and writes a domain event to an outbox table in the same transaction.
+2. The worker delivers each event to subscribers: the automation engine, outbound webhooks, reporting read models, and real-time channels.
+3. The event catalogue in `packages/contracts` is versioned and published with the API docs.
+
+Because webhooks and automations read the same events, anything the product can react to internally is also available to third parties.
+
+### 5.4 API
+
+- REST, described by OpenAPI generated from the Zod schemas.
+- First-party apps use the same endpoints as third parties, so the public API cannot fall behind.
+- API keys and OAuth clients are scoped by the same permission strings as users.
+- Full write access to billing, which Wodify's API lacks.
+
+### 5.5 Money and time
+
+- Amounts are integers in minor units with an ISO currency code. No floating point.
+- Every billing mutation carries an idempotency key.
+- The ledger is append-only; corrections are new entries.
+- Times are stored in UTC; each location has a time zone, and schedules are defined in local time.
+- Whether a coach is free is answered in one place, `modules/coaching/availability.ts`: weekly hours and dated exceptions at each location, less approved time off, classes (recurring ones also beyond the weeks that exist as sessions) and appointments with their buffers. Whatever gives a coach something to do first locks their `coach_profiles` row.
+- An appointment is its own record, not a class. A price is charged before the appointment is announced; while a charge has no outcome, the time is held and `appointments.settle` finishes it.
+- Repeating appointments are separate appointments, created up front, whose bookings share an `appointment_series`. Whoever books or moves a series sends the exact dates with the problems they were shown and accept; anything else that stands in the way refuses the whole request. A date that nothing has paid for yet says so in `pay_with`, and `appointments.pay` pays for it: with a plan as soon as one covers it, or with an invoice at the agreed price when canceling begins to cost something, a day ahead at the latest. The events of single dates carry `seriesId`, and one `appointment_series.*` event leads to the one message about them all.
+- What was paid does not change: closing a pay period copies its lines, and later corrections go into the next period.
+
+## 6. Payments
+
+### 6.1 Principle
+
+OpenJim owns the subscription engine: billing day, proration, credits per cycle, holds, plan switches, retries. Providers are asked only to store a payment method and move money. Provider-native subscription products differ too much to hide behind one interface.
+
+Card data never touches OpenJim. Each adapter supplies the provider's hosted fields or checkout, and OpenJim stores only tokens.
+
+### 6.2 Interface sketch
+
+```ts
+interface PaymentProvider {
+  readonly id: string;                       // "stripe", "square", ...
+  capabilities(): ProviderCapabilities;      // what this provider and account support
+
+  connect(org: OrgRef): Promise<ConnectSession>;            // onboarding, per organization
+  createCustomer(input: CustomerInput): Promise<ProviderCustomerRef>;
+
+  beginMethodSetup(c: ProviderCustomerRef, kind: MethodKind): Promise<ClientSetupPayload>;
+  completeMethodSetup?(c: ProviderCustomerRef, token: string): Promise<MethodSetupResult>;  // forms that return a one-time token
+  listMethods(c: ProviderCustomerRef): Promise<PaymentMethod[]>;
+  detachMethod(m: PaymentMethodRef): Promise<void>;
+
+  charge(input: ChargeInput): Promise<ChargeResult>;        // on- or off-session, idempotent
+  refund(input: RefundInput): Promise<RefundResult>;
+
+  createCheckout(input: CheckoutInput): Promise<CheckoutSession>;   // hosted or embedded
+
+  // Only when capabilities().inPerson is not empty; the rest only when it includes "reader".
+  beginInPersonPayment?(input: InPersonInput): Promise<InPersonSession>;
+  listReaders?(): Promise<CardReader[]>;
+  registerReader?(input: RegisterReaderInput): Promise<CardReader>;
+  presentOnReader?(payment: ReaderPaymentRef): Promise<void>;
+  readerPaymentState?(payment: ReaderPaymentRef): Promise<InPersonState>;
+  cancelReaderPayment?(payment: ReaderPaymentRef): Promise<InPersonState>;
+
+  submitDisputeEvidence?(input: DisputeEvidence): Promise<void>;
+  listPayouts?(range: DateRange): Promise<Payout[]>;
+
+  parseWebhook(req: RawRequest): Promise<PaymentEvent[]>;   // normalized events
+}
+
+interface ProviderCapabilities {
+  methods: MethodKind[];            // card, bank_debit, wallet, ...
+  offSessionCharges: boolean;
+  inPerson: ("reader" | "tap_to_pay")[];
+  surcharge: boolean;
+  partialRefunds: boolean;
+  savesMethodAtCheckout: boolean;
+  disputes: boolean;
+  payoutReporting: boolean;
+  currencies: string[];
+  testMode: boolean;
+}
+```
+
+- **Capabilities, not lowest common denominator.** The UI hides what the connected provider cannot do, such as bank debit or tap to pay.
+- **Normalized events.** `payment.succeeded`, `payment.failed`, `refund.updated`, `dispute.opened`, `payout.paid`. The billing module only sees these.
+- **Multiple providers per organization.** A gym can run one for online billing and another at the front desk. Each payment method records which provider holds it.
+- **Fake provider.** `provider-kit` ships a deterministic fake for development and tests, and a contract suite that Stripe, Square and community adapters must pass.
+
+### 6.3 In-person payments
+
+**Card readers that the provider's API can drive** need nothing in the client. The payment is written down at the provider first (`beginInPersonPayment`), so that losing that answer loses nothing, and then shown on the reader. The till asks how it is going; a webhook or the retry job finds out when nobody asks. A payment ends only once it can no longer be paid: canceling it at the provider comes before calling it failed.
+
+**Tap to pay and Bluetooth readers** need the provider's native mobile SDK, so an adapter can have two halves: a server package and an optional React Native module loaded by the mobile app. This is the one place the abstraction reaches into the client, and it is the main reason to build the mobile app with Expo's native-module support in mind from the start. The exact reader support of each provider's mobile SDK needs checking before the Square adapter is scoped.
+
+### 6.4 Billing run
+
+1. A job every 15 minutes selects the subscriptions whose period has ended. Periods end by the calendar of the gym's time zone.
+2. For each, it advances the period and writes an invoice from the plan, at the price agreed at the sale and today's tax, in one transaction.
+3. It then charges through the provider with an idempotency key.
+4. On failure it tries again after 3, 5 and 7 days, tells whoever pays, and ends the membership when the last try fails. Every step emits an event.
+5. Each cycle also grants plan credits. Holds have a job of their own.
+6. What the member bought at the till on their account is charged at the same time, with the membership's payment method. These stay invoices of their own rather than lines of the renewal: they are written when the goods leave, and a purchase that cannot be collected must not cost anyone their membership.
+
+A membership on hold is not due: the period it interrupted stays as it is until the hold is over, and then its end moves by the days on hold. Whether it is on hold is decided by the dates, not by whether a job has run. A plan switch in the middle of a period is an invoice of its own, with the new plan and a credit for unused days; the membership changes when that payment is accepted, and until the outcome is known neither the renewal nor another change may touch it. Credit that exceeds the charge is refunded, never kept as a balance.
+
+Members change their own plan through the same quote, invoice and charge, where the gym allows it (`billing_settings.member_plan_changes`, `plans.members_may_choose`). More is refused than for staff, because nobody looks at it first:
+
+- Nothing is paid back. A plan worth less than the time already paid for starts at the renewal, as canceling takes effect at the end of the period.
+- One change at once in a paid period, by whomever. Class credits follow the money: the old plan's for the days gone and the new plan's for the days to come, less what was used. `plan_switches.credits` holds what a member's change adds to the credits left when the payment is accepted, so that a class booked in between still counts.
+- Bookings the new plan does not pay for have to be canceled first.
+- Whoever pays decides, since it is their price. They are not told that a booking of another adult stands in the way.
+- Members cannot withdraw or replace what staff have planned. Staff can do both with what a member planned, and the member is told.
+
+### 6.5 The shop
+
+- **Stock is a ledger.** `stock_movements` can only be added to, and nothing stores a total. Whatever takes stock away locks the variants first, in the order of their ids, and then adds up the ledger, so two sales of the last one follow each other and the second is refused.
+- **A sale is an invoice with product lines.** The invoice, the sale and the stock it takes are written in one transaction, and the payment is then collected by the same code as any other. When it is declined at the till, the invoice becomes void and the stock comes back. A bank debit that was accepted and bounces later leaves an open invoice: the goods are gone.
+- **A return** writes what came back, the stock and a reserved refund together. A refund the provider rejects undoes the other two.
+
+## 7. Clients
+
+### 7.1 Web
+
+| Area | Audience | Notes |
+| --- | --- | --- |
+| Admin | Owners and staff | Everything configurable lives here |
+| Member portal | Members | Signup, purchases, billing self-service, booking |
+| Public pages | Prospects | Plan sales pages, schedule, lead forms; server-rendered and embeddable on a gym's own site |
+| TV display | In-gym screen | Roster, workout, leaderboard; a full-screen route, no separate app |
+
+### 7.2 Mobile
+
+One Expo app with three modes selected by role and device setting:
+
+- **Member:** booking, check-in, payments, workout logging, progress, chat, feed.
+- **Staff:** rosters, single and bulk check-in, notes, sales, appointments.
+- **Kiosk:** built as a web page (`/kiosk`) on a paired device instead, so that any tablet works without an app store. Waivers, purchases and an offline queue are not built.
+
+Branding (name, icon, colors, server URL) is build-time configuration, so a gym's branded app is the same code with a different config file. Push goes through a push adapter.
+
+## 8. Provider adapters beyond payments
+
+The same pattern applies wherever a gym should be able to choose a vendor.
+
+| Port | First adapters |
+| --- | --- |
+| Payments | Stripe (built), Square (cards built); neither run against the real service |
+| Outside till (products and stock) | Square (built) |
+| Email | Resend (built), SMTP |
+| SMS | Twilio (built) |
+| Push | Expo push service |
+| Door access | Kisi |
+| File storage | S3-compatible |
+| Accounting export | CSV first, then QuickBooks |
+| Calendar | iCal feed |
+
+### 8.1 An outside till
+
+A gym may sell at Square's register as well as at OpenJim's. The commerce port reads and writes an outside catalogue and stock and lists what its register sold. The `commerce` module decides everything else.
+
+- **One side owns products and stock**, chosen by the gym. Its names, prices, variants and counts win. Sales and returns count on both sides whoever owns them. Any other change of stock counts only on the side that owns it, and is put back on the other.
+- **Three counts, not two.** For every variant at every location the count both sides last agreed on is stored. What the ledger has moved since is sent as a change, never as a count; what the other side has moved since goes into the ledger with its source. Copying one count over the other would undo sales.
+- **Links go by id.** Renames follow. The first match is by barcode, SKU, then exact name, and only when there is one candidate on each side; otherwise a person decides. An item is taken for deleted only when the outside system says so, never because it is missing from a list. OpenJim deletes nothing there.
+- **Webhooks are hints.** They mark the gym as due and the worker reads the current state, so late, repeated and lost ones do no harm. Everything is compared every 15 minutes (stock) and every hour (products) anyway.
+- **Sent once.** A change of stock is stored with its key before it is sent, and sent again under that key until there is an answer. A sale is written down under the outside system's id for it. A lease lets one worker compare a gym at a time; a revision on each count keeps what was read earlier from being applied after a newer write.
+- **Staff see it.** Every change is in a log, and what needs a person stays open until it is settled or goes away.
+
+### 8.2 Check-in readers and door access
+
+**Readers.** A reader yields a text and nothing else (`apps/web/components/readers.tsx`, and `Scanner` in the mobile app). The camera and scanners that type like a keyboard are the first two. Browsers share one camera reader (`packages/checkin-code/src/camera.ts`); on iOS and Android the phone's own is used. The server finds out what the text is: a member's rotating code by its form, anything else by its hash among the gym's cards and tags. A new reader, such as Web NFC or a serial device, is one more function that calls `onRead`; the rules, the API and the kiosk's screens do not change.
+
+- **Fobs and cards.** Most yield a fixed serial number, which can be copied with cheap equipment. That is good enough for attendance and not for an unattended door. Reader models write the same number differently (byte order, decimal or hex), so tags are assigned with the kind of reader that is used at the door.
+- **Phone wallets.** Apple and Google passes need a certificate or issuer account per operator, and reading them by NFC needs approved hardware. A pass that shows a bar code would be static and so copyable. The rotating code covers phones until a gym needs passes; a pass would become one more kind in `checkin_credentials`.
+- **Door controllers.** A controller decides at the door, often offline, so it needs to be told in advance who may enter. That is a provider adapter and not a reader.
+
+**The access-control port** (not built) would look like this:
+
+```ts
+interface AccessControlProvider {
+  readonly id: string;
+  /** Who may open which doors from now on. Repeating a call changes nothing. */
+  grant(input: { personRef: string; credentials: AccessCredential[]; doors: string[]; until?: Date }): Promise<void>;
+  revoke(input: { personRef: string }): Promise<void>;
+  openDoor?(input: { door: string; idempotencyKey: string }): Promise<void>;
+  /** Entries and refusals reported by the controller. */
+  parseWebhook(req: RawRequest): Promise<AccessEvent[]>;
+}
+```
+
+A subscriber keeps grants in step from the membership, document and `checkin_credential.*` events. A door that opens on check-in listens to `checkin.created`. An entry the controller reports becomes a check-in through the same function as every other, so the gym's rules stay in one place.
+
+## 9. Security and compliance
+
+- No card data stored or transmitted by OpenJim; tokens only.
+- Signed documents are rendered to PDF, hashed, and stored with signer, time, IP address and template version.
+- Audit log for billing, role and membership changes.
+- Personal-data export and deletion per member.
+- Secrets for provider accounts encrypted at rest with a key supplied by the installation.
+
+## 10. Build order
+
+Each phase ends with something a gym could use.
+
+| Phase | Scope |
+| --- | --- |
+| 0. Foundation | Monorepo, auth, organizations and locations, roles, event outbox, job queue, API contract pipeline, provider kit with fake payment provider |
+| 1. Run a gym | People, plans, subscriptions and billing engine, Stripe adapter, class scheduling, reservations and waitlists, check-in, waivers, admin web, member app |
+| 2. Front desk | Square adapter, in-person payments, retail and inventory, appointments, family accounts, holds and plan switches, staff and kiosk modes |
+| 3. Training | Workout builder, result logging, records, leaderboards, TV display, belts and ranks, habits |
+| 4. Growth | Lead pipeline, inbox, email and SMS, automation builder, public sales pages and lead forms |
+| 5. Platform | Outbound webhooks and API keys for third parties, reporting and exports, door access, milestones and attendance clubs |
+
+Deliberately out of scope for now: managed websites, heart-rate hardware, AI assistants, marketplace bookings, and a programming-partner marketplace.
+
+## 11. Decisions needed
+
+1. **License.** Decided: AGPL-3.0-or-later for the whole repository, so that hosted forks stay open. Still open is app-store distribution: store terms can conflict with the AGPL, so once others have contributed, publishing the mobile app may need their permission or an exception in the license.
+2. **Hosted offering.** Whether the project will also run a hosted multi-gym service. The tenancy model supports both; the answer affects how much operator tooling to build early.
+3. **First payment provider.** The plan above starts with Stripe and adds Square in phase 2. If Square matters more to the first target gyms, the order can swap.
+4. **First gym type.** CrossFit-style gyms pull phase 3 forward; martial arts academies pull belts and family accounts forward.

@@ -1,0 +1,58 @@
+import { memberCode, STEP_SECONDS, stepAt } from '@openjim/checkin-code';
+import { qrSquares } from '@openjim/checkin-code/qr';
+import { useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import type { StoredCredential } from '@/lib/checkinCredential';
+import { theme } from '@/lib/theme';
+import { useNow } from '@/lib/useNow';
+
+const SQUARE = 8;
+
+/** Drawn with plain views, one per run of dark squares, so the app needs no graphics library. Black on white whatever the theme, for scanners. */
+function QrCode({ text, label }: { text: string; label: string }) {
+  const { size, runs } = useMemo(() => {
+    const squares = qrSquares(text);
+    const runs: Array<{ x: number; y: number; length: number }> = [];
+    squares.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        if (!row[x]) continue;
+        const start = x;
+        while (row[x + 1]) x++;
+        runs.push({ x: start, y, length: x - start + 1 });
+      }
+    });
+    return { size: squares.length * SQUARE, runs };
+  }, [text]);
+  return (
+    <View accessible accessibilityRole="image" accessibilityLabel={label} style={styles.paper}>
+      <View style={{ width: size, height: size }}>
+        {runs.map((r) => (
+          <View key={`${r.x}:${r.y}`} style={[styles.dark, { left: r.x * SQUARE, top: r.y * SQUARE, width: r.length * SQUARE }]} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** The check-in code of the member, or of the child called `name`, made on this device and replaced every half minute. */
+export function CheckinCode({ credential, name }: { credential: StoredCredential; name?: string | undefined }) {
+  const now = useNow(1000) + credential.ahead;
+  const seconds = STEP_SECONDS - Math.floor(now / 1000 - stepAt(now) * STEP_SECONDS);
+  const code = memberCode(credential, now);
+  return (
+    <View style={styles.code} testID="checkin-code">
+      <QrCode text={code} label={name ? `${name}’s check-in code` : 'Your check-in code'} />
+      {name ? <Text style={styles.name}>{name}’s code</Text> : null}
+      <Text style={styles.next}>New code in {seconds} s</Text>
+    </View>
+  );
+}
+
+const { color, space, font, radius } = theme;
+const styles = StyleSheet.create({
+  code: { alignItems: 'center', gap: space.sm },
+  paper: { backgroundColor: '#ffffff', padding: space.sm, borderRadius: radius.md },
+  dark: { position: 'absolute', height: SQUARE, backgroundColor: '#000000' },
+  name: { fontSize: font.size.md, fontWeight: '600', color: color.text },
+  next: { fontSize: font.size.sm, color: color.textMuted },
+});

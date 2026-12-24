@@ -1,0 +1,99 @@
+# Contributing
+
+## Set up
+
+You need Node.js 22+, pnpm 10 and PostgreSQL 16. The [README](README.md#develop) shows how to install, build and start the API, the web app and the mobile app. In development, payments, email and texts go to fake providers; http://localhost:4000/v1/dev/outbox shows what would have been sent.
+
+The tests write to databases of their own. With the bundled PostgreSQL (`pnpm db:up`), create them once:
+
+```bash
+docker compose exec postgres createdb -U openjim openjim_test
+docker compose exec postgres createdb -U openjim openjim_e2e
+export TEST_DATABASE_URL=postgres://openjim:openjim-dev-password@localhost:5432/openjim_test
+```
+
+The database user must be allowed to create databases, because every test file gets a temporary one of its own.
+
+## Check your change
+
+| Command | What it does |
+| --- | --- |
+| `pnpm build` | Builds everything; tests and type checks read the built packages |
+| `pnpm typecheck` | Checks types |
+| `pnpm lint` | Finds likely mistakes (oxlint) |
+| `pnpm test` | Runs all tests except the browser tests |
+| `pnpm coverage` | Runs the same tests and fails if coverage drops below the thresholds in `vitest.config.mts`; details are in `coverage/index.html` |
+| `pnpm e2e` | Builds and starts the API, the web app and the mobile app's web build, and drives them in a browser |
+
+CI runs all of them. To run a part:
+
+```bash
+pnpm --filter @openjim/server exec vitest run schedule
+pnpm e2e web/schedule.spec.ts
+```
+
+The browser tests need Chromium once: `pnpm --filter @openjim/e2e exec playwright install chromium`. They use ports 4100, 4101, 3100 and 8100 and the database `openjim_e2e`. Set `E2E_API_PORT`, `E2E_SQUARE_PORT`, `E2E_WEB_PORT`, `E2E_MOBILE_PORT` and `E2E_DATABASE_URL` to use others.
+
+## Conventions
+
+**Data**
+
+- Every table that belongs to a gym has `org_id`, foreign keys on `(org_id, id)`, row-level security and grants. Request code reads and writes through `db.withOrg`, so it cannot reach another gym.
+- A change and the events about it are written in one transaction.
+- Subscribers and jobs must survive running twice, late, and at the same time. One gym or person that fails must not hold up the others.
+- A request that creates money, bookings or messages carries a `requestId` made by the client, and sending it again changes nothing.
+- Locks are taken in one order: a family before its people, and people before their memberships.
+- Money is an integer in the currency's minor unit.
+- Times are `timestamptz`. People see them in the location's time zone, also on the days clocks change.
+
+**Access**
+
+- Every staff route names the permission it needs. Members only ever reach their own data.
+- Card data never passes through OpenJim.
+
+**Words and code**
+
+- Errors tell the person what to do. Text in the apps is plain, specific and in sentence case.
+- Comments give constraints and reasons, not what the code does. Lines are up to about 140 characters.
+- Extend what exists before adding a second way. No dead code, no options nobody uses, no TODOs.
+
+**Tests**
+
+- Rules, permissions, the boundary between gyms, and races are tested through the API against a real database; `apps/server/src/modules/schedule.test.ts` is a good example. `startHarness`, `registerOwner` and `addStaff` in `apps/server/src/test/harness.ts` do the setting up. Accounts they make have cheap password hashes (`src/test/passwords.ts`), so make as many as a test needs.
+- What people do in the apps is tested in `e2e/` against the real API. A browser error or a server error fails the test. Each test makes its own gym with `Gym.create()`.
+- A bug fix comes with the test that would have caught it. Do not test the framework, and do not test the same thing twice.
+
+## How to add…
+
+**A module.** Put `<name>.routes.ts`, a `<name>.service.ts` if the rules are used from more than one place, and `<name>.test.ts` in `apps/server/src/modules`, and register the routes in `apps/server/src/app.ts`. Request and response schemas go to `packages/contracts/src/api.ts`, or a file of the area next to it; build that package afterwards. Then regenerate the API client and commit the result, which CI compares:
+
+```bash
+pnpm openapi && pnpm --filter @openjim/api-client build
+```
+
+**A permission.** Add it to `packages/contracts/src/permissions.ts`, and give it to the existing default roles in a migration where that makes sense.
+
+**A migration.** Add `apps/server/src/db/migrations/<next number>_<name>.sql` and the same tables to `db/schema.ts`. Migrations run in order of file name when the server starts, each in a transaction. Never edit one that has been released. For a new table, follow the policies and grants in `0007_messaging.sql`.
+
+**An event.** Add its name and payload to `packages/contracts/src/events.ts` and call `emit(tx, orgId, type, payload)` in the transaction that makes the change. To react to events, add a subscriber in `apps/server/src/events/subscribers.ts`. Its name is also its queue's name, so do not rename it later.
+
+**A timed job.** Add it to a file in `apps/server/src/jobs` and list it in `jobs/index.ts`. Look up what is due as of `now`; do not count on running on time.
+
+**A report.** Add its figures to `METRICS` and the report to `REPORTS`, with the permission it needs, in `packages/contracts/src/reports.ts`. Write a `ReportDefinition` in `apps/server/src/modules/reports` and add it to `index.ts` there. The page, the CSV files, the dashboard and the summary email follow from that. A new kind of invoice line only needs a label in `CATEGORIES` in `revenue.ts`. Test the figures against a gym worked out by hand, as in `money.test.ts`.
+
+**A message.** Add a template to `SYSTEM_TEMPLATES` in `apps/server/src/modules/messaging/catalogue.ts` and queue it from a subscriber or job with `messenger.enqueue` and a key made from the fact it announces. A new merge field needs a label and a sample in `packages/contracts/src/messages.ts`. A message about a child goes to a guardian, and links to the member page are left out for people without an account, without the caller doing anything.
+
+**A provider** for payments, email or texts:
+
+1. Create `providers/<payments|email|sms>-<name>` like the ones next to it, implementing `PaymentProvider`, `EmailProvider` or `SmsProvider` from `@openjim/provider-kit`.
+2. Run the matching contract suite from `@openjim/provider-kit/testing` in its tests.
+3. Register it in `apps/server/src/main.ts`. `vitest.config.mts` finds its tests by itself.
+4. Say in its README which checks against the real service have been done.
+
+## Commits
+
+Small steps, each with a subject in the imperative ("Refuse a refund larger than the payment") and a body that says why.
+
+## License
+
+Contributions are licensed like the rest of the project, under the [AGPL, version 3 or later](LICENSE).

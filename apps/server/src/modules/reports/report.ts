@@ -1,0 +1,137 @@
+import { METRICS, REPORTS, type api, type MetricKey, type ReportKey, type ReportUnit } from '@openjim/contracts';
+import { sql, type SQL } from 'drizzle-orm';
+import type { z } from 'zod';
+import type { Tx } from '../../db/client.js';
+import { addDays, localDate, zonedTimeToUtc } from '../../lib/time.js';
+import { bucketsOf, previousRange, type Bucket, type DateRange } from './range.js';
+
+export type Tile = z.infer<typeof api.ReportTile>;
+export type Section = z.infer<typeof api.ReportSection>;
+export type Row = Section['rows'][number];
+
+/** What a report is worked out from: whose, over which days, and as of when. */
+export interface ReportContext {
+  tx: Tx;
+  orgId: string;
+  /** The gym's own time zone. Classes and visits use that of their location. */
+  zone: string;
+  now: Date;
+  range: DateRange;
+  /** From the first day of the period before to the last of this one, for what is slow to read: once for both. */
+  both: DateRange;
+  bucket: Bucket;
+  buckets: DateRange[];
+  /** All the gym's locations, or the one the caller chose. */
+  locations: Array<{ id: string; timezone: string }>;
+  /** Whether that is all of them. */
+  everywhere: boolean;
+  can: (permission: string) => boolean;
+  /** Read something about this range once, however many figures are worked out from it. */
+  once: <T>(key: string, read: () => Promise<T>) => Promise<T>;
+  /** The same for what does not depend on the range; the period before shares it. */
+  shared: ReportContext['once'];
+}
+
+function memo(): ReportContext['once'] {
+  const seen = new Map<string, Promise<unknown>>();
+  return <T>(key: string, read: () => Promise<T>) => {
+    if (!seen.has(key)) seen.set(key, read());
+    return seen.get(key) as Promise<T>;
+  };
+}
+
+export const reportContext = (base: Omit<ReportContext, 'both' | 'buckets' | 'once' | 'shared'> & { both?: DateRange }, shared = memo()): ReportContext => ({
+  ...base,
+  both: base.both ?? { from: previousRange(base.range).from, to: base.range.to },
+  buckets: bucketsOf(base.range, base.bucket),
+  once: memo(),
+  shared,
+});
+
+const contextBefore = (ctx: ReportContext): ReportContext => reportContext({ ...ctx, range: previousRange(ctx.range) }, ctx.shared);
+
+/** One figure at the top of a report. `now` marks a figure that is the same for every period, so there is nothing to compare. */
+export interface Figure {
+  metric: MetricKey;
+  value: number | null;
+  currency?: string;
+  now?: boolean;
+}
+
+/**
+ * A report. The routes, the web page, the CSV files, the dashboard and the
+ * summary email all work from this, so a new one only needs an entry in
+ * REPORTS and METRICS (packages/contracts) and in `reports` (index.ts).
+ */
+export interface ReportDefinition {
+  figures(ctx: ReportContext): Promise<Figure[]>;
+  /** The figures that also go on the dashboard and into the summary email. */
+  headline: MetricKey[];
+  /** In the order they are shown. A section returns undefined when this caller may not see it. */
+  sections: Record<string, (ctx: ReportContext) => Promise<Omit<Section, 'key'> | undefined>>;
+}
+
+/** A column that shows a metric takes everything from its definition. */
+export const metric = (key: MetricKey, column: string = key) => ({ key: column, label: METRICS[key].label, unit: METRICS[key].unit, definition: METRICS[key].definition });
+export const column = (key: string, label: string, unit: ReportUnit = 'text', definition: string | null = null) => ({ key, label, unit, definition });
+export const CURRENCY = column('currency', 'Currency');
+
+export const sum = <T>(rows: T[], pick: (row: T) => number): number => rows.reduce((n, row) => n + pick(row), 0);
+export const currenciesOf = (rows: Array<{ currency: string }>): string[] => [...new Set(rows.map((r) => r.currency))].sort();
+/** Null instead of a made-up number when there is nothing to divide by. */
+export const ratio = (part: number, whole: number): number | null => (whole === 0 ? null : part / whole);
+
+/** Tiles with the figures of the period before next to them. */
+export async function tilesOf(report: ReportDefinition, ctx: ReportContext, only?: MetricKey[]): Promise<Tile[]> {
+  const pick = (figures: Figure[]) => figures.filter((f) => !only || only.includes(f.metric));
+  const current = pick(await report.figures(ctx));
+  const before = pick(await report.figures(contextBefore(ctx)));
+  const same = (a: Figure, b: Figure) => a.metric === b.metric && a.currency === b.currency;
+  // A currency taken in the period before and no longer is still worth a line.
+  const gone = before.filter((b) => !b.now && !current.some((c) => same(b, c))).map((b) => ({ ...b, value: 0 }));
+  return [...current, ...gone].map((figure) => {
+    const { label, definition, unit, better } = METRICS[figure.metric];
+    const earlier = before.find((b) => same(b, figure));
+    // Money in a currency that was not in use before was zero, not unknown.
+    const previous = figure.now ? null : (earlier?.value ?? (figure.currency && !earlier ? 0 : null));
+    return { metric: figure.metric, label, definition, unit, better: better ?? null, currency: figure.currency ?? null, value: figure.value, previous };
+  });
+}
+
+export const isReportAllowed = (key: ReportKey, can: ReportContext['can']): boolean => can(REPORTS[key].permission);
+
+// Dates in SQL ------------------------------------------------------------------
+
+export const isoDay = (instant: SQL, zone: SQL | string): SQL => sql`to_char(${instant} at time zone ${zone}, 'YYYY-MM-DD')`;
+
+/** An instant falls on one of the range's days in one time zone. */
+export function within(instant: SQL, { from, to }: DateRange, zone: string): SQL {
+  const start = zonedTimeToUtc(from, '00:00', zone).toISOString();
+  const end = zonedTimeToUtc(addDays(to, 1), '00:00', zone).toISOString();
+  return sql`(${instant} >= ${start}::timestamptz and ${instant} < ${end}::timestamptz)`;
+}
+
+/**
+ * A class or visit falls on one of the range's days at its location. Working out
+ * the instants for each time zone first, instead of a local date for each row,
+ * is what lets the database use its index and choose a good plan. Join the
+ * locations themselves with a left join: an inner one changes nothing, but the
+ * database would expect it to drop most of the rows.
+ */
+export function atLocations({ locations, everywhere, range }: Pick<ReportContext, 'locations' | 'everywhere' | 'range'>, instant: SQL, location: SQL): SQL {
+  if (!locations.length) return sql`false`;
+  const zones = [...Map.groupBy(locations, (l) => l.timezone)];
+  // Naming every location would make the database expect a fraction of the rows, and read them one by one.
+  if (everywhere && zones.length === 1) return within(instant, range, zones[0]![0]);
+  const parts = zones.map(([zone, own]) => sql`(${location} = any(${sql.param(own.map((l) => l.id))}::uuid[]) and ${within(instant, range, zone)})`);
+  if (parts.length === 1) return parts[0]!;
+  // Midnight is never more than a day apart. Without these bounds the index on the time is of no use to an "or".
+  const bounds = within(instant, { from: addDays(range.from, -1), to: addDays(range.to, 1) }, 'UTC');
+  return sql`(${bounds} and (${sql.join(parts, sql` or `)}))`;
+}
+
+export async function query<T>(tx: Tx, statement: SQL): Promise<T[]> {
+  return (await tx.execute(statement)).rows as T[];
+}
+
+export const today = (ctx: Pick<ReportContext, 'now' | 'zone'>): string => localDate(ctx.now, ctx.zone);

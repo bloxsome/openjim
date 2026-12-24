@@ -1,0 +1,42 @@
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Muted } from '@/components/ui';
+import { theme } from '@/lib/theme';
+
+/** A name with its best on the right, which opens the history behind it. */
+export function RecordRow({ name, value, detail, onPress }: { name: string; value: string; detail: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${name}, ${value}, ${detail}`}
+      accessibilityHint="Opens the history"
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    >
+      <Text style={styles.name}>{name}</Text>
+      <View style={styles.side}>
+        <Text style={styles.value}>{value}</Text>
+        <Muted>{detail}</Muted>
+      </View>
+    </Pressable>
+  );
+}
+
+const { color, radius, space, font } = theme;
+const styles = StyleSheet.create({
+  row: {
+    minHeight: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    backgroundColor: color.surface,
+    borderColor: color.border,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+  },
+  pressed: { opacity: 0.75 },
+  name: { flex: 1, fontSize: font.size.md, fontWeight: '600', color: color.text },
+  side: { alignItems: 'flex-end' },
+  value: { fontSize: font.size.md, fontWeight: '700', color: color.text },
+});

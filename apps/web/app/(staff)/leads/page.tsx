@@ -1,0 +1,176 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { api, failure, type Lead, type LeadSummary } from '@/lib/api';
+import { text } from '@/lib/format';
+import { useLoad, useNewest } from '@/lib/hooks';
+import { useStaff } from '@/lib/session';
+import { LeadCard, stageLabels, useStaffList, type Stage } from '@/components/leads';
+import { Button, EmptyState, Field, Form, LoadError, Loading, Modal, PageHeader, Select, Tabs, Textarea } from '../../ui';
+
+type Show = 'open' | 'due' | Stage;
+const SHOWS: Show[] = ['open', 'due', 'new', 'contacted', 'trial_booked', 'won', 'lost'];
+const COLUMNS = ['new', 'contacted', 'trial_booked'] as const;
+const BOARD_LIMIT = 200;
+
+const empty: Record<Show, string> = {
+  open: 'Leads come in through your enquiry form and sign-up page, or you add them here.',
+  due: 'Nobody is waiting for you to get in touch today.',
+  new: 'Everyone has been contacted.',
+  contacted: 'Leads you have called or written to are listed here.',
+  trial_booked: 'Leads with a free class booked are listed here.',
+  won: 'Leads who became members are listed here.',
+  lost: 'Leads you mark as lost are listed here.',
+};
+
+export default function LeadsPage() {
+  const { orgId, can } = useStaff();
+  const path = { orgId };
+  const staff = useStaffList();
+  const [show, setShowState] = useState<Show>('open');
+  const [board, setBoard] = useState(false);
+  const [source, setSource] = useState('');
+  const [ownerId, setOwnerId] = useState('');
+  const [adding, setAdding] = useState(false);
+
+  // Kept in the address, so that the dashboard can link to one list and a reload stays on it.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('show') as Show;
+    if (SHOWS.includes(wanted)) setShowState(wanted);
+  }, []);
+  const setShow = (next: Show) => {
+    setShowState(next);
+    window.history.replaceState(window.history.state, '', next === 'open' ? '/leads' : `/leads?show=${next}`);
+  };
+
+  const filter = { ...(source ? { source } : {}), ...(ownerId ? { ownerId } : {}) };
+  const summary = useLoad<LeadSummary>(() => api.GET('/v1/orgs/{orgId}/leads/summary', { params: { path, query: filter } }), [orgId, source, ownerId]);
+  const onBoard = board && show === 'open';
+  const which = show === 'due' ? { due: 'true' as const } : show === 'open' ? {} : { stage: show };
+  const list = useNewest<Lead>(
+    (limit, offset) => api.GET('/v1/orgs/{orgId}/leads', { params: { path, query: { ...filter, ...which, limit, offset } } }),
+    [orgId, source, ownerId, show],
+  );
+  const all = useLoad<Lead[]>(
+    onBoard ? () => api.GET('/v1/orgs/{orgId}/leads', { params: { path, query: { ...filter, limit: BOARD_LIMIT } } }) : null,
+    [orgId, source, ownerId, onBoard],
+  );
+  const shown = onBoard ? all : list;
+  const reload = () => {
+    summary.reload();
+    shown.reload();
+  };
+
+  const counts = summary.data;
+  const count = (id: Show) => (!counts ? '' : ` (${id === 'due' ? counts.due : id === 'open' ? COLUMNS.reduce((n, stage) => n + counts.stages[stage], 0) : counts.stages[id]})`);
+  const labels: Record<Show, string> = { ...stageLabels, open: 'Open', due: 'Follow-ups due' };
+  const today = counts?.today ?? '';
+
+  return (
+    <>
+      <PageHeader title="Leads" subtitle="People who are interested and not members yet" actions={can('people.manage') && <Button onClick={() => setAdding(true)}>Add lead</Button>} />
+      <Tabs tabs={SHOWS.map((id) => ({ id, label: labels[id] + count(id) }))} value={show} onChange={setShow} label="Which leads" />
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <Select label="Source" value={source} onChange={(event) => setSource(event.target.value)}>
+          <option value="">All sources</option>
+          {(counts?.sources ?? []).map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </Select>
+        <Select label="Owner" value={ownerId} onChange={(event) => setOwnerId(event.target.value)}>
+          <option value="">Everyone</option>
+          <option value="none">Nobody</option>
+          {staff.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </Select>
+        {show === 'open' && (
+          <Button variant="secondary" onClick={() => setBoard(!board)}>
+            {board ? 'Show as list' : 'Show as board'}
+          </Button>
+        )}
+      </div>
+
+      <LoadError error={shown.error ?? summary.error} onRetry={reload} />
+      {!shown.data && !shown.error && <Loading />}
+      {!onBoard && list.data?.length === 0 && <EmptyState title={source || ownerId ? 'No leads match' : show === 'due' ? 'No follow-ups due' : 'No leads here'}>{!source && !ownerId && empty[show]}</EmptyState>}
+      {!onBoard && list.rows.length > 0 && (
+        <ul aria-label={labels[show]} className="space-y-3">
+          {list.rows.map((lead) => (
+            <li key={lead.id}>
+              <LeadCard lead={lead} today={today} onChanged={reload} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {!onBoard && list.more && (
+        <div className="mt-4">
+          <Button variant="secondary" onClick={list.loadMore}>
+            Load more
+          </Button>
+        </div>
+      )}
+      {onBoard && all.data && (
+        <>
+          {all.data.length === BOARD_LIMIT && <p className="mb-3 text-sm text-muted">The board shows the newest {BOARD_LIMIT} leads. The list has all of them.</p>}
+          <div className="grid items-start gap-4 lg:grid-cols-3">
+            {COLUMNS.map((stage) => {
+              const leads = all.data!.filter((lead) => lead.stage === stage);
+              return (
+                <section key={stage} aria-label={stageLabels[stage]} className="space-y-3 rounded-xl bg-slate-100 p-3">
+                  <h2 className="text-sm font-semibold">
+                    {stageLabels[stage]}
+                    {count(stage)}
+                  </h2>
+                  {leads.length === 0 && <p className="text-sm text-muted">Nobody</p>}
+                  {leads.map((lead) => (
+                    <LeadCard key={lead.id} lead={lead} today={today} onChanged={reload} showStage={false} />
+                  ))}
+                </section>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {adding && (
+        <Modal title="Add lead" onClose={() => setAdding(false)}>
+          <Form
+            submit="Add lead"
+            busy="Adding…"
+            onCancel={() => setAdding(false)}
+            onSubmit={async (form) => {
+              const optional = { email: text(form, 'email'), phone: text(form, 'phone'), leadSource: text(form, 'leadSource'), notes: text(form, 'notes') };
+              const result = await api.POST('/v1/orgs/{orgId}/people', {
+                params: { path },
+                body: { firstName: text(form, 'firstName') ?? '', lastName: text(form, 'lastName') ?? '', status: 'lead', ...optional },
+              });
+              const message = failure(result, 'Could not add the lead');
+              if (message) return message;
+              setAdding(false);
+              reload();
+            }}
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="First name" name="firstName" required maxLength={80} autoComplete="off" />
+              <Field label="Last name" name="lastName" required maxLength={80} autoComplete="off" />
+              <Field label="Email (optional)" name="email" type="email" maxLength={254} autoComplete="off" />
+              <Field label="Phone (optional)" name="phone" type="tel" maxLength={40} autoComplete="off" />
+            </div>
+            <Field label="Source (optional)" name="leadSource" maxLength={60} list="lead-sources" autoComplete="off" hint="How they found you, e.g. Walk-in" />
+            <datalist id="lead-sources">
+              {[...new Set(['Walk-in', 'Phone call', 'Friend', ...(counts?.sources ?? [])])].map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+            <Textarea label="Notes (optional)" name="notes" rows={3} maxLength={5000} />
+          </Form>
+        </Modal>
+      )}
+    </>
+  );
+}

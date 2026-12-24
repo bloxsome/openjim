@@ -1,0 +1,293 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
+import { appointmentWhen, BookingStatus, paymentWords } from '@/components/appointments';
+import { repeats } from '@/components/appointment-series';
+import { SlotPicker } from '@/components/appointment-slots';
+import { AddMyPaymentMethod, methodLabel, useTestLabels } from '@/components/billing';
+import { appointmentBooking, canCheckIn, MemberCheckInButton, opensAtLabel, opensToday } from '@/components/member-checkin';
+import { api, failure, type AppointmentSlot, type MyAppointment, type MyAppointmentType, type MyCheckinSettings, type PaymentMethod } from '@/lib/api';
+import { BookingRequest } from '@/lib/booking-request';
+import { formatDayTime, formatMoney } from '@/lib/format';
+import { useLoad, type Loaded } from '@/lib/hooks';
+import { useMembership } from '@/lib/session';
+import { ActionButton, Badge, Button, Card, ErrorNote, Form, LinkButton, Loading, Modal, Select } from '@/app/ui';
+
+export function useMyAppointmentTypes() {
+  const { orgId } = useMembership();
+  return useLoad<MyAppointmentType[]>(() => api.GET('/v1/my/orgs/{orgId}/appointment-types', { params: { path: { orgId } } }), [orgId]);
+}
+export function useMyAppointments(all = false) {
+  const { orgId } = useMembership();
+  return useLoad<MyAppointment[]>(() => api.GET('/v1/my/orgs/{orgId}/appointments', { params: { path: { orgId }, query: all ? { all: 'true' } : {} } }), [orgId, all]);
+}
+
+/** My upcoming appointments on the member's home page. Nothing at gyms that do not offer any. */
+export function MyAppointments({ onChanged }: { onChanged: () => void }) {
+  const { child } = useMembership();
+  const appointments = useMyAppointments();
+  const types = useMyAppointmentTypes();
+  if (!appointments.error && !appointments.data?.length && !types.data?.length) return null;
+  return (
+    <Card title={child ? `${child.firstName}’s upcoming appointments` : 'Upcoming appointments'} actions={!!types.data?.length && <LinkButton small href="/member/appointments">Book with a coach</LinkButton>}>
+      <UpcomingAppointments appointments={appointments} types={types.data ?? []} onChanged={onChanged} />
+    </Card>
+  );
+}
+
+export function UpcomingAppointments({ appointments, types, onChanged }: { appointments: Loaded<MyAppointment[]>; types: MyAppointmentType[]; onChanged: () => void }) {
+  const { orgId } = useMembership();
+  const checkin = useLoad<MyCheckinSettings>(() => api.GET('/v1/my/orgs/{orgId}/checkin-settings', { params: { path: { orgId } } }), [orgId]);
+  const rules = checkin.data;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  const [moving, setMoving] = useState<MyAppointment>();
+  const changed = () => {
+    appointments.reload();
+    onChanged();
+  };
+  return (
+    <>
+      <ErrorNote>{appointments.error}</ErrorNote>
+      {!appointments.data && !appointments.error && <Loading />}
+      {appointments.data?.length === 0 && <p className="text-sm text-muted">You have no appointment coming up.</p>}
+      {!!appointments.data?.length && (
+        <ul aria-label="My upcoming appointments" className="divide-y divide-border">
+          {appointments.data.map((a) => {
+            const own = appointmentBooking(a);
+            return (
+              <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+                <span className="min-w-0">
+                  <span className="font-medium">{a.type.name}</span> with {a.coach.name} <BookingStatus booking={a} /> {a.checkedIn && <Badge tone="info">Checked in</Badge>}
+                  <span className="block">{appointmentWhen(a)}</span>
+                  <span className="block text-muted">
+                    {a.location.name} · {paymentWords(a.payment, a.location.timezone)}
+                    {a.series && ` · ${repeats(a.series)}`}
+                    {rules && opensToday(own, rules, now) && ` · ${opensAtLabel(own, rules)}`}
+                  </span>
+                  {a.canCancel && !a.canReschedule && <span className="block text-muted">It could be moved until {formatDayTime(a.changeUntil, a.location.timezone)}. Call the gym if you need another time.</span>}
+                </span>
+                <span className="flex flex-wrap gap-2">
+                  {rules && canCheckIn(own, rules, now) && <MemberCheckInButton orgId={orgId} booking={own} settings={rules} onDone={appointments.reload} />}
+                  {a.canReschedule && (
+                    <Button small variant="secondary" onClick={() => setMoving(a)}>
+                      Change time
+                    </Button>
+                  )}
+                  {a.canCancel && (
+                    <ActionButton
+                      variant="danger"
+                      confirm={{ title: 'Cancel this appointment?', body: `${a.type.name} with ${a.coach.name}, ${appointmentWhen(a)}. ${a.cancelNow}`, action: 'Cancel appointment' }}
+                      onAction={async () => {
+                        const result = await api.DELETE('/v1/my/orgs/{orgId}/appointments/{bookingId}', { params: { path: { orgId, bookingId: a.id } } });
+                        const message = failure(result, 'Could not cancel');
+                        if (message) return message;
+                        changed();
+                      }}
+                    >
+                      Cancel
+                    </ActionButton>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {moving && (
+        <Modal wide title={`Change ${moving.type.name}`} onClose={() => setMoving(undefined)}>
+          <MoveMine
+            appointment={moving}
+            type={types.find((t) => t.id === moving.type.id)}
+            onCancel={() => setMoving(undefined)}
+            onDone={() => {
+              setMoving(undefined);
+              changed();
+            }}
+          />
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function MoveMine({ appointment: a, type, onCancel, onDone }: { appointment: MyAppointment; type: MyAppointmentType | undefined; onCancel: () => void; onDone: () => void }) {
+  const { orgId } = useMembership();
+  const [slot, setSlot] = useState<AppointmentSlot>();
+  const [tick, setTick] = useState(0);
+  return (
+    <Form
+      submit="Change to this time"
+      busy="Changing…"
+      onCancel={onCancel}
+      onSubmit={async () => {
+        if (!slot) return 'Choose a new time.';
+        const { coachUserId, locationId, startsAt } = slot;
+        const result = await api.POST('/v1/my/orgs/{orgId}/appointments/{bookingId}/reschedule', { params: { path: { orgId, bookingId: a.id } }, body: { coachUserId, locationId, startsAt } });
+        const message = failure(result, 'Could not change the time');
+        if (!message) return onDone();
+        setTick(tick + 1);
+        return message;
+      }}
+    >
+      <p className="text-sm">
+        Now {appointmentWhen(a)} with {a.coach.name}. What paid for it stays with it.
+      </p>
+      <SlotPicker
+        // A type the gym no longer offers can still be moved, with the same coach.
+        type={type ?? { coaches: [a.coach], locations: [a.location], bookingHorizonDays: 28, capacity: 1 }}
+        coachUserId={type && !type.coaches.some((c) => c.userId === a.coach.userId) ? '' : a.coach.userId}
+        read={(query) => api.GET('/v1/my/orgs/{orgId}/appointment-types/{typeId}/slots', { params: { path: { orgId, typeId: a.type.id }, query: { ...query, moving: a.id } } })}
+        reads={`${a.id}:${tick}`}
+        value={slot}
+        onChange={setSlot}
+      />
+    </Form>
+  );
+}
+
+const priceOf = (type: MyAppointmentType) =>
+  type.totalAmount === null ? 'With a membership or pack' : type.totalAmount === 0 ? 'Free' : formatMoney(type.totalAmount, type.currency);
+
+/** Choose what, then when and with whom, then how to pay. */
+export function BookAppointment({ types, onBooked }: { types: Loaded<MyAppointmentType[]>; onBooked: () => void }) {
+  const { orgId, child, payer, mayPay } = useMembership();
+  const path = { orgId };
+  const [typeId, setTypeId] = useState<string>();
+  const list = types.data ?? [];
+  const type = list.find((t) => t.id === typeId) ?? (list.length === 1 ? list[0] : undefined);
+  const [slot, setSlot] = useState<AppointmentSlot>();
+  const [tick, setTick] = useState(0);
+  const [methodTick, setMethodTick] = useState(0);
+  const labels = useTestLabels(methodTick);
+  const methods = useLoad<PaymentMethod[]>(mayPay ? () => api.GET('/v1/my/orgs/{orgId}/payment-methods', { params: { path } }) : null, [orgId, methodTick]);
+  const request = useRef(new BookingRequest());
+  const [booked, setBooked] = useState<MyAppointment>();
+  const priced = !!type?.totalAmount;
+  const covered = type?.coveredBy;
+
+  return (
+    <Card title={child ? `Book with a coach for ${child.firstName}` : 'Book with a coach'}>
+      <ErrorNote>{types.error}</ErrorNote>
+      {!types.data && !types.error && <Loading />}
+      {types.data?.length === 0 && <p className="text-sm text-muted">This gym has no appointments to book online. Ask at the front desk.</p>}
+      {booked && (
+        <p role="status" className="mb-4 rounded-md border border-success/30 bg-success/5 px-3 py-2 text-sm text-green-800">
+          Booked: {booked.type.name} with {booked.coach.name}, {appointmentWhen(booked)}.
+        </p>
+      )}
+      {list.length > 1 && (
+        <ul aria-label="What to book" className="mb-5 grid gap-2 sm:grid-cols-2">
+          {list.map((t) => (
+            <li key={t.id}>
+              <button
+                type="button"
+                aria-pressed={t.id === type?.id}
+                onClick={() => {
+                  setTypeId(t.id);
+                  setSlot(undefined);
+                  setBooked(undefined);
+                }}
+                className={`flex h-full w-full flex-col items-start rounded-lg border p-3 text-left text-sm focus-visible:outline-2 focus-visible:outline-brand ${t.id === type?.id ? 'border-brand ring-1 ring-brand' : 'border-border hover:border-brand'}`}
+              >
+                <span className="block font-medium">{t.name}</span>
+                <span className="block text-muted">
+                  {t.durationMinutes} min · {priceOf(t)}
+                </span>
+                {t.description && <span className="mt-1 block text-muted">{t.description}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {type && (
+        <Form
+          key={type.id}
+          submit={priced && !covered ? `Book and pay ${formatMoney(type.totalAmount!, type.currency)}` : 'Book'}
+          busy="Booking…"
+          disabled={type.totalAmount !== 0 && !covered && !(priced && methods.data?.length)}
+          onSubmit={async (form) => {
+            setBooked(undefined);
+            if (!slot) return 'Choose a time.';
+            const methodId = form.get('pay');
+            const { coachUserId, locationId, startsAt } = slot;
+            const result = await api.POST('/v1/my/orgs/{orgId}/appointments', {
+              params: { path },
+              body: {
+                requestId: request.current.idFor({ typeId: type.id, coachUserId, locationId, startsAt }),
+                typeId: type.id,
+                coachUserId,
+                locationId,
+                startsAt,
+                ...(type.totalAmount === 0 ? {} : { payment: methodId && methodId !== 'plan' ? { type: 'method', paymentMethodId: String(methodId) } : { type: 'plan' } }),
+              },
+            });
+            request.current.answered(result.response.status);
+            setTick(tick + 1);
+            if (result.data) {
+              setBooked(result.data);
+              setSlot(undefined);
+            }
+            onBooked();
+            return failure(result, 'Could not book');
+          }}
+        >
+          {list.length === 1 && (
+            <div className="text-sm">
+              <p className="font-medium">{type.name}</p>
+              <p className="text-muted">
+                {type.durationMinutes} min · {priceOf(type)}
+              </p>
+              {type.description && <p className="mt-1 text-muted">{type.description}</p>}
+            </div>
+          )}
+          {type.totalAmount === null && !covered ? (
+            <p className="text-sm">
+              {type.uncovered}{' '}
+              <Link href="/member#buy-a-plan" className="text-brand underline">
+                See plans
+              </Link>
+            </p>
+          ) : (
+            <>
+              <SlotPicker
+                type={type}
+                read={(query) => api.GET('/v1/my/orgs/{orgId}/appointment-types/{typeId}/slots', { params: { path: { orgId, typeId: type.id }, query } })}
+                reads={`${type.id}:${tick}`}
+                value={slot}
+                onChange={setSlot}
+              />
+              {type.totalAmount !== 0 && (covered || !!methods.data?.length) && (
+                <Select label="Pay with" name="pay" key={`${covered?.subscriptionId}:${methods.data?.length}`} defaultValue={covered ? 'plan' : (methods.data?.find((m) => m.isDefault)?.id ?? methods.data?.[0]?.id)}>
+                  {covered && <option value="plan">{covered.usesCredit ? `One credit from ${covered.planName}` : covered.planName}</option>}
+                  {priced &&
+                    methods.data?.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {methodLabel(m, labels)}
+                      </option>
+                    ))}
+                </Select>
+              )}
+              <p className="text-xs text-muted">{type.terms}</p>
+            </>
+          )}
+        </Form>
+      )}
+      {priced && !covered && !mayPay && (
+        <p className="mt-5 border-t border-border pt-4 text-sm">
+          {payer ? `${payer.name} pays for your family.` : 'Nobody is set up to pay for your family.'} The gym can book this for {child?.firstName}, or change who pays.
+        </p>
+      )}
+      {priced && !covered && methods.data?.length === 0 && (
+        <div className="mt-5 border-t border-border pt-4">
+          <p className="mb-3 text-sm">To pay for this online, save a payment method first.</p>
+          <AddMyPaymentMethod orgId={orgId} methods={methods} onAdded={() => setMethodTick((t) => t + 1)} />
+        </div>
+      )}
+    </Card>
+  );
+}

@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+  - providers/*
+  - e2e
+
+onlyBuiltDependencies:
+  - esbuild

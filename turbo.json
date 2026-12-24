@@ -1,0 +1,66 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalPassThroughEnv": [
+    "TEST_DATABASE_URL",
+    "DATABASE_URL",
+    "API_URL"
+  ],
+  "tasks": {
+    "build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**",
+        ".next/**",
+        "!.next/cache/**"
+      ]
+    },
+    "typecheck": {
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "test": {
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "dev": {
+      "dependsOn": [
+        "^build"
+      ],
+      "cache": false,
+      "persistent": true
+    },
+    "@openjim/web#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "env": [
+        "API_URL"
+      ],
+      "outputs": [
+        ".next/**",
+        "!.next/cache/**"
+      ]
+    },
+    "@openjim/mobile#export:web": {
+      "dependsOn": [
+        "^build"
+      ],
+      "env": [
+        "EXPO_PUBLIC_*",
+        "OPENJIM_*"
+      ],
+      "outputs": [
+        "dist/**"
+      ]
+    },
+    "@openjim/web#typecheck": {
+      "dependsOn": [
+        "build"
+      ]
+    }
+  }
+}

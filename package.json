@@ -1,0 +1,39 @@
+{
+  "name": "openjim",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bloxsome/openjim.git"
+  },
+  "homepage": "https://github.com/bloxsome/openjim#readme",
+  "bugs": {
+    "url": "https://github.com/bloxsome/openjim/issues"
+  },
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "coverage": "vitest run --coverage",
+    "lint": "oxlint",
+    "e2e": "pnpm --filter @openjim/e2e e2e",
+    "dev": "turbo run dev --parallel",
+    "db:up": "docker compose up -d postgres",
+    "db:migrate": "pnpm --filter @openjim/server db:migrate",
+    "openapi": "pnpm --filter @openjim/server openapi && pnpm --filter @openjim/api-client generate"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "tsx": "^4.23.16",
+    "turbo": "^2.11.17",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
