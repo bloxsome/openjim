@@ -285,7 +285,7 @@ describe('password reset', () => {
 
   it('can start from a link the server’s administrator makes', async () => {
     const owner = await registerOwner(h);
-    const deps = { db: h.db, config: loadConfig({ DATABASE_URL: h.databaseUrl, PUBLIC_WEB_URL: 'https://gym.example' }) };
+    const deps = { db: h.db, config: loadConfig({ NODE_ENV: 'production', DATABASE_URL: h.databaseUrl, PUBLIC_WEB_URL: 'https://gym.example' }) };
     expect(await passwordResetLink(deps, `nobody-${unique()}@example.com`)).toBeUndefined();
     const link = (await passwordResetLink(deps, owner.email.toUpperCase()))!;
     expect(link).toMatch(/^https:\/\/gym\.example\/reset-password\?token=/);
