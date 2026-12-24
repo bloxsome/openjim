@@ -172,6 +172,32 @@ describe('staff invites', () => {
   });
 });
 
+describe('an invite to become an owner', () => {
+  it('goes through the server’s sender, but is only shown when the gym has an email account of its own', async () => {
+    const own = new OwnEmail();
+    const server = await startHarness({ sameDatabaseAs: h, messagingProviders: [own] });
+    try {
+      const owner = await registerOwner(server);
+      const path = `/orgs/${owner.orgId}/invites`;
+      const send = async (role: string, email = `partner-${unique()}@example.com`) =>
+        (await call(owner, 'POST', path, { email, name: 'Pat Partner', roleId: await roleId(owner, role) }, server)).json();
+      expect((await send('Owner')).emailed).toEqual({ sent: true, detail: null });
+
+      await rows("insert into org_messaging_settings (org_id, email_provider, email_from) values ($1, 'own-email', 'hi@gym.example')", [owner.orgId]);
+      const refused = { sent: false, detail: expect.stringContaining('own email account') };
+      const shown = await send('Owner');
+      expect(shown.emailed).toEqual(refused);
+      const again = (await call(owner, 'POST', `${path}/${shown.invite.id}/resend`, undefined, server)).json();
+      expect(again.emailed).toEqual(refused);
+      expect(await rows('select 1 from messages where recipient = $1', [shown.invite.email])).toEqual([]);
+      expect((await accept(tokenOf(again.url), NEW_PASSWORD)).json().memberships[0].role.isOwner).toBe(true);
+      expect((await send('Admin')).emailed).toEqual({ sent: true, detail: null });
+    } finally {
+      await server.close();
+    }
+  });
+});
+
 describe('invites of someone who may no longer invite', () => {
   const alive = async (url: string) => (await call(undefined, 'POST', '/public/invites/lookup', { token: tokenOf(url) })).statusCode === 200;
   const address = () => `later-${unique()}@example.com`;
