@@ -130,7 +130,7 @@ function Counter({ location, chooser }: { location: Location; chooser: ReactNode
           A connected scanner works at any time: products, and members’ check-in codes.
         </ScanBar>
         <ErrorNote>{scanProblem}</ErrorNote>
-        <ErrorNote>{till.error}</ErrorNote>
+        <LoadError error={till.error} onRetry={till.reload} />
         {search.length >= 2 && (
           <Customers
             q={search}
@@ -309,7 +309,7 @@ function Cart({
     [orgId, key],
   );
   const quote = lines.length ? quoted.data?.quote : undefined;
-  const current = quoted.data?.key === key && !quoted.loading;
+  const current = quoted.data?.key === key && !quoted.loading && !quoted.error;
   const enough = quote?.lines.every((l) => l.onlyLeft === null) ?? false;
 
   async function sell(payment: Payment) {
