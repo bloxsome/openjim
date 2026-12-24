@@ -177,14 +177,18 @@ export async function collect(deps: BillingDeps, attempt: Attempt, now: Date): P
 /**
  * Record the outcome of a charge, from the provider's direct answer ('charge')
  * or from its webhook. Safe to call any number of times with the same outcome:
- * only a payment that is still pending changes anything.
+ * only a payment that is still pending changes anything. The exception is money
+ * that arrives from a card reader after its payment was called failed. It was
+ * taken, so it is recorded.
  */
 export async function applyPaymentOutcome(tx: Tx, paymentId: string, outcome: ChargeResult, now: Date, via: 'charge' | 'webhook'): Promise<void> {
   const [peek] = await tx.select({ invoiceId: payments.invoiceId }).from(payments).where(eq(payments.id, paymentId));
   if (!peek) return;
   const locked = await lockInvoice(tx, peek.invoiceId);
   const [payment] = await tx.select().from(payments).where(eq(payments.id, paymentId)).for('update');
-  if (!locked || !payment || payment.status !== 'pending') return;
+  if (!locked || !payment) return;
+  const lateFromReader = payment.status === 'failed' && payment.tender === 'reader' && outcome.status === 'succeeded';
+  if (payment.status !== 'pending' && !lateFromReader) return;
   // The provider's first word on this payment; a webhook may bring it before the direct answer is recorded.
   const firstReport = payment.providerPaymentId === null;
   if (via === 'charge' && !firstReport) return;
@@ -211,7 +215,7 @@ export async function applyPaymentOutcome(tx: Tx, paymentId: string, outcome: Ch
     return;
   }
 
-  await tx.update(payments).set({ status: outcome.status, providerPaymentId: outcome.providerPaymentId }).where(eq(payments.id, payment.id));
+  await tx.update(payments).set({ status: outcome.status, providerPaymentId: outcome.providerPaymentId, failureReason: null }).where(eq(payments.id, payment.id));
   if (!open) {
     if (outcome.status === 'succeeded') {
       const { id: invoiceId, orgId, personId } = invoice;

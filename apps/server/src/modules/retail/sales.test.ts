@@ -669,6 +669,36 @@ describe('a card reader', () => {
     expect(await left()).toBe(10);
   });
 
+  it('whose payment was called failed and then goes through leaves money that staff can see and give back', async () => {
+    const { sale, paymentId, look, left, detail, invoice, events, ok, call } = await atReader(FAKE_READERS.wait);
+    const providerPaymentId = await paymentId();
+    const state = h.fake.readerPaymentState;
+    h.fake.readerPaymentState = async () => ({ status: 'failed', reason: 'card_declined', retryable: false });
+    try {
+      expect(await look()).toMatchObject({ status: 'void' });
+    } finally {
+      h.fake.readerPaymentState = state;
+    }
+    h.fake.presentCard(providerPaymentId);
+    const paid = (amount: number): PaymentEvent => ({ type: 'payment.succeeded', providerPaymentId, amount: { amount, currency: 'USD' }, metadata: {} });
+    await deliver(paid(499));
+    expect(await events('payment.unexpected')).toEqual([]);
+    await Promise.all([deliver(paid(500)), deliver(paid(500))]);
+    await deliver(paid(500));
+
+    // The goods went back on the shelf when the sale was called off, and stay there.
+    expect(await detail(sale.id)).toMatchObject({ status: 'void', problem: null });
+    expect(await left()).toBe(10);
+    const { payments, unexpectedAmount } = await invoice(sale.id);
+    expect(unexpectedAmount).toBe(500);
+    expect(payments).toMatchObject([{ status: 'succeeded', failureReason: null }]);
+    expect(await events('payment.unexpected')).toEqual([{ paymentId: payments[0].id, invoiceId: sale.invoiceId, personId: null, amount: 500, currency: 'USD' }]);
+    expect(await ok('GET', '/invoices?unexpectedMoney=true')).toMatchObject([{ id: sale.invoiceId, unexpectedAmount: 500 }]);
+    expect((await call('POST', `/payments/${payments[0].id}/refund`, { requestId: randomUUID() })).json()).toMatchObject({ refundedAmount: 500 });
+    await deliver(paid(500));
+    expect(await ok('GET', '/invoices?unexpectedMoney=true')).toEqual([]);
+  });
+
   it('nobody came back to is freed by the job, unless the card was read', async () => {
     const [left, paid, lost] = [await atReader(FAKE_READERS.wait), await atReader(FAKE_READERS.wait), await atReader(FAKE_READERS.wait)];
     h.fake.presentCard(await paid.paymentId());
