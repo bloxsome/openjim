@@ -33,10 +33,10 @@ cp .env.example .env
 pnpm build
 ```
 
-Start the API and worker (applies database migrations on start):
+Start the API and worker (reads `.env`, and applies database migrations on start):
 
 ```bash
-DATABASE_URL=postgres://openjim:openjim-dev-password@localhost:5432/openjim pnpm --filter @openjim/server dev
+pnpm --filter @openjim/server dev
 ```
 
 Start the web app on http://localhost:3000:

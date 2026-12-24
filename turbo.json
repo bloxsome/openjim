@@ -33,6 +33,16 @@
       "cache": false,
       "persistent": true
     },
+    "@openjim/server#dev": {
+      "dependsOn": [
+        "^build"
+      ],
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": [
+        "*"
+      ]
+    },
     "@openjim/web#build": {
       "dependsOn": [
         "^build"
