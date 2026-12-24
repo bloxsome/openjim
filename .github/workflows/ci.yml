@@ -77,3 +77,20 @@ jobs:
           name: e2e-report
           path: e2e/playwright-report
           retention-days: 7
+
+  # The way the README installs OpenJim. The Dockerfiles list the workspace packages by hand, so only this notices one that is missing.
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker compose up --build --detach
+      - name: The API and the web app answer
+        run: |
+          for url in http://localhost:4000/health http://localhost:3000/login http://localhost:3000/v1/openapi.json; do
+            echo "$url"
+            curl --fail --silent --show-error --output /dev/null --max-time 10 --retry 30 --retry-delay 2 --retry-all-errors "$url"
+          done
+      - name: Logs
+        if: failure()
+        run: docker compose logs --no-color
