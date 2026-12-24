@@ -24,13 +24,17 @@ export const hasEnded = (sub: SubscriptionRow): boolean => sub.status === 'cance
 /**
  * Lock an invoice and its subscription. The subscription is always locked
  * first, here and in cancellation, so two transactions cannot deadlock.
+ * With `skipLocked`, there is nothing to find while somebody else holds either of them.
  */
-export async function lockInvoice(tx: Tx, invoiceId: string): Promise<{ invoice: InvoiceRow; sub: SubscriptionRow | undefined } | undefined> {
+export async function lockInvoice(tx: Tx, invoiceId: string, how?: { skipLocked: true }): Promise<{ invoice: InvoiceRow; sub: SubscriptionRow | undefined } | undefined> {
   const [peek] = await tx.select({ subscriptionId: invoices.subscriptionId }).from(invoices).where(eq(invoices.id, invoiceId));
   if (!peek) return undefined;
   let sub: SubscriptionRow | undefined;
-  if (peek.subscriptionId) [sub] = await tx.select().from(subscriptions).where(eq(subscriptions.id, peek.subscriptionId)).for('update');
-  const [invoice] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId)).for('update');
+  if (peek.subscriptionId) {
+    [sub] = await tx.select().from(subscriptions).where(eq(subscriptions.id, peek.subscriptionId)).for('update', how);
+    if (!sub) return undefined;
+  }
+  const [invoice] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId)).for('update', how);
   return invoice && { invoice, sub };
 }
 

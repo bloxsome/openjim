@@ -5,7 +5,7 @@ import { cancelHeldBookings, holdsDue, passHold } from '../modules/billing/holds
 import type { BillingDeps } from '../modules/billing/provider.js';
 import { reconcile } from '../modules/billing/reconcile.js';
 import { renew } from '../modules/billing/renewals.js';
-import { endSubscription } from '../modules/billing/subscriptions.js';
+import { endSubscription, lockInvoice } from '../modules/billing/subscriptions.js';
 import type { JobDeps, ScheduledJob } from './index.js';
 
 /**
@@ -28,13 +28,11 @@ async function forEachDue<T extends { id: string }>(deps: JobDeps, job: string, 
 
 async function retry(deps: BillingDeps, orgId: string, invoiceId: string, now: Date): Promise<void> {
   const attempt = await deps.db.withOrg(orgId, async (tx): Promise<Attempt | undefined> => {
-    const [invoice] = await tx
-      .select()
-      .from(invoices)
-      .where(and(eq(invoices.id, invoiceId), eq(invoices.status, 'open'), lte(invoices.nextAttemptAt, now)))
-      .for('update', { skipLocked: true });
-    if (!invoice) return undefined;
-    const [sub] = invoice.subscriptionId ? await tx.select().from(subscriptions).where(eq(subscriptions.id, invoice.subscriptionId)) : [];
+    // The membership too: whoever cancels it holds that while making sure that no payment is on its way.
+    const locked = await lockInvoice(tx, invoiceId, { skipLocked: true });
+    if (!locked) return undefined;
+    const { invoice, sub } = locked;
+    if (invoice.status !== 'open' || !invoice.nextAttemptAt || invoice.nextAttemptAt > now) return undefined;
     const methodId = await methodToCharge(tx, invoice, sub);
     if (!methodId) {
       // Nothing to charge; leave the invoice open for staff instead of retrying forever.
