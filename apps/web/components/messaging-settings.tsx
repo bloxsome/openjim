@@ -161,7 +161,7 @@ function ChannelProvider({
   providers: MessagingProviderInfo[];
   onSaved: (settings: MessagingSettings) => void;
 }) {
-  const { orgId } = useStaff();
+  const { orgId, membership } = useStaff();
   const { title, through, submit, saved: savedText } = words[channel];
   const { provider: active, ready, marketingReady } = settings[channel];
   const current = providers.find((p) => p.id === active);
@@ -180,31 +180,37 @@ function ChannelProvider({
           <Notice tone="warning">{problem}</Notice>
         </div>
       )}
-      <ProviderForm
-        providers={providers}
-        active={active}
-        label={through}
-        hint="The shared sender belongs to whoever runs this server. With your own account, messages come from your address or number."
-        none="Server’s shared sender"
-        submit={submit}
-        savedText={savedText}
-        webhook={{ carries: reports, gives: () => 'If you get a signing secret for it there, enter it below.', testId: `webhook-url-${channel}` }}
-        save={async (body) => {
-          const result = await api.PUT('/v1/orgs/{orgId}/messaging/providers/{channel}', { params: { path: { orgId, channel } }, body });
-          const message = failure(result, 'Could not change the provider');
-          if (message) return message;
-          onSaved(result.data!);
-        }}
-      >
-        {() => (
-          <>
-            {active?.startsWith('fake-') && <Notice tone="warning">The fake provider is for development only. Nothing it “sends” reaches anyone.</Notice>}
-            {current && !current.connected && (
-              <Notice tone="warning">{current.displayName} is selected but has no keys stored, so nothing can be sent yet. Enter the keys above.</Notice>
-            )}
-          </>
-        )}
-      </ProviderForm>
+      {channel === 'email' && !membership.role.isOwner ? (
+        <Notice>
+          {current && `Email goes through ${current.displayName}. `}Only an owner can change the email account, because links to sign in go through it.
+        </Notice>
+      ) : (
+        <ProviderForm
+          providers={providers}
+          active={active}
+          label={through}
+          hint="The shared sender belongs to whoever runs this server. With your own account, messages come from your address or number."
+          none="Server’s shared sender"
+          submit={submit}
+          savedText={savedText}
+          webhook={{ carries: reports, gives: () => 'If you get a signing secret for it there, enter it below.', testId: `webhook-url-${channel}` }}
+          save={async (body) => {
+            const result = await api.PUT('/v1/orgs/{orgId}/messaging/providers/{channel}', { params: { path: { orgId, channel } }, body });
+            const message = failure(result, 'Could not change the provider');
+            if (message) return message;
+            onSaved(result.data!);
+          }}
+        >
+          {() => (
+            <>
+              {active?.startsWith('fake-') && <Notice tone="warning">The fake provider is for development only. Nothing it “sends” reaches anyone.</Notice>}
+              {current && !current.connected && (
+                <Notice tone="warning">{current.displayName} is selected but has no keys stored, so nothing can be sent yet. Enter the keys above.</Notice>
+              )}
+            </>
+          )}
+        </ProviderForm>
+      )}
     </section>
   );
 }

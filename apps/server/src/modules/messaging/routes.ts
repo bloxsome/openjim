@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { AppDeps } from '../../app.js';
 import type { Tx } from '../../db/client.js';
 import { automations, messages, messageSuppressions, messageTemplates, orgMessagingSettings, orgs, people } from '../../db/schema.js';
-import { badRequest, conflict, notFound } from '../../lib/errors.js';
+import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { leadContacted } from '../leads/pipeline.js';
 import { toE164 } from './address.js';
 import { COMMON_FIELDS, SYSTEM_TEMPLATES, type SystemTemplate } from './catalogue.js';
@@ -195,6 +195,7 @@ export const messagingRoutes =
         schema: {
           tags: ['messaging'],
           summary: 'Choose whose account sends email or texts',
+          description: 'Only an owner can change the email account.',
           params: ChannelParams,
           body: api.SetMessagingProviderBody,
           response: { 200: api.MessagingSettings, ...errors },
@@ -203,6 +204,8 @@ export const messagingRoutes =
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'message.manage');
         const { channel } = req.params;
+        // Whoever holds the account can read what goes through it, such as links that let staff in.
+        if (channel === 'email' && !ctx.isOwner) throw forbidden('Only an owner can change the email account, because links to sign in go through it');
         const adapter = req.body.provider === null ? undefined : provider(channel, req.body.provider);
         if (req.body.provider !== null && !adapter) throw badRequest(`"${req.body.provider}" is not installed on this server`);
         if (adapter) {

@@ -105631,6 +105631,7 @@
         "tags": [
           "messaging"
         ],
+        "description": "Only an owner can change the email account.",
         "requestBody": {
           "required": true,
           "content": {

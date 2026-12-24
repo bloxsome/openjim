@@ -22,7 +22,7 @@ This has not been run against Square itself. The events to subscribe to, what is
 In development, leave the settings empty: messages are kept in memory and shown at http://localhost:4000/v1/dev/outbox.
 
 - **The server's sender** carries password resets and email confirmations, and everything else for gyms that have not connected an account of their own. Set `SYSTEM_EMAIL_PROVIDER=resend`, `SYSTEM_EMAIL_FROM`, `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET`; for texts `SYSTEM_SMS_PROVIDER=twilio` and the `TWILIO_*` settings. All are described in [.env.example](../.env.example).
-- **A gym's own account** is connected in Settings → Email and texts, and needs `SECRETS_KEY`. In production it is required for marketing, so that one gym's campaigns cannot harm delivery for the others; if you run a single gym, set `SYSTEM_SENDER_ALLOWS_MARKETING=true` instead.
+- **A gym's own account** is connected in Settings → Email and texts, and needs `SECRETS_KEY`. Only an owner can connect or change the email account. In production it is required for marketing, so that one gym's campaigns cannot harm delivery for the others; if you run a single gym, set `SYSTEM_SENDER_ALLOWS_MARKETING=true` instead.
 - Without any email sender, staff and member invites still work: the web console shows a link to pass on. Password reset does not.
 
 ## Putting the enquiry form on a website

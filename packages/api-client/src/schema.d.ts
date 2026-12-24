@@ -42452,7 +42452,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Choose whose account sends email or texts */
+        /**
+         * Choose whose account sends email or texts
+         * @description Only an owner can change the email account.
+         */
         put: {
             parameters: {
                 query?: never;
