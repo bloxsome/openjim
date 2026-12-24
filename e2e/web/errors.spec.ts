@@ -31,3 +31,28 @@ test('a page outside the staff area that breaks, or does not exist, leads to the
   await page.getByRole('link', { name: 'Go to the start page' }).click();
   await expect(page).toHaveURL(/\/member$/);
 });
+
+for (const [name, url, path, body, repaired] of [
+  ['kiosk', '/kiosk', '/kiosk', { gymCode: {} }, 'Set up this kiosk'],
+  ['wall display', '/display/workout?org=x&program=y', '/orgs/*/workout-display', { today: '2026-01-05', workout: {} }, 'Today’s workout'],
+] as const) {
+  test(`the ${name} comes back by itself after breaking, once the server answers`, async ({ page }) => {
+    await page.clock.install();
+    await page.route(apiPath(path), (route) => route.fulfill(broken(body)));
+    await page.goto(url);
+    const failure = page.getByRole('heading', { name: 'Something went wrong' });
+    await expect(failure).toBeVisible();
+    await page.unroute(apiPath(path));
+
+    // Without a connection a reload would leave the browser's own error page up for good.
+    await page.context().setOffline(true);
+    const tried = page.waitForEvent('requestfailed');
+    await page.clock.fastForward(15_000);
+    await tried;
+    await expect(failure).toBeVisible();
+
+    await page.context().setOffline(false);
+    await page.clock.fastForward(15_000);
+    await expect(page.getByRole('heading', { name: repaired })).toBeVisible();
+  });
+}
