@@ -27,7 +27,7 @@
     "openapi": "pnpm --filter @openjim/server openapi && pnpm --filter @openjim/api-client generate"
   },
   "devDependencies": {
-    "@types/node": "^26.6.12",
+    "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",
     "oxlint": "^1.99.0",
     "oxlint-tsgolint": "^7.1.2000",
