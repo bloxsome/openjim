@@ -369,6 +369,16 @@ describe('failures', () => {
     }
   });
 
+  it('lets no browser guess the type of an answer, whatever the answer is', async () => {
+    const statuses = [];
+    for (const url of ['/health', '/v1/openapi.json', '/v1/source', '/v1/me', '/v1/nothing-here', '/nothing-here', '/v1/%zz']) {
+      const res = await app.inject({ url });
+      statuses.push(res.statusCode);
+      expect(res.headers['x-content-type-options'], url).toBe('nosniff');
+    }
+    expect(statuses).toEqual([200, 200, 302, 401, 404, 404, 400]);
+  });
+
   it('leads to the source code of the version that is running', async () => {
     const own = 'https://git.example.com/our-gym/openjim';
     const changed = await buildApp({ config: loadConfig({ NODE_ENV: 'test', DATABASE_URL: database.url, SOURCE_URL: own }), db, payments: new PaymentProviderRegistry() });
