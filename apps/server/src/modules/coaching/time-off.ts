@@ -5,7 +5,7 @@ import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
 import { appointments, appointmentTypes, classSessions, coachProfiles, coachTimeOff, coverRequests, locations } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
-import { badRequest, conflict, notFound } from '../../lib/errors.js';
+import { alreadySent, badRequest, conflict, notFound } from '../../lib/errors.js';
 import { addDays, localDate } from '../../lib/time.js';
 import { isCoachOf } from '../schedule.service.js';
 import { orgTimezone } from '../timezone.js';
@@ -130,22 +130,23 @@ export async function requestTimeOff(
   const forSomeoneElse = userId !== by.userId;
   // Nobody books an appointment while the time is being taken off.
   if (forSomeoneElse) await lockCoaches(tx, [userId]);
+  const asked = { userId, startsOn: body.startsOn, endsOn: body.endsOn, startTime: body.startTime, endTime: body.endTime, reason: body.reason || null };
   const [row] = await tx
     .insert(coachTimeOff)
     .values({
       orgId,
-      userId,
-      startsOn: body.startsOn,
-      endsOn: body.endsOn,
-      startTime: body.startTime,
-      endTime: body.endTime,
-      reason: body.reason || null,
+      ...asked,
       requestId: body.requestId,
       ...(forSomeoneElse ? { status: 'approved' as const, decidedBy: by.userId, decidedAt: now } : {}),
     })
     .onConflictDoNothing({ target: [coachTimeOff.orgId, coachTimeOff.requestId] })
     .returning();
-  if (!row) return (await tx.select({ id: coachTimeOff.id }).from(coachTimeOff).where(eq(coachTimeOff.requestId, body.requestId)))[0]!.id;
+  if (!row) {
+    // What was asked for never changes afterwards, only what became of it.
+    const [earlier] = await tx.select().from(coachTimeOff).where(eq(coachTimeOff.requestId, body.requestId));
+    if (Object.entries(asked).some(([key, value]) => earlier![key as keyof typeof asked] !== value)) throw alreadySent();
+    return earlier!.id;
+  }
   if (forSomeoneElse) await emit(tx, orgId, 'time_off.decided', { timeOffId: row.id, userId, approved: true });
   else await emit(tx, orgId, 'time_off.requested', { timeOffId: row.id, userId });
   return row.id;

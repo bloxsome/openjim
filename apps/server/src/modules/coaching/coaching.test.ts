@@ -241,6 +241,11 @@ describe('time off', () => {
     const body = { requestId: randomUUID(), startsOn: from, endsOn: to, startTime: '13:00', reason: 'Surgery' };
     const asked = await kit.ok(ann, 'POST', '/time-off', body);
     expect((await kit.ok(ann, 'POST', '/time-off', body)).id).toBe(asked.id);
+    for (const change of [{ startsOn: today() }, { endsOn: addDays(to, 1) }, { startTime: null }, { endTime: '15:00' }, { reason: undefined }]) {
+      const changed = await kit.call(ann, 'POST', '/time-off', { ...body, ...change });
+      expect([changed.statusCode, changed.json().error.code]).toEqual([409, 'already_sent']);
+    }
+    expect(await kit.ok(ann, 'GET', '/time-off')).toHaveLength(1);
     expect(asked).toMatchObject({ status: 'requested', coachName: 'Ann', startTime: '13:00', endTime: null });
     // She leaves at 13:00 on the first day, as that day's class ends.
     expect(asked.classes.map((c: { startsAt: string }) => c.startsAt)).toEqual([noon(4).toISOString(), noon(5).toISOString()]);
@@ -257,6 +262,7 @@ describe('time off', () => {
     expect(await kit.ok(ben, 'GET', '/time-off')).toEqual([]);
     const approved = await kit.ok(owner, 'POST', `/time-off/${asked.id}/decision`, { approve: true, note: 'Get well' });
     expect(approved).toMatchObject({ status: 'approved', decisionNote: 'Get well', classes: [{ coverRequested: false }, { coverRequested: false }] });
+    expect(await kit.ok(ann, 'POST', '/time-off', body)).toMatchObject({ id: asked.id, status: 'approved' });
     const flagged = (await sessionsOf(owner)).filter((s) => s.coachIssues.length);
     expect(flagged.map((s) => [s.startsAt, s.coachIssues[0]!.kind])).toEqual([[noon(4).toISOString(), 'on_leave'], [noon(5).toISOString(), 'on_leave']]);
     expect(await kit.inbox(ann)).toContainEqual(expect.stringMatching(/^Your time off, .*: approved$/));
