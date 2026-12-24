@@ -11,6 +11,7 @@ import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { isForeignKeyViolation, isUniqueViolation } from '../lib/pg.js';
 import { webhookUrl } from './billing/provider.js';
 import { toLocation, toOrg, toRole } from './mappers.js';
+import { moveClasses } from './move-classes.js';
 
 const OrgParams = z.object({ orgId: z.uuid() });
 const errors = { 403: api.ErrorResponse, 404: api.ErrorResponse };
@@ -147,6 +148,8 @@ export const orgRoutes =
         schema: {
           tags: ['locations'],
           summary: 'Update a location',
+          description:
+            'With another time zone, upcoming recurring classes keep their local date and time, with their bookings. Single classes and appointments stay at the moment they were entered for, and so does a class that people have checked in to or whose new time has passed. Refused with `coach_booked` (409) when a class would move onto an appointment of its coach.',
           params: OrgParams.extend({ locationId: z.uuid() }),
           body: api.UpdateLocationBody,
           response: { 200: api.Location, ...errors },
@@ -155,6 +158,9 @@ export const orgRoutes =
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'location.manage');
         const location = await db.withOrg(ctx.orgId, async (tx) => {
+          const [current] = await tx.select().from(locations).where(eq(locations.id, req.params.locationId)).for('no key update');
+          const { timezone } = req.body;
+          if (current && timezone && timezone !== current.timezone) await moveClasses(tx, current, timezone, new Date());
           const [location] = await tx
             .update(locations)
             .set({ ...req.body, name: req.body.name ?? sql`${locations.name}` })
