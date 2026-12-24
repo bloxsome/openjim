@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 /**
  * Message text: plain writing with merge fields and three bits of markup.
  *
@@ -125,6 +127,37 @@ export function renderHtml(body: string, data: MergeData, frame: EmailFrame): st
     `<div style="max-width:560px;margin:16px auto 0;font-size:13px;color:#6b7280">${footer.join('<br>')}</div>`,
     '</body></html>',
   ].join('\n');
+}
+
+/**
+ * The first of these fields that the text puts anywhere but on its own: in the subject, inside a longer address, or as the words of
+ * a link to somewhere else. Judged by what comes out, so that it holds for every way to write a link, also one a mail app makes of
+ * bare text.
+ */
+export function misplacedField(subject: string | null | undefined, body: string, fields: readonly string[]): string | undefined {
+  const used = fieldsIn(subject, body);
+  return fields.find((field) => {
+    if (!used.includes(field)) return false;
+    if (fieldsIn(subject).includes(field)) return true;
+    const mark = `https://${randomUUID()}.invalid/`;
+    // Without a link to the member page, sentences are left out and others move together.
+    return ['X', ''].some((gymUrl) => {
+      const data: MergeData = Object.create(null);
+      const set = (name: string, value: string) => {
+        const [group, key = ''] = name.split('.', 2) as [string, string | undefined];
+        (data[group] ??= Object.create(null) as Record<string, string>)[key] = value;
+      };
+      for (const name of used) set(name, 'X');
+      set('gym.url', gymUrl);
+      set(field, mark);
+      const links = [...renderHtml(body, data, { heading: '', footer: [] }).matchAll(/<a href="([^"]*)"[^>]*>([^<]*)<\/a>/g)];
+      if (links.some(([link, href]) => link.includes(mark) && href !== mark)) return true;
+      // Without a letter or digit next to it, there is no other address it could be part of. Only plain spaces count:
+      // an invisible one would not end an address.
+      const words = renderText(body, data).split(/[ \t\r\n]+/);
+      return words.some((word) => word.includes(mark) && /[\p{L}\p{N}]/u.test(word.replace(mark, '')));
+    });
+  });
 }
 
 const GSM_BASIC = new Set(

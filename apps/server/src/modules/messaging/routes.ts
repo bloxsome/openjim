@@ -9,9 +9,9 @@ import { automations, messages, messageSuppressions, messageTemplates, orgMessag
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { leadContacted } from '../leads/pipeline.js';
 import { toE164 } from './address.js';
-import { COMMON_FIELDS, SYSTEM_TEMPLATES, type SystemTemplate } from './catalogue.js';
+import { COMMON_FIELDS, PRIVATE_FIELDS, SYSTEM_TEMPLATES, wordingOf, type SystemTemplate } from './catalogue.js';
 import { SKIP, type Category, type Channel, type MessageContent, type MessageRow } from './messenger.js';
-import { fieldsIn, smsSegments, type MergeData } from './render.js';
+import { fieldsIn, misplacedField, smsSegments, type MergeData } from './render.js';
 
 const OrgParams = z.object({ orgId: z.uuid() });
 const PersonParams = OrgParams.extend({ personId: z.uuid() });
@@ -41,18 +41,17 @@ const toMessage = (m: MessageRow) => ({
 
 type TemplateRow = typeof messageTemplates.$inferSelect;
 
-const builtInView = (t: SystemTemplate, row: TemplateRow | undefined) => ({
+const builtInView = (t: SystemTemplate, row: TemplateRow | undefined, wording = wordingOf(t, row)) => ({
   id: row?.id ?? null,
   key: t.key,
   name: t.name,
   description: t.description,
   channel: t.channel,
   category: t.category,
-  subject: row?.subject ?? t.subject ?? null,
-  body: row?.body ?? t.body,
+  ...wording,
   enabled: t.locked === true || (row?.enabled ?? t.enabledByDefault),
   locked: t.locked === true,
-  customized: row !== undefined && (row.body !== t.body || (row.subject ?? undefined) !== t.subject),
+  customized: wording.body !== t.body || (wording.subject ?? undefined) !== t.subject,
   fields: [...COMMON_FIELDS, ...t.fields],
 });
 
@@ -71,12 +70,17 @@ const ownView = (row: TemplateRow) => ({
   fields: COMMON_FIELDS,
 });
 
-/** Refuse a text that would go out with a hole in it. */
+/** Refuse a text that would go out with a hole in it, or give away what is meant for its recipient alone. */
 export function checkContent(channel: Channel, subject: string | null | undefined, body: string, fields: readonly string[]): void {
   if (channel === 'email' && !subject?.trim()) throw badRequest('An email needs a subject');
   if (channel === 'sms' && body.length > 1000) throw badRequest('A text message can be at most 1000 characters');
   const unknown = fieldsIn(subject, body).filter((f) => !fields.includes(f));
   if (unknown.length) throw badRequest(`Unknown merge field${unknown.length > 1 ? 's' : ''}: ${unknown.map((f) => `{{${f}}}`).join(', ')}`);
+  const misplaced = misplacedField(subject, body, PRIVATE_FIELDS);
+  if (!misplaced) return;
+  if (fieldsIn(subject).includes(misplaced)) throw badRequest(`{{${misplaced}}} cannot be in the subject. Put it in the message`);
+  const asLink = misplaced === 'link.url' ? ', or as the whole address of a link: [Open]({{link.url}})' : '';
+  throw badRequest(`{{${misplaced}}} must stand on its own, with a space or a new line before and after it${asLink}`);
 }
 
 /** What previews and test messages say, so that every field shows something. */
@@ -290,9 +294,10 @@ export const messagingRoutes =
           if (builtIn) {
             if (enabled === false && builtIn.locked) throw badRequest('This message cannot be switched off: people could not sign in without it');
             const [row] = await tx.select().from(messageTemplates).where(eq(messageTemplates.key, builtIn.key));
+            const current = wordingOf(builtIn, row);
             const next = {
-              subject: builtIn.channel === 'email' ? (subject ?? row?.subject ?? builtIn.subject!) : null,
-              body: body ?? row?.body ?? builtIn.body,
+              subject: builtIn.channel === 'email' ? (subject ?? current.subject) : null,
+              body: body ?? current.body,
               enabled: enabled ?? row?.enabled ?? builtIn.enabledByDefault,
             };
             checkContent(builtIn.channel, next.subject, next.body, [...COMMON_FIELDS, ...builtIn.fields]);

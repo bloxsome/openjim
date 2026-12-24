@@ -27,7 +27,7 @@ import { emit } from '../../events/outbox.js';
 import { guardiansOf, isChild, nameOf } from '../families/relations.js';
 import { orgTimezone } from '../timezone.js';
 import { afterQuietHours, toE164 } from './address.js';
-import { SYSTEM_TEMPLATES, type SystemTemplate } from './catalogue.js';
+import { SYSTEM_TEMPLATES, wordingOf, type SystemTemplate } from './catalogue.js';
 import { renderHtml, renderSubject, renderText, saysNothing, type MergeData } from './render.js';
 
 export type MessageRow = typeof messages.$inferSelect;
@@ -166,8 +166,7 @@ export function createMessenger(deps: MessengerDeps) {
     const content: MessageContent = {
       channel: builtIn.channel,
       category: builtIn.category,
-      subject: row?.subject ?? builtIn.subject ?? null,
-      body: row?.body ?? builtIn.body,
+      ...wordingOf(builtIn, row),
     };
     return { content, builtIn };
   }
