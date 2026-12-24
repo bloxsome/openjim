@@ -17,6 +17,8 @@ docker compose up --build
 
 Open http://localhost:3000, choose **Set up your gym**, and create an account. The API is at http://localhost:4000 and its OpenAPI document at http://localhost:4000/v1/openapi.json.
 
+Before a gym relies on it, read [Running OpenJim yourself](docs/self-hosting.md): passwords and keys, HTTPS, backups, restores and upgrades.
+
 ## Develop
 
 Requires Node.js 22+, pnpm 10 and PostgreSQL 16 (or `pnpm db:up` to start one in Docker).
