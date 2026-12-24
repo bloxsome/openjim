@@ -28,6 +28,12 @@ describe('message rendering', () => {
     expect(renderHtml('[Map](https://maps.example/Gym_(Main St))', data, frame)).toMatch(/background:#111827[^>]*>Map<\/a>/);
   });
 
+  it('takes no longer over a long row of brackets', () => {
+    const started = performance.now();
+    expect(renderText('['.repeat(20_000), {})).toHaveLength(20_000);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it('leaves out a button that would lead nowhere, and keeps the words of a link inside a sentence', () => {
     const body = 'Canceled.\n\n[Book another class]({{link.url}})\n\nSee [the schedule]({{link.url}}).';
     expect(renderText(body, { link: { url: '' } })).toBe('Canceled.\n\nSee the schedule.');
