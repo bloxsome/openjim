@@ -59,6 +59,11 @@ async function issueToken(tx: Tx, userId: string, purpose: 'reset' | 'verify', t
   return { token, tokenHash };
 }
 
+const issueReset = async (tx: Tx, config: Config, userId: string, viaOrgId: string | null = null) => {
+  const { token, tokenHash } = await issueToken(tx, userId, 'reset', RESET_TTL_MS, viaOrgId);
+  return { url: `${config.publicWebUrl}/reset-password?token=${token}`, tokenHash };
+};
+
 const account = (user: UserRow) => ({ userId: user.id, to: { address: user.email, name: user.name } });
 
 /**
@@ -114,20 +119,28 @@ export async function requestPasswordReset({ db, config, messenger }: AccountDep
       const [only, ...others] = await orgsOf(tx, user.id);
       const sender = only && !others.length ? messenger.senderFor('email', await messenger.orgContext(tx, only)) : undefined;
       if (!sender?.account.orgId) {
-        log.info({ userId: user.id }, 'password reset not sent: this server has no email sender of its own, and no gym’s sender may carry it');
+        log.info({ userId: user.id }, 'password reset not sent: this server has no email sender of its own, and no gym’s sender may carry it. The reset-link command makes a link to pass on');
         return;
       }
       viaOrgId = sender.account.orgId;
     }
 
-    const { token, tokenHash } = await issueToken(tx, user.id, 'reset', RESET_TTL_MS, viaOrgId);
+    const { url, tokenHash } = await issueReset(tx, config, user.id, viaOrgId);
     await messenger.enqueueAccount(tx, {
       key: 'account.password_reset',
       ...account(user),
-      data: { link: { url: `${config.publicWebUrl}/reset-password?token=${token}`, expires: '1 hour' } },
+      data: { link: { url, expires: '1 hour' } },
       idempotencyKey: `account.password_reset:${tokenHash}`,
       ...(viaOrgId ? { viaOrgId } : {}),
     });
+  });
+}
+
+/** A reset link for whoever runs the server to pass on, when email cannot carry it. Undefined when no account has this address. */
+export async function passwordResetLink({ db, config }: Pick<AccountDeps, 'db' | 'config'>, email: string): Promise<string | undefined> {
+  return db.system.transaction(async (tx) => {
+    const [user] = await tx.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = lower(${email})`);
+    return user && (await issueReset(tx, config, user.id)).url;
   });
 }
 

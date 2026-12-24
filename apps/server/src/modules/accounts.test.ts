@@ -1,6 +1,8 @@
 import { FakeEmailProvider } from '@openjim/provider-kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadConfig } from '../config.js';
 import { addMemberWithAccount, addStaff, registerOwner, startHarness, unique, type Actor, type Harness } from '../test/harness.js';
+import { passwordResetLink } from './accounts.service.js';
 import { SKIP } from './messaging/messenger.js';
 
 let h: Harness;
@@ -248,6 +250,16 @@ describe('password reset', () => {
     const owner = await registerOwner(h);
     for (let i = 0; i < 7; i++) expect((await forgot(owner.email)).statusCode).toBe(204);
     expect(await rows("select 1 from messages where user_id = $1 and template_key = 'account.password_reset'", [owner.userId])).toHaveLength(5);
+  });
+
+  it('can start from a link the server’s administrator makes', async () => {
+    const owner = await registerOwner(h);
+    const deps = { db: h.db, config: loadConfig({ DATABASE_URL: h.databaseUrl, PUBLIC_WEB_URL: 'https://gym.example' }) };
+    expect(await passwordResetLink(deps, `nobody-${unique()}@example.com`)).toBeUndefined();
+    const link = (await passwordResetLink(deps, owner.email.toUpperCase()))!;
+    expect(link).toMatch(/^https:\/\/gym\.example\/reset-password\?token=/);
+    expect((await reset(tokenOf(link), NEW_PASSWORD)).json().user.id).toBe(owner.userId);
+    expect((await reset(tokenOf(link), NEW_PASSWORD)).statusCode).toBe(404);
   });
 
   it('goes through a gym’s own provider only for an account that reaches nothing but that gym', async () => {
