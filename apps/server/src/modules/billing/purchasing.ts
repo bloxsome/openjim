@@ -3,15 +3,15 @@ import type { ChargeResult, DeclineReason } from '@openjim/provider-kit';
 import { and, asc, eq, isNotNull } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
-import { invoices, payments, people, plans, subscriptions } from '../../db/schema.js';
-import { badRequest, conflict, HttpError, notFound } from '../../lib/errors.js';
+import { invoices, paymentMethods, payments, people, plans, subscriptions } from '../../db/schema.js';
+import { alreadySent, badRequest, conflict, HttpError, notFound } from '../../lib/errors.js';
 import { addDays, localDate, zonedTimeToUtc } from '../../lib/time.js';
 import { usableMethod } from '../families/relations.js';
 import { orgTimezone } from '../timezone.js';
 import { collect, DECLINE_MESSAGES, interruptedAttempt, methodToCharge, startAttempt, type Attempt } from './charging.js';
 import { createInvoice, findTaxRate, priced, type Sale } from './invoices.js';
 import { addLocalDays } from './periods.js';
-import { providerUnavailable, type BillingDeps } from './provider.js';
+import { MANUAL_PROVIDER, providerUnavailable, type BillingDeps } from './provider.js';
 import { getBillingSettings } from './settings.js';
 import { lockInvoice, payInvoice, recordManualPayment } from './subscriptions.js';
 import { totalOf } from './tax.js';
@@ -103,21 +103,37 @@ interface Started {
 
 export const declined = (reason: DeclineReason) => new HttpError(402, 'payment_failed', DECLINE_MESSAGES[reason]);
 
+/** Whether a repeated request asks for the sale it made. Read from the first charge, because the membership may be billed to another method by now. */
+async function samePurchase(tx: Tx, sub: typeof subscriptions.$inferSelect, invoiceId: string, input: PurchaseInput): Promise<boolean> {
+  if (sub.planId !== input.planId) return false;
+  const day = (at: Date) => localDate(at, sub.billingTimezone);
+  // Without a day it starts at once, so it cannot have been made for a day still to come.
+  if (input.startsOn ? day(sub.startedAt) !== input.startsOn : day(sub.startedAt) > day(input.now)) return false;
+  const [charge] = await tx.select().from(payments).where(eq(payments.invoiceId, invoiceId)).orderBy(asc(payments.createdAt)).limit(1);
+  if (!charge) return true;
+  if (input.payment.type === 'manual') return charge.provider === MANUAL_PROVIDER && charge.note === (input.payment.note ?? null);
+  const [method] = await tx.select().from(paymentMethods).where(eq(paymentMethods.id, input.payment.paymentMethodId));
+  // One removed since cannot be compared any more.
+  return !method || (charge.provider === method.provider && charge.providerMethodId === method.providerMethodId);
+}
+
 /** The sale an earlier request with this id made, or tried to make. */
 async function repeatedPurchase(tx: Tx, input: PurchaseInput): Promise<Started | undefined> {
   const [sub] = await tx.select().from(subscriptions).where(eq(subscriptions.requestId, input.requestId));
   if (!sub) return undefined;
-  if (sub.personId !== input.personId || sub.planId !== input.planId) throw conflict('This request id was already used for something else');
+  if (sub.personId !== input.personId) throw conflict('This request id was already used for something else');
   const [invoice] = await tx.select().from(invoices).where(eq(invoices.subscriptionId, sub.id)).orderBy(asc(invoices.periodStart)).limit(1);
   const sale = { subscriptionId: sub.id, invoiceId: invoice!.id };
-  const attempt = await interruptedAttempt(tx, invoice!);
-  if (attempt) return { ...sale, attempt };
-  if (invoice!.status !== 'void') return sale;
-  const [failed] = await tx
-    .select({ reason: payments.failureReason })
-    .from(payments)
-    .where(and(eq(payments.invoiceId, invoice!.id), eq(payments.status, 'failed')));
-  return failed ? { ...sale, declined: failed.reason as DeclineReason } : sale;
+  if (invoice!.status === 'void') {
+    const [failed] = await tx
+      .select({ reason: payments.failureReason })
+      .from(payments)
+      .where(and(eq(payments.invoiceId, invoice!.id), eq(payments.status, 'failed')));
+    // Nothing was sold, whatever is asked for now.
+    if (failed) return { ...sale, declined: failed.reason as DeclineReason };
+  }
+  if (!(await samePurchase(tx, sub, invoice!.id, input))) throw alreadySent();
+  return { ...sale, attempt: await interruptedAttempt(tx, invoice!) };
 }
 
 /**

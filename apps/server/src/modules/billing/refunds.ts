@@ -4,7 +4,7 @@ import { eq, sql } from 'drizzle-orm';
 import type { Tx } from '../../db/client.js';
 import { invoices, payments, refunds } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
-import { badRequest, conflict, notFound } from '../../lib/errors.js';
+import { alreadySent, badRequest, conflict, notFound } from '../../lib/errors.js';
 import { isUniqueViolation } from '../../lib/pg.js';
 import { undoReturn } from '../retail/stock.js';
 import { refundedSoFar, type PaymentRow } from './invoices.js';
@@ -127,10 +127,9 @@ export async function refundPayment(deps: BillingDeps, input: RefundInput): Prom
     const [payment] = await tx.select().from(payments).where(eq(payments.id, input.paymentId)).for('update');
     const [earlier] = await tx.select().from(refunds).where(eq(refunds.requestId, input.requestId));
     if (earlier) {
-      if (earlier.paymentId !== input.paymentId || (input.amount !== undefined && earlier.amount !== input.amount)) {
-        throw conflict('This request id was already used for something else');
-      }
+      if (earlier.paymentId !== input.paymentId) throw conflict('This request id was already used for something else');
       if (earlier.status === 'failed') throw conflict('The payment provider rejected the refund');
+      if (input.amount !== undefined && earlier.amount !== input.amount) throw alreadySent();
       return earlier.status === 'pending' && !earlier.providerRefundId ? earlier.id : undefined;
     }
     return reserveRefund(tx, payment!, refunder, input);

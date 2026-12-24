@@ -777,6 +777,11 @@ describe('refunds', () => {
     expect(partial.statusCode).toBe(200);
     expect(partial.json()).toMatchObject({ id: payment!.id, status: 'succeeded', amount: 15000, refundedAmount: 5000 });
     expect((await refund({ amount: 10001 })).statusCode).toBe(400);
+    const requestId = randomUUID();
+    expect((await refund({ requestId, amount: 1000 })).statusCode).toBe(200);
+    const changed = await refund({ requestId, amount: 100 });
+    expect([changed.statusCode, changed.json().error.code]).toEqual([409, 'already_sent']);
+    expect((await refund({ requestId, amount: 1000 })).json().refundedAmount).toBe(6000);
 
     const rest = await refund();
     expect(rest.json().refundedAmount).toBe(15000);
@@ -786,12 +791,14 @@ describe('refunds', () => {
 
     expect((await events(owner.orgId, 'payment.refunded')).map((e) => e.payload)).toEqual([
       { paymentId: payment!.id, invoiceId: invoice.id, amount: 5000, taxAmount: 0, currency: 'USD' },
-      { paymentId: payment!.id, invoiceId: invoice.id, amount: 10000, taxAmount: 0, currency: 'USD' },
+      { paymentId: payment!.id, invoiceId: invoice.id, amount: 1000, taxAmount: 0, currency: 'USD' },
+      { paymentId: payment!.id, invoiceId: invoice.id, amount: 9000, taxAmount: 0, currency: 'USD' },
     ]);
     const stored = await rows('select amount, status, reason, provider from refunds where payment_id = $1 order by created_at', [payment!.id]);
     expect(stored).toMatchObject([
       { amount: 5000, status: 'succeeded', reason: 'Missed two weeks', provider: 'fake' },
-      { amount: 10000, status: 'succeeded', reason: null },
+      { amount: 1000, status: 'succeeded', reason: null },
+      { amount: 9000, status: 'succeeded', reason: null },
     ]);
     expect((await paymentsOf(invoice.id))[0]!.refunded_amount).toBe(15000);
   });
