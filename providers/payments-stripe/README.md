@@ -122,6 +122,7 @@ key sent as Stripe's `Idempotency-Key`.
 | `requires_action` | The PaymentIntent is **canceled**, then `failed`, `authentication_required`, not retryable |
 | Card error (HTTP 402) | `failed` with the PaymentIntent id when Stripe sends one, a mapped reason, and Stripe's customer-facing message |
 | Unknown stored method | `failed`, `invalid_method`, not retryable |
+| Amount under or over what Stripe charges, or a currency the method does not take (`amount_too_small`, `amount_too_large`, `payment_method_currency_mismatch`) | `failed`, `amount_refused`, not retryable |
 | Network error, rate limit, 5xx, bad key, idempotency misuse, other invalid request | **thrown**; retry with the same idempotency key |
 
 Decline reasons (`src/declines.ts`):
@@ -222,6 +223,7 @@ Charging
       canceled in the Dashboard.
 - [ ] Charging a method id that was detached returns `resource_missing` with
       `param=payment_method` (the adapter relies on both fields).
+- [ ] A charge of 10 cents returns `amount_too_small` and leaves no payment behind.
 - [ ] The decline message returned is the customer-facing sentence, with no
       request id in front.
 

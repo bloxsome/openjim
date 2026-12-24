@@ -45,6 +45,7 @@ export const DECLINE_MESSAGES: Record<DeclineReason, string> = {
   authentication_required: 'The payment method needs to be confirmed by its owner',
   invalid_method: 'The payment method can no longer be used',
   canceled: 'The payment was canceled',
+  amount_refused: 'The payment provider does not accept this amount for this payment method. Nothing was charged. Pay another way',
   unknown: 'The payment failed',
 };
 

@@ -667,6 +667,22 @@ describe('charge', () => {
     });
   });
 
+  describe('amounts Stripe refuses', () => {
+    it.each([['under the least', 49], ['over the most', 100_000_000]])('%s it charges: failed for good, and nothing is charged', async (_name, cents) => {
+      const world = await withCustomer();
+      const methodId = world.fake.attachMethod(KEY_A, world.customer.providerCustomerId);
+      const result = await world.provider.charge(ORG_A, chargeInput(world.customer, methodId, { amount: { amount: cents, currency: 'USD' } }));
+      expect(result).toEqual({ status: 'failed', reason: 'amount_refused', retryable: false, message: expect.stringMatching(/^Amount must be/) });
+    });
+
+    it('a currency the method does not take', async () => {
+      const world = await withCustomer();
+      const methodId = world.fake.attachMethod(KEY_A, world.customer.providerCustomerId);
+      world.fake.respondNext(400, { error: { type: 'invalid_request_error', code: 'payment_method_currency_mismatch', message: 'The currency does not match the payment method.' } });
+      expect(await world.provider.charge(ORG_A, chargeInput(world.customer, methodId))).toMatchObject({ status: 'failed', reason: 'amount_refused', retryable: false });
+    });
+  });
+
   describe('errors that are not declines are thrown', () => {
     async function ready() {
       const world = await withCustomer();
@@ -710,9 +726,9 @@ describe('charge', () => {
       await expect(provider.charge(ORG_A, { ...input, amount: { amount: 1, currency: 'USD' } })).rejects.toBeInstanceOf(Stripe.errors.StripeIdempotencyError);
     });
 
-    it('a request Stripe calls invalid for a reason other than the method', async () => {
+    it('a request Stripe calls invalid for a reason other than the method or the amount', async () => {
       const { fake, provider, input } = await ready();
-      fake.respondNext(400, { error: { type: 'invalid_request_error', code: 'amount_too_small', param: 'amount', message: 'Amount must be at least $0.50 usd' } });
+      fake.respondNext(400, { error: { type: 'invalid_request_error', code: 'charge_exceeds_source_limit', message: 'This exceeds a limit of the account for this week.' } });
       await expect(provider.charge(ORG_A, input)).rejects.toBeInstanceOf(Stripe.errors.StripeInvalidRequestError);
     });
 
