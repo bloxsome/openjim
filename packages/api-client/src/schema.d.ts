@@ -10265,7 +10265,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Change the payment method a subscription is charged to */
+        /**
+         * Change the payment method a subscription is charged to
+         * @description An overdue invoice is charged to it at once. If that fails, the retry schedule goes on from where it was.
+         */
         put: {
             parameters: {
                 query?: never;
@@ -10422,7 +10425,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Change the payment method my membership is charged to */
+        /**
+         * Change the payment method my membership is charged to
+         * @description An overdue invoice is charged to it at once. If that fails, the retry schedule goes on from where it was.
+         */
         put: {
             parameters: {
                 query?: never;

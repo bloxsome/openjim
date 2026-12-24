@@ -66,6 +66,7 @@ export const subscriptionRoutes =
      * overdue, try the open invoice on it now. A member (`chosenBy`) chooses among their own.
      */
     async function changeMethod(orgId: string, subscriptionId: string, personId: string | undefined, paymentMethodId: string, chosenBy?: string, viewerId?: string) {
+      const now = new Date();
       const overdueInvoiceId = await db.withOrg(orgId, async (tx) => {
         const [peek] = await tx.select({ personId: subscriptions.personId }).from(subscriptions).where(eq(subscriptions.id, subscriptionId));
         // Locks the family, which every change of it does before it locks memberships.
@@ -88,8 +89,8 @@ export const subscriptionRoutes =
       });
       if (overdueInvoiceId) {
         // A decline or an outage here is not an error for this request: the method was changed,
-        // and the normal retry schedule carries on with it.
-        await retryInvoice(billing, orgId, overdueInvoiceId, new Date()).catch(() => undefined);
+        // and the normal retry schedule carries on with it, from where it was.
+        await retryInvoice(billing, orgId, overdueInvoiceId, now, chosenBy ? 'member' : 'staff').catch(() => undefined);
       }
       return changeCancellation(orgId, subscriptionId, personId, async () => undefined, viewerId);
     }
@@ -291,6 +292,7 @@ export const subscriptionRoutes =
         schema: {
           tags: ['subscriptions'],
           summary: 'Change the payment method a subscription is charged to',
+          description: 'An overdue invoice is charged to it at once. If that fails, the retry schedule goes on from where it was.',
           params: SubscriptionParams,
           body: api.ChangePaymentMethodBody,
           response: { 200: api.Subscription, 409: api.ErrorResponse, ...errors },
@@ -308,6 +310,7 @@ export const subscriptionRoutes =
         schema: {
           tags: ['subscriptions'],
           summary: 'Change the payment method my membership is charged to',
+          description: 'An overdue invoice is charged to it at once. If that fails, the retry schedule goes on from where it was.',
           params: SubscriptionParams,
           body: api.ChangePaymentMethodBody,
           response: { 200: api.Subscription, 409: api.ErrorResponse, ...memberErrors },

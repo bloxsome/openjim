@@ -24033,6 +24033,7 @@
         "tags": [
           "subscriptions"
         ],
+        "description": "An overdue invoice is charged to it at once. If that fails, the retry schedule goes on from where it was.",
         "requestBody": {
           "required": true,
           "content": {
@@ -24477,6 +24478,7 @@
         "tags": [
           "subscriptions"
         ],
+        "description": "An overdue invoice is charged to it at once. If that fails, the retry schedule goes on from where it was.",
         "requestBody": {
           "required": true,
           "content": {
