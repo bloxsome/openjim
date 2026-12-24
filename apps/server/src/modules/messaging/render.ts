@@ -14,7 +14,8 @@ export type MergeData = Record<string, Record<string, string | null | undefined>
 
 const FIELD = /\{\{\s*([^{}]*?)\s*\}\}/g;
 const INLINE = /(\*\*[^*\n]+\*\*|\[[^\]\n]+\]\([^()\s]+(?:\{\{[^{}]*\}\}[^()\s]*)?\))/g;
-const LINK = /^\[([^\]\n]+)\]\((.+)\)$/;
+// Parentheses in the address come in pairs, so that a paragraph with two links, or with a remark in brackets after one, is not one link.
+const LINK = /^\[([^\]\n]+)\]\(((?:[^()\n]|\([^()\n]*\))+)\)$/;
 
 /** Names of the merge fields a text uses. */
 export function fieldsIn(...texts: Array<string | null | undefined>): string[] {

@@ -19,6 +19,14 @@ describe('message rendering', () => {
     expect(html).toContain('1 Main St<br>Town');
   });
 
+  it('makes a button only of a paragraph that is one link', () => {
+    const data = { link: { url: 'https://gym.example/a' } };
+    const hrefs = (body: string) => [...renderHtml(body, data, frame).matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+    expect(hrefs('[One]({{link.url}}) or [two](https://gym.example/b)')).toEqual(['https://gym.example/a', 'https://gym.example/b']);
+    expect(hrefs('[One]({{link.url}}) (works once)')).toEqual(['https://gym.example/a']);
+    expect(renderHtml('[Map](https://maps.example/Gym_(Main St))', data, frame)).toMatch(/background:#111827[^>]*>Map<\/a>/);
+  });
+
   it('leaves out a button that would lead nowhere, and keeps the words of a link inside a sentence', () => {
     const body = 'Canceled.\n\n[Book another class]({{link.url}})\n\nSee [the schedule]({{link.url}}).';
     expect(renderText(body, { link: { url: '' } })).toBe('Canceled.\n\nSee the schedule.');
