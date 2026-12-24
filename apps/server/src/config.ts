@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 const Settings = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  /** Unset means development, unless the server has a public address: then it has to be said. */
+  NODE_ENV: z.enum(['development', 'test', 'production']).optional(),
   DATABASE_URL: z.string().min(1),
   HOST: z.string().default('0.0.0.0'),
   PORT: z.coerce.number().int().default(4000),
@@ -55,6 +56,11 @@ const SENDER_NEEDS: Record<string, Setting[]> = {
   twilio: ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_SENDER'],
 };
 
+/** Whether an address leads to this computer only. */
+export const isLocal = (url: string) => URL.canParse(url) && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname);
+
+const listOf = (value: string) => value.split(',').map((o) => o.trim()).filter(Boolean);
+
 /** Settings that are fine one by one can still make no sense together. */
 const Env = Settings.superRefine((e, ctx) => {
   const refuse = (setting: Setting, message: string) => ctx.addIssue({ code: 'custom', path: [setting], message });
@@ -63,6 +69,10 @@ const Env = Settings.superRefine((e, ctx) => {
       if (!e[needed]) refuse(needed, `Required because ${chosen} is "${e[chosen]}"`);
     }
   }
+  if (e.NODE_ENV) return;
+  // Development accepts pretended payments, which must not happen unnoticed where others can reach the server.
+  const elsewhere = [...listOf(e.WEB_ORIGINS), e.PUBLIC_WEB_URL, e.PUBLIC_API_URL].find((url) => url && !isLocal(url));
+  if (elsewhere) refuse('NODE_ENV', `Required because ${elsewhere} is not on this computer. Set it to "production", or to "development" to try things out`);
 });
 
 export type Config = ReturnType<typeof loadConfig>;
@@ -74,10 +84,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     throw new Error(`Invalid configuration:\n${z.prettifyError(parsed.error)}`);
   }
   const e = parsed.data;
-  const webOrigins = e.WEB_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean);
+  const webOrigins = listOf(e.WEB_ORIGINS);
   const production = e.NODE_ENV === 'production';
   return {
-    env: e.NODE_ENV,
+    env: e.NODE_ENV ?? 'development',
     databaseUrl: e.DATABASE_URL,
     host: e.HOST,
     port: e.PORT,

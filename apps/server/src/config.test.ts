@@ -20,12 +20,13 @@ describe('configuration', () => {
   });
 
   it('derives public addresses, without a slash at the end', () => {
-    expect(loadConfig({ DATABASE_URL, PORT: '4100', WEB_ORIGINS: ' https://gym.example , https://admin.gym.example' })).toMatchObject({
+    const NODE_ENV = 'production';
+    expect(loadConfig({ DATABASE_URL, NODE_ENV, PORT: '4100', WEB_ORIGINS: ' https://gym.example , https://admin.gym.example' })).toMatchObject({
       webOrigins: ['https://gym.example', 'https://admin.gym.example'],
       publicWebUrl: 'https://gym.example',
       publicApiUrl: 'http://localhost:4100',
     });
-    expect(loadConfig({ DATABASE_URL, PUBLIC_API_URL: 'https://api.gym.example/', PUBLIC_WEB_URL: 'https://gym.example//' })).toMatchObject({
+    expect(loadConfig({ DATABASE_URL, NODE_ENV, PUBLIC_API_URL: 'https://api.gym.example/', PUBLIC_WEB_URL: 'https://gym.example//' })).toMatchObject({
       publicApiUrl: 'https://api.gym.example',
       publicWebUrl: 'https://gym.example',
     });
@@ -53,5 +54,19 @@ describe('configuration', () => {
       expect(() => loadConfig({ ...complete, NODE_ENV })).not.toThrow();
       for (const name of needed) expect(() => loadConfig({ ...complete, NODE_ENV, [name]: '' })).toThrow(`at ${name}`);
     }
+  });
+
+  it('wants to be told whether a server with a public address is a real one', () => {
+    const addresses: Array<Record<string, string>> = [
+      { WEB_ORIGINS: 'http://localhost:3000, https://gym.example' },
+      { PUBLIC_WEB_URL: 'https://gym.example' },
+      { PUBLIC_API_URL: 'http://192.168.1.20:4000' },
+    ];
+    for (const address of addresses) {
+      expect(() => loadConfig({ DATABASE_URL, ...address })).toThrow('at NODE_ENV');
+      for (const NODE_ENV of ['development', 'production']) expect(loadConfig({ DATABASE_URL, NODE_ENV, ...address }).env).toBe(NODE_ENV);
+    }
+    const local = { WEB_ORIGINS: 'http://localhost:3000,http://127.0.0.1:8081', PUBLIC_API_URL: 'http://[::1]:4000' };
+    expect(loadConfig({ DATABASE_URL, ...local }).env).toBe('development');
   });
 });
