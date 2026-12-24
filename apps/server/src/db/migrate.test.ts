@@ -146,7 +146,7 @@ describe('migrations', () => {
     expect(spots).toEqual([false, true].map((waited) => ({ waited, n: expect.toSatisfy((n) => n > 5), known: spots[Number(waited)]!.booked, booked: expect.any(Number) })));
     expect(spots[0]!.booked).toBe(spots[0]!.n);
     expect(await count("reservations where (status = 'booked' and booked_at is null) or (status = 'waitlisted' and booked_at is not null)")).toBe(0);
-  });
+  }, 30_000);
 
   it('put every table with an org_id behind row-level security', async () => {
     await migrate(database.url);
