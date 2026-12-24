@@ -19,7 +19,7 @@ Open http://localhost:3000, choose **Set up your gym**, and create an account. T
 
 ## Develop
 
-Requires Node.js 22+, pnpm 10 and PostgreSQL 16 (or `pnpm db:up` to start one in Docker).
+Requires Node.js 22.13+, pnpm 10 and PostgreSQL 16 (or `pnpm db:up` to start one in Docker).
 
 ```bash
 pnpm install

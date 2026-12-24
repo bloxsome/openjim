@@ -2,7 +2,7 @@
 
 ## Set up
 
-You need Node.js 22+, pnpm 10 and PostgreSQL 16. The [README](README.md#develop) shows how to install, build and start the API, the web app and the mobile app. In development, payments, email and texts go to fake providers; http://localhost:4000/v1/dev/outbox shows what would have been sent.
+You need Node.js 22.13+, pnpm 10 and PostgreSQL 16. The [README](README.md#develop) shows how to install, build and start the API, the web app and the mobile app. In development, payments, email and texts go to fake providers; http://localhost:4000/v1/dev/outbox shows what would have been sent.
 
 The tests write to databases of their own. With the bundled PostgreSQL (`pnpm db:up`), create them once:
 
