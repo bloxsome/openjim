@@ -19,7 +19,7 @@ import {
 import { emit } from '../events/outbox.js';
 import { badRequest } from '../lib/errors.js';
 import { addDays, localDate, weekdayOf, zonedTimeToUtc } from '../lib/time.js';
-import { releaseCredit } from './eligibility.js';
+import { lockMembershipsOf, releaseCredit } from './eligibility.js';
 
 /** Sessions of a series exist this many days ahead of today, in the location's time zone. */
 export const GENERATION_HORIZON_DAYS = 28;
@@ -283,6 +283,7 @@ export async function cancelSession(tx: Tx, session: SessionRow, now: Date): Pro
   if (session.status === 'canceled') return;
   await tx.update(classSessions).set({ status: 'canceled', canceledAt: now }).where(eq(classSessions.id, session.id));
   await closeCover(tx, session.id, now);
+  await lockMembershipsOf(tx, [session.id]);
 
   const live = await tx
     .select()
