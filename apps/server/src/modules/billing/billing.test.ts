@@ -709,6 +709,54 @@ describe('canceling', () => {
     expect(await paymentsOf(owed!.id)).toHaveLength(1);
     expect((await post(owner, `${url}/cancel`, { atPeriodEnd: false })).statusCode).toBe(409);
   });
+
+  /** An overdue membership whose card works again, and a transaction in which something else can be locked. */
+  const dueForRetry = async () => {
+    const m = await monthlyMember();
+    const bad = await saveMethod(m.owner, staffBase(m.owner, m.personId), FAKE_METHODS.decline);
+    const chargeTo = (methodId: string) => rows('update subscriptions set payment_method_id = $2 where id = $1', [m.subscriptionId, methodId]);
+    await chargeTo(bad.id);
+    await h.runJob('billing.renewals', FEB_29);
+    await chargeTo(m.ok.id);
+    const [, renewal] = await invoicesOf(m.subscriptionId);
+    const cancel = () => post(m.owner, `/orgs/${m.owner.orgId}/subscriptions/${m.subscriptionId}/cancel`, { atPeriodEnd: false });
+    const attempts = async () => (await paymentsOf(renewal!.id)).map((p) => p.status);
+    const other = await h.db.pool.connect();
+    await other.query('begin');
+    const letGo = async () => {
+      await other.query('commit');
+      other.release();
+    };
+    return { ...m, cancel, attempts, other, letGo, invoice: async () => (await invoicesOf(m.subscriptionId))[1]!.status };
+  };
+
+  it('waits for a retry that is just starting, so that nobody pays for a membership that has ended', async () => {
+    const { other, letGo, cancel, attempts, invoice } = await dueForRetry();
+    const waiting = () => expect.poll(async () => (await rows("select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'", [])).length);
+    // Stops the retry between finding the invoice due and writing its payment down.
+    await other.query('lock table payments in share mode');
+    const retries = h.runJob('billing.retries', days(FEB_29, 3));
+    await waiting().toBe(1);
+    const canceling = cancel();
+    await waiting().toBe(2);
+    await letGo();
+    await retries;
+
+    // Whichever of the two is recorded first, the outcome of the payment or the cancellation, the invoice is not void.
+    expect([200, 409]).toContain((await canceling).statusCode);
+    expect(await attempts()).toEqual(['failed', 'succeeded']);
+    expect(await invoice()).toBe('paid');
+  });
+
+  it('does not hold up the retry job, which passes over a membership somebody is changing until the next time', async () => {
+    const { other, letGo, subscriptionId, attempts } = await dueForRetry();
+    await other.query('select 1 from subscriptions where id = $1 for update', [subscriptionId]);
+    await h.runJob('billing.retries', days(FEB_29, 3));
+    expect(await attempts()).toEqual(['failed']);
+    await letGo();
+    await h.runJob('billing.retries', days(FEB_29, 3));
+    expect(await attempts()).toEqual(['failed', 'succeeded']);
+  });
 });
 
 describe('packs', () => {
