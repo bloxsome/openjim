@@ -42,7 +42,7 @@ export function AuthFrame({
         </div>
       </header>
       <main className={`mx-auto w-full flex-1 px-4 pt-8 pb-10 sm:pt-14 ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
-        <h1 className="font-display text-[1.75rem] leading-tight break-words sm:text-[2rem]">{title}</h1>
+        <h1 className="font-display text-[1.75rem] leading-tight wrap-anywhere sm:text-[2rem]">{title}</h1>
         {lead && <p className="mt-1.5 text-muted">{lead}</p>}
         <div className="mt-6">{children}</div>
         {below && <div className="mt-5 space-y-2 text-sm text-muted">{below}</div>}

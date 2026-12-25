@@ -228,7 +228,7 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
   return (
     <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="font-display text-[1.75rem] leading-tight break-words sm:text-[2rem]">{title}</h1>
+        <h1 className="font-display text-[1.75rem] leading-tight wrap-anywhere sm:text-[2rem]">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

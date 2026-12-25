@@ -85,7 +85,7 @@ export default function PersonPage() {
           <Avatar name={fullName(p)} size="lg" />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h1 className="font-display text-[1.75rem] leading-tight break-words sm:text-[2rem]">{fullName(p)}</h1>
+              <h1 className="font-display text-[1.75rem] leading-tight wrap-anywhere sm:text-[2rem]">{fullName(p)}</h1>
               <Badge tone={statusTones[p.status]}>{statusLabels[p.status]}</Badge>
             </div>
             {(p.email || p.phone) && (
