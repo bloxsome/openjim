@@ -16,7 +16,7 @@ import { createMessenger } from './modules/messaging/messenger.js';
 import { startWorker, type Worker } from './worker.js';
 
 const config = loadConfig();
-const db = createDatabase(config.databaseUrl);
+const db = createDatabase(config.databaseUrl, { error: (obj, msg) => app.log.error(obj, msg) });
 
 // Payment adapters are registered here. The fake provider is for development
 // only and is never offered in production.

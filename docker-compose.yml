@@ -3,6 +3,7 @@
 services:
   postgres:
     image: postgres:16
+    restart: unless-stopped
     environment:
       POSTGRES_USER: openjim
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-openjim-dev-password}
@@ -19,6 +20,9 @@ services:
 
   server:
     build: { context: ., dockerfile: apps/server/Dockerfile }
+    restart: unless-stopped
+    # Work in progress gets 30 seconds to finish; by default Docker kills after 10.
+    stop_grace_period: 45s
     depends_on:
       postgres: { condition: service_healthy }
     environment:
@@ -43,13 +47,23 @@ services:
     ports:
       # This machine only: from outside, the API is reached through the web app, at /v1.
       - "127.0.0.1:4000:4000"
+    healthcheck:
+      # Answers once the database is migrated, and says 503 while the database cannot be reached.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      # An upgrade may have a long migration to run first.
+      start_period: 5m
 
   web:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
       args: { API_URL: "http://server:4000" }
-    depends_on: [server]
+    restart: unless-stopped
+    depends_on:
+      server: { condition: service_healthy }
     ports:
       - "3000:3000"
 
