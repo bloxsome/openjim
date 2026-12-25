@@ -14,6 +14,25 @@ export TEST_DATABASE_URL=postgres://openjim:openjim-dev-password@localhost:5432/
 
 The database user must be allowed to create databases, because every test file gets a temporary one of its own.
 
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `apps/server` | Fastify API and background worker (one image, `ROLE=api`, `worker` or `all`) |
+| `apps/web` | Next.js web app |
+| `apps/mobile` | Expo (React Native) app for iOS and Android |
+| `packages/contracts` | Permission catalogue, domain event catalogue, API schemas (Zod) |
+| `packages/api-client` | Typed client generated from the server's OpenAPI document |
+| `packages/provider-kit` | Payment, outside till, email and SMS provider interfaces, fake providers, and the contract tests every adapter must pass |
+| `packages/checkin-code` | The members' rotating check-in code (made and verified by the same code), and drawing and reading QR codes |
+| `packages/training` | Workout rules shared by the server and both apps: units, scoring and ranking, rep maxes, chart data |
+| `packages/ui` | Design tokens shared by web and mobile |
+| `providers/payments-stripe` | Stripe adapter |
+| `providers/payments-square` | Square adapter (cards; products and stock of Square's register) |
+| `providers/email-resend` | Resend adapter (email) |
+| `providers/sms-twilio` | Twilio adapter (SMS) |
+| `e2e` | Browser tests of the web app and the mobile app's web build |
+
 ## Check your change
 
 | Command | What it does |
