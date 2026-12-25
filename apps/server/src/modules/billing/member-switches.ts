@@ -1,5 +1,5 @@
 import type { api } from '@openjim/contracts';
-import { and, asc, count, eq, gt } from 'drizzle-orm';
+import { and, count, eq, gt } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
 import { paymentMethods, people, planSwitches, subscriptions } from '../../db/schema.js';
@@ -81,10 +81,6 @@ export async function assertNotTooOften(tx: Tx, personId: string, now: Date): Pr
   if (recent!.n >= MEMBER_CHANGES_PER_DAY) throw new HttpError(429, 'rate_limited', 'That was a lot of changes for one day. Try again tomorrow or ask the gym');
 }
 
-/** Changes are counted over all memberships of a person, so those are locked together, in one order. */
-export const lockMemberships = (tx: Tx, personId: string) =>
-  tx.select({ id: subscriptions.id }).from(subscriptions).where(eq(subscriptions.personId, personId)).orderBy(asc(subscriptions.id)).for('update');
-
 interface CreditTerms {
   left: number;
   /** What the period that is running came with, and the unused part of it that is credited in money. */
@@ -118,7 +114,7 @@ export async function bookingsInTheWay(tx: Tx, sub: SubscriptionRow, to: PlanRow
   // Bookings on a plan without limits took no credit, and would come on top of those of the new plan.
   const tookNone = sub.creditsRemaining === null && to.classCredits !== null;
   return bookings
-    .filter(({ visit, view }) => !view.waitlisted && (tookNone || (until && visit.at >= until) || !covers(visit)))
+    .filter(({ visit, view }) => !view.waitlisted && (tookNone || (until !== null && visit.at >= until) || !covers(visit)))
     .map(({ view }) => view);
 }
 

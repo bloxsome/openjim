@@ -46,6 +46,9 @@ export async function orgsOf(tx: Tx | Db, userId: string): Promise<string[]> {
   return rows.map((r) => r.org_id);
 }
 
+/** How often one address may call a route that takes a password or a token. */
+export const authLimit = (config: Config) => ({ rateLimit: { max: config.authRateLimitPerMinute, timeWindow: '1 minute' } });
+
 /** Whether the account is an owner of any gym. */
 async function isOwner(tx: Tx, userId: string): Promise<boolean> {
   const [row] = await tx

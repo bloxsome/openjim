@@ -249,8 +249,10 @@ export class FakePaymentProvider implements PaymentProvider {
 
   /** The id says how the reader behaves, so that one can be brought back in demo mode. */
   private addReader(orgId: string, providerReaderId: string, label: string): StoredReader {
-    const kind = providerReaderId.split('_')[2] as keyof typeof FAKE_READERS;
-    const reader: StoredReader = { providerReaderId, label, online: kind !== 'offline', orgId, outcome: kind === 'offline' ? 'wait' : kind };
+    const kind = providerReaderId.split('_')[2];
+    // An id that names no kind, as a reader brought back in demo mode may have, declines.
+    const outcome = kind === 'approve' ? 'approve' : kind === 'wait' || kind === 'offline' ? 'wait' : 'decline';
+    const reader: StoredReader = { providerReaderId, label, online: kind !== 'offline', orgId, outcome };
     this.readers.set(providerReaderId, reader);
     return reader;
   }

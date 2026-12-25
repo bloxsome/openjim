@@ -19,11 +19,16 @@ export type VariantRow = typeof productVariants.$inferSelect;
 export type ProductRow = typeof products.$inferSelect;
 type MovementInsert = typeof stockMovements.$inferInsert;
 export type Move = Omit<MovementInsert, 'id' | 'orgId' | 'createdAt'>;
+/** The member of staff doing it, and their gym. */
+export type Who = { orgId: string; userId: string };
 
 /** "M, black"; null for a product that comes in one kind only. */
 export const variantName = (v: Pick<VariantRow, 'size' | 'color'>): string | null => [v.size, v.color].filter(Boolean).join(', ') || null;
 /** "T-shirt (M, black)". */
 export const itemName = (product: string, v: Pick<VariantRow, 'size' | 'color'>): string => (variantName(v) ? `${product} (${variantName(v)})` : product);
+
+/** One variant at one location, as a key. */
+export const placeKey = (variantId: string, locationId: string) => `${variantId} ${locationId}`;
 
 /** What is on hand of these variants (all of them when left out), per location that has ever had any. */
 export function stockOnHand(tx: Tx, variantIds?: string[], locationId?: string) {
@@ -59,12 +64,12 @@ export async function moveStock(tx: Tx, orgId: string, moves: Move[], limit: 'wh
     return found.product.trackStock;
   });
   if (!counted.length) return;
-  const place = (m: { variantId: string; locationId: string }) => `${m.variantId} ${m.locationId}`;
-  const left = new Map((await stockOnHand(tx, [...locked.keys()])).map((s) => [place(s), s.onHand]));
+  const left = new Map((await stockOnHand(tx, [...locked.keys()])).map((s) => [placeKey(s.variantId, s.locationId), s.onHand]));
   for (const move of counted) {
-    const before = left.get(place(move)) ?? 0;
+    const place = placeKey(move.variantId, move.locationId);
+    const before = left.get(place) ?? 0;
     const after = before + move.quantity;
-    left.set(place(move), after);
+    left.set(place, after);
     const { variant, product } = locked.get(move.variantId)!;
     if (limit !== 'none' && move.quantity < 0 && after < 0 && !(move.kind === 'sold' && product.allowOversell)) throw outOfStock(itemName(product.name, variant), before);
   }
@@ -88,7 +93,7 @@ async function putBack(tx: Tx, orgId: string, saleId: string, reason: string, by
     .having(sql`sum(${stockMovements.quantity}) < 0`);
   if (!taken.length) return;
   await lockVariants(tx, taken.map((t) => t.variantId));
-  await record(tx, orgId, taken.map((t) => ({ ...t, kind: 'returned' as const, reason, saleId, byUserId })));
+  await record(tx, orgId, taken.map(({ variantId, locationId, quantity }) => ({ variantId, locationId, quantity, kind: 'returned', reason, saleId, byUserId })));
 }
 
 /** An open invoice for something sold over the counter will not be paid: nothing was sold after all. */
@@ -114,7 +119,7 @@ export async function undoReturn(tx: Tx, refund: { id: string; orgId: string }):
   if (!restocked.length) return;
   await lockVariants(tx, restocked.map((m) => m.variantId));
   const reason = 'The refund was rejected, so the return does not count';
-  await record(tx, refund.orgId, restocked.map((m) => ({ ...m, quantity: -m.quantity, kind: 'adjusted' as const, reason })));
+  await record(tx, refund.orgId, restocked.map(({ variantId, locationId, saleId, quantity }) => ({ variantId, locationId, saleId, quantity: -quantity, kind: 'adjusted', reason })));
 }
 
 // By hand ------------------------------------------------------------------------

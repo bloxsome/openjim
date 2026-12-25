@@ -2,9 +2,11 @@ import { Tabs } from 'expo-router/js-tabs';
 import { ForWhom } from '@/components/ForWhom';
 import { tabIcon, useTabOptions } from '@/lib/tabs';
 
+const switchPerson = () => <ForWhom canSwitch />;
+
 export default function TabsLayout() {
   return (
-    <Tabs screenOptions={{ ...useTabOptions(), headerRight: () => <ForWhom canSwitch /> }}>
+    <Tabs screenOptions={{ ...useTabOptions(), headerRight: switchPerson }}>
       <Tabs.Screen name="schedule" options={{ title: 'Schedule', tabBarIcon: tabIcon('schedule') }} />
       <Tabs.Screen name="workouts" options={{ title: 'Workouts', tabBarIcon: tabIcon('workouts') }} />
       <Tabs.Screen name="bookings" options={{ title: 'My bookings', tabBarIcon: tabIcon('bookings') }} />

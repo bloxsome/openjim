@@ -1,6 +1,6 @@
 'use client';
 
-import { MERGE_FIELDS, type MergeField } from '@openjim/contracts/messages';
+import { MERGE_FIELDS } from '@openjim/contracts/messages';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -10,6 +10,7 @@ import { useUnsavedWarning } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Card, Field, Form, Select, Textarea } from '@/app/ui';
 import { channelLabels, LivePreview, SendOutcome, templateRef, type Channel, type MessageText } from './messages';
+import { isKeyOf } from './options';
 
 type Category = MessageTemplate['category'];
 
@@ -32,13 +33,13 @@ export function TemplateEditor({
   const own = !template || template.key === null;
   const [channel, setChannel] = useState<Channel>(template?.channel ?? 'email');
   const [category, setCategory] = useState<Category>(template?.category ?? 'transactional');
-  const [name, setName] = useState(template?.name ?? '');
-  const [subject, setSubject] = useState(template?.subject ?? '');
-  const [body, setBody] = useState(template?.body ?? '');
+  const stored = { name: template?.name ?? '', subject: template?.subject ?? '', body: template?.body ?? '' };
+  const [name, setName] = useState(stored.name);
+  const [subject, setSubject] = useState(stored.subject);
+  const [body, setBody] = useState(stored.body);
   const [saved, setSaved] = useState<string>();
   const [created, setCreated] = useState(false);
-  const dirty =
-    !created && (name !== (template?.name ?? '') || (channel === 'email' && subject !== (template?.subject ?? '')) || body !== (template?.body ?? ''));
+  const dirty = !created && (name !== stored.name || (channel === 'email' && subject !== stored.subject) || body !== stored.body);
   useUnsavedWarning(manage && dirty, LEAVE);
 
   function show(t: MessageTemplate) {
@@ -85,16 +86,7 @@ export function TemplateEditor({
           ← Templates
         </Link>
       </p>
-      <div className="mb-4">
-        <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">
-          {template?.name ?? 'New template'}
-          {template && <Badge>{channelLabels[channel]}</Badge>}
-          {template && own && <Badge tone={category === 'marketing' ? 'info' : 'neutral'}>{category === 'marketing' ? 'Marketing' : 'Service'}</Badge>}
-          {template?.customized && <Badge tone="info">Changed</Badge>}
-          {template && !own && !template.enabled && <Badge tone="warn">Switched off</Badge>}
-        </h2>
-        {template?.description && <p className="mt-1 text-sm text-muted">When it goes out: {template.description}</p>}
-      </div>
+      <TemplateHeading template={template} />
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <div className="min-w-0 space-y-6">
@@ -103,7 +95,7 @@ export function TemplateEditor({
               <Form submit={template ? 'Save template' : 'Create template'} onSubmit={save}>
                 {!template && (
                   <>
-                    <Select label="Channel" value={channel} onChange={(event) => setChannel(event.target.value as Channel)} hint="Cannot be changed later.">
+                    <Select label="Channel" value={channel} onChange={(event) => isKeyOf(channelLabels, event.target.value) && setChannel(event.target.value)} hint="Cannot be changed later.">
                       <option value="email">Email</option>
                       <option value="sms">Text</option>
                     </Select>
@@ -128,47 +120,10 @@ export function TemplateEditor({
                   </p>
                 )}
               </Form>
-              {template && (template.customized || own) && (
-                <div className="mt-4 border-t border-border pt-4">
-                  {own ? (
-                    <ActionButton
-                      variant="danger"
-                      confirm={{ title: `Delete “${template.name}”?`, body: 'Messages already sent stay in the log. This cannot be undone.', action: 'Delete template' }}
-                      onAction={async () => {
-                        const result = await api.DELETE('/v1/orgs/{orgId}/message-templates/{template}', {
-                          params: { path: { orgId, template: templateRef(template) } },
-                        });
-                        const message = failure(result, 'Could not delete the template');
-                        if (message) return message;
-                        onDeleted?.();
-                      }}
-                    >
-                      Delete template
-                    </ActionButton>
-                  ) : (
-                    <ActionButton
-                      variant="danger"
-                      confirm={{ title: 'Restore the original wording?', body: 'Your gym’s wording is thrown away. This cannot be undone.', action: 'Restore original' }}
-                      onAction={restore}
-                    >
-                      Restore original
-                    </ActionButton>
-                  )}
-                </div>
-              )}
+              {template && <DeleteOrRestore template={template} onDeleted={onDeleted} onRestore={restore} />}
             </Card>
           ) : (
-            <Card title="Text">
-              <div className="space-y-3 text-sm">
-                {channel === 'email' && (
-                  <p>
-                    <span className="text-muted">Subject:</span> {subject}
-                  </p>
-                )}
-                <div className="rounded-md border border-border bg-background p-3 break-words whitespace-pre-wrap">{body}</div>
-                <p className="text-muted">Your role does not let you change templates.</p>
-              </div>
-            </Card>
+            <TextAsItIs channel={channel} subject={subject} body={body} />
           )}
         </div>
 
@@ -180,6 +135,83 @@ export function TemplateEditor({
         </div>
       </div>
     </>
+  );
+}
+
+/** The name of the template and, once it exists, what kind it is. */
+function TemplateHeading({ template }: { template: MessageTemplate | undefined }) {
+  const own = template?.key === null;
+  return (
+    <div className="mb-4">
+      <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">
+        {template?.name ?? 'New template'}
+        {template && <Badge>{channelLabels[template.channel]}</Badge>}
+        {template && own && <Badge tone={template.category === 'marketing' ? 'info' : 'neutral'}>{template.category === 'marketing' ? 'Marketing' : 'Service'}</Badge>}
+        {template?.customized && <Badge tone="info">Changed</Badge>}
+        {template && !own && !template.enabled && <Badge tone="warn">Switched off</Badge>}
+      </h2>
+      {template?.description && <p className="mt-1 text-sm text-muted">When it goes out: {template.description}</p>}
+    </div>
+  );
+}
+
+/** The way back: one of the gym's own templates can be deleted, a built-in one that was changed can get its original wording again. */
+function DeleteOrRestore({
+  template,
+  onDeleted,
+  onRestore,
+}: {
+  template: MessageTemplate;
+  onDeleted: (() => void) | undefined;
+  onRestore: () => Promise<string | undefined>;
+}) {
+  const { orgId } = useStaff();
+  const own = template.key === null;
+  if (!own && !template.customized) return null;
+  return (
+    <div className="mt-4 border-t border-border pt-4">
+      {own ? (
+        <ActionButton
+          variant="danger"
+          confirm={{ title: `Delete “${template.name}”?`, body: 'Messages already sent stay in the log. This cannot be undone.', action: 'Delete template' }}
+          onAction={async () => {
+            const result = await api.DELETE('/v1/orgs/{orgId}/message-templates/{template}', {
+              params: { path: { orgId, template: templateRef(template) } },
+            });
+            const message = failure(result, 'Could not delete the template');
+            if (message) return message;
+            onDeleted?.();
+          }}
+        >
+          Delete template
+        </ActionButton>
+      ) : (
+        <ActionButton
+          variant="danger"
+          confirm={{ title: 'Restore the original wording?', body: 'Your gym’s wording is thrown away. This cannot be undone.', action: 'Restore original' }}
+          onAction={onRestore}
+        >
+          Restore original
+        </ActionButton>
+      )}
+    </div>
+  );
+}
+
+/** The text for staff whose role does not let them change it. */
+function TextAsItIs({ channel, subject, body }: { channel: Channel; subject: string; body: string }) {
+  return (
+    <Card title="Text">
+      <div className="space-y-3 text-sm">
+        {channel === 'email' && (
+          <p>
+            <span className="text-muted">Subject:</span> {subject}
+          </p>
+        )}
+        <div className="rounded-md border border-border bg-background p-3 break-words whitespace-pre-wrap">{body}</div>
+        <p className="text-muted">Your role does not let you change templates.</p>
+      </div>
+    </Card>
   );
 }
 
@@ -278,7 +310,7 @@ export function MessageFields({
 }
 
 /** The API may know fields that this page does not. */
-const infoOf = (field: string) => (field in MERGE_FIELDS ? MERGE_FIELDS[field as MergeField] : undefined);
+const infoOf = (field: string) => (isKeyOf(MERGE_FIELDS, field) ? MERGE_FIELDS[field] : undefined);
 
 function MergeFields({ fields, onInsert }: { fields: string[]; onInsert: (field: string) => void }) {
   return (

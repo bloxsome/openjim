@@ -7,7 +7,7 @@ import { SourceLink } from '@/components/SourceLink';
 import { MessagePreferencesCard } from '@/components/MessagePreferencesCard';
 import { TrainingPreferencesCard } from '@/components/TrainingPreferencesCard';
 import { Badge, Button, Card, Choice, Empty, ErrorNotice, Field, Loading, Notice, Row, Screen, SectionTitle } from '@/components/ui';
-import { unwrap } from '@/lib/api';
+import { unwrap, type MyDocument } from '@/lib/api';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
 import { theme } from '@/lib/theme';
@@ -17,7 +17,6 @@ import { useQuery } from '@/lib/useQuery';
 export default function ProfileScreen() {
   const { api, me, selectGym, signOut, refreshMe } = useSession();
   const { orgId, gym, child, family } = useGym();
-  const router = useRouter();
   const { busy, error, run, clearError } = useAction();
   const [done, setDone] = useState<string | null>(null);
   const [form, setForm] = useState<{ firstName: string; lastName: string; phone: string } | null>(null);
@@ -122,20 +121,7 @@ export default function ProfileScreen() {
       <SectionTitle>Documents</SectionTitle>
       {documents.length === 0 ? <Empty title="No documents">{gym.orgName} has nothing to sign.</Empty> : null}
       {documents.map((d) => (
-        <Pressable
-          key={d.id}
-          accessibilityRole="button"
-          accessibilityLabel={`${d.name}, ${d.signed ? 'signed' : 'not signed'}`}
-          accessibilityHint={d.signed ? 'Opens the document' : 'Opens the document to sign it'}
-          onPress={() => router.push({ pathname: '/document/[documentId]', params: { documentId: d.id } })}
-          style={({ pressed }) => [styles.document, pressed && styles.pressed]}
-        >
-          <View style={styles.documentText}>
-            <Text style={styles.documentName}>{d.name}</Text>
-            <Text style={styles.muted}>Version {d.version}</Text>
-          </View>
-          <Badge label={d.signed ? 'Signed' : 'Not signed'} tone={d.signed ? 'success' : 'neutral'} />
-        </Pressable>
+        <DocumentLink key={d.id} document={d} />
       ))}
 
       {gyms.length > 1 ? (
@@ -157,6 +143,25 @@ export default function ProfileScreen() {
         <SourceLink />
       </View>
     </Screen>
+  );
+}
+
+function DocumentLink({ document: d }: { document: MyDocument }) {
+  const router = useRouter();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${d.name}, ${d.signed ? 'signed' : 'not signed'}`}
+      accessibilityHint={d.signed ? 'Opens the document' : 'Opens the document to sign it'}
+      onPress={() => router.push({ pathname: '/document/[documentId]', params: { documentId: d.id } })}
+      style={({ pressed }) => [styles.document, pressed && styles.pressed]}
+    >
+      <View style={styles.documentText}>
+        <Text style={styles.documentName}>{d.name}</Text>
+        <Text style={styles.muted}>Version {d.version}</Text>
+      </View>
+      <Badge label={d.signed ? 'Signed' : 'Not signed'} tone={d.signed ? 'success' : 'neutral'} />
+    </Pressable>
   );
 }
 

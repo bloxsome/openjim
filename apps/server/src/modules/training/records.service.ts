@@ -148,18 +148,19 @@ export async function recordsOfResult(
 
 // Reading -----------------------------------------------------------------------
 
+/** Items by the movement or benchmark they are of, in order of its name. */
+function group<T>(items: T[], ref: (item: T) => { id: string; name: string }) {
+  const groups = new Map<string, { ref: { id: string; name: string }; items: T[] }>();
+  for (const item of items) {
+    const key = ref(item);
+    const existing = groups.get(key.id);
+    if (existing) existing.items.push(item);
+    else groups.set(key.id, { ref: key, items: [item] });
+  }
+  return [...groups.values()].sort((a, b) => a.ref.name.localeCompare(b.ref.name));
+}
+
 export async function personalRecords(tx: Tx, personId: string): Promise<z.infer<typeof api.PersonalRecords>> {
-  const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name);
-  const group = <T>(items: T[], ref: (item: T) => { id: string; name: string }) => {
-    const groups = new Map<string, { ref: { id: string; name: string }; items: T[] }>();
-    for (const item of items) {
-      const key = ref(item);
-      const existing = groups.get(key.id);
-      if (existing) existing.items.push(item);
-      else groups.set(key.id, { ref: key, items: [item] });
-    }
-    return [...groups.values()].sort((a, b) => byName(a.ref, b.ref));
-  };
   const lifts = await liftsOf(tx, personId);
   const attempts = await attemptsOf(tx, personId);
   return {

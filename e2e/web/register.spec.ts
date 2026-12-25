@@ -1,9 +1,8 @@
 import { ok } from '../support/gym.ts';
 import { Register } from '../support/register.ts';
 import { chooseOption, expect, expectNoSidewaysScroll, test } from '../support/test.ts';
-import { alert, dialog, item, row } from '../support/web.ts';
+import { alert, dialog, item, PHONE, row } from '../support/web.ts';
 
-const PHONE = { width: 390, height: 844 };
 const link = (name: string) => ({ name, exact: true });
 
 test('a gym that charges elsewhere keeps its products in Square: set it up, sell there and here, and see both', async ({ owner, gym }) => {

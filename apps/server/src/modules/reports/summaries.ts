@@ -17,7 +17,7 @@ export type SummaryFrequency = (typeof reportSummaries.$inferSelect)['frequency'
 const SEND_FROM = '07:00';
 
 /** The latest week (Monday to Sunday) or calendar month that is over. */
-export function latestPeriod(frequency: SummaryFrequency, today: string): DateRange {
+function latestPeriod(frequency: SummaryFrequency, today: string): DateRange {
   if (frequency === 'monthly') {
     const first = `${today.slice(0, 7)}-01`;
     return { from: addMonths(first, -1), to: addDays(first, -1) };

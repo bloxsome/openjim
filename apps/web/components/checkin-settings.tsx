@@ -6,6 +6,7 @@ import { formatDateTime, formatTime, text, wholeNumber } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Card, Checkbox, Field, Form, LinkButton, LoadError, Loading, Modal, Select, type Tone } from '@/app/ui';
+import { oneOf } from './choice';
 
 /** Check-in rules, kiosks and posters, for those who may manage them. */
 export function CheckinCards() {
@@ -49,7 +50,7 @@ function RulesForm({ settings, onSaved }: { settings: CheckinSettings; onSaved: 
       className="space-y-5"
       onSubmit={async (form) => {
         setSaved(false);
-        const policy = (name: string) => String(form.get(name)) as CheckinSettings['waiverPolicy'];
+        const policy = (name: 'waiverPolicy' | 'membershipPolicy' | 'pastDuePolicy') => oneOf(['block', 'warn', 'allow'], form.get(name)) ?? settings[name];
         const result = await api.PATCH('/v1/orgs/{orgId}/checkin-settings', {
           params: { path: { orgId } },
           body: {
@@ -58,7 +59,7 @@ function RulesForm({ settings, onSaved }: { settings: CheckinSettings; onSaved: 
             pastDuePolicy: policy('pastDuePolicy'),
             opensMinutesBefore: wholeNumber(form, 'opensMinutesBefore') ?? settings.opensMinutesBefore,
             repeatMinutes: wholeNumber(form, 'repeatMinutes') ?? settings.repeatMinutes,
-            appCheckin: String(form.get('appCheckin')) as CheckinSettings['appCheckin'],
+            appCheckin: oneOf(['off', 'anywhere', 'gym_code', 'kiosk_code'], form.get('appCheckin')) ?? settings.appCheckin,
             kioskLookup: form.get('kioskLookup') === 'on',
             kioskOpenGym: form.get('kioskOpenGym') === 'on',
           },
@@ -137,7 +138,7 @@ function RulesForm({ settings, onSaved }: { settings: CheckinSettings; onSaved: 
 const statuses: Record<Kiosk['status'], [string, Tone]> = { waiting: ['Not paired yet', 'warn'], paired: ['Paired', 'good'], revoked: ['Access removed', 'neutral'] };
 
 function Kiosks({ locations }: { locations: Location[] }) {
-  const { orgId, timezone } = useStaff();
+  const { orgId } = useStaff();
   const kiosks = useLoad<Kiosk[]>(() => api.GET('/v1/orgs/{orgId}/kiosks', { params: { path: { orgId } } }), [orgId]);
   const [pairing, setPairing] = useState<KioskWithCode>();
   const [renaming, setRenaming] = useState<Kiosk>();
@@ -233,47 +234,65 @@ function Kiosks({ locations }: { locations: Location[] }) {
         </Select>
       </Form>
 
-      {pairing && (
-        <Modal title={`Pair ${pairing.name}`} onClose={closePairing}>
-          <div className="space-y-4 text-sm">
-            <ol className="list-decimal space-y-2 pl-5">
-              <li>
-                On the tablet, open <span className="font-mono break-all">{window.location.origin}/kiosk</span>
-              </li>
-              <li>Enter this code:</li>
-            </ol>
-            <p data-testid="pairing-code" className="rounded-md border border-border bg-background py-4 text-center font-mono text-3xl font-semibold tracking-widest select-all">
-              {pairing.pairingCode}
-            </p>
-            <p className="text-muted">
-              It works once, until {formatTime(pairing.pairingExpiresAt, timezone)}. If someone is signed in to OpenJim in that browser, pairing signs them out, so that the tablet
-              gives nobody access to the console.
-            </p>
-            <Button onClick={closePairing}>Done</Button>
-          </div>
-        </Modal>
-      )}
+      {pairing && <PairingDialog kiosk={pairing} onClose={closePairing} />}
       {renaming && (
-        <Modal title={`Rename ${renaming.name}`} onClose={() => setRenaming(undefined)}>
-          <Form
-            submit="Save name"
-            onCancel={() => setRenaming(undefined)}
-            onSubmit={async (form) => {
-              const result = await api.PATCH('/v1/orgs/{orgId}/kiosks/{kioskId}', {
-                params: { path: { orgId, kioskId: renaming.id } },
-                body: { name: text(form, 'name') ?? '' },
-              });
-              const message = failure(result, 'Could not save the name');
-              if (message) return message;
-              setRenaming(undefined);
-              kiosks.reload();
-            }}
-          >
-            <Field label="Kiosk name" name="name" required maxLength={60} defaultValue={renaming.name} />
-          </Form>
-        </Modal>
+        <RenameKiosk
+          kiosk={renaming}
+          onClose={() => setRenaming(undefined)}
+          onSaved={() => {
+            setRenaming(undefined);
+            kiosks.reload();
+          }}
+        />
       )}
     </div>
+  );
+}
+
+function PairingDialog({ kiosk, onClose }: { kiosk: KioskWithCode; onClose: () => void }) {
+  const { timezone } = useStaff();
+  return (
+    <Modal title={`Pair ${kiosk.name}`} onClose={onClose}>
+      <div className="space-y-4 text-sm">
+        <ol className="list-decimal space-y-2 pl-5">
+          <li>
+            On the tablet, open <span className="font-mono break-all">{window.location.origin}/kiosk</span>
+          </li>
+          <li>Enter this code:</li>
+        </ol>
+        <p data-testid="pairing-code" className="rounded-md border border-border bg-background py-4 text-center font-mono text-3xl font-semibold tracking-widest select-all">
+          {kiosk.pairingCode}
+        </p>
+        <p className="text-muted">
+          It works once, until {formatTime(kiosk.pairingExpiresAt, timezone)}. If someone is signed in to OpenJim in that browser, pairing signs them out, so that the tablet
+          gives nobody access to the console.
+        </p>
+        <Button onClick={onClose}>Done</Button>
+      </div>
+    </Modal>
+  );
+}
+
+function RenameKiosk({ kiosk, onClose, onSaved }: { kiosk: Kiosk; onClose: () => void; onSaved: () => void }) {
+  const { orgId } = useStaff();
+  return (
+    <Modal title={`Rename ${kiosk.name}`} onClose={onClose}>
+      <Form
+        submit="Save name"
+        onCancel={onClose}
+        onSubmit={async (form) => {
+          const result = await api.PATCH('/v1/orgs/{orgId}/kiosks/{kioskId}', {
+            params: { path: { orgId, kioskId: kiosk.id } },
+            body: { name: text(form, 'name') ?? '' },
+          });
+          const message = failure(result, 'Could not save the name');
+          if (message) return message;
+          onSaved();
+        }}
+      >
+        <Field label="Kiosk name" name="name" required maxLength={60} defaultValue={kiosk.name} />
+      </Form>
+    </Modal>
   );
 }
 

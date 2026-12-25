@@ -12,7 +12,7 @@ import { orgTimezoneOf } from './modules/timezone.js';
 export const SESSION_COOKIE = 'oj_session';
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-export interface AuthUser {
+interface AuthUser {
   id: string;
   email: string;
   name: string;
@@ -150,7 +150,7 @@ export function createAuth(db: Database, config: Config) {
     if (!row) throw notFound('Organization not found');
     const about = req.headers[PERSON_HEADER] ?? row.id;
     if (about !== row.id && !(typeof about === 'string' && UUID.test(about) && (await isGuardianOf(db.system, orgId, row.id, about)))) throw notFound('Person not found');
-    return { ...auth, orgId, personId: about as string, selfId: row.id };
+    return { ...auth, orgId, personId: about, selfId: row.id };
   }
 
   return { createSession, destroySession, authenticate, callerKey, membershipsOf, memberOf, orgContext, personContext };

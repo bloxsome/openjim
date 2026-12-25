@@ -1,6 +1,7 @@
 import { toBase32 } from '@openjim/checkin-code';
 import { createHmac, randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
+import type { Config } from '../../config.js';
 import type { Tx } from '../../db/client.js';
 import { locationCheckinSecrets } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
@@ -42,6 +43,8 @@ async function secretOf(tx: Tx, orgId: string, locationId: string): Promise<stri
 export const currentPosterCode = async (tx: Tx, orgId: string, locationId: string) => posterCode(await secretOf(tx, orgId, locationId));
 
 export const currentKioskCode = async (tx: Tx, orgId: string, locationId: string, now: Date) => kioskCode(await secretOf(tx, orgId, locationId), stepAt(now));
+
+export const gymCodeView = (config: Pick<Config, 'publicWebUrl'>, code: string) => ({ code, url: `${config.publicWebUrl}/check-in#${code}` });
 
 export async function replaceGymCodes(tx: Tx, orgId: string, locationId: string): Promise<string> {
   const secret = newSecret();

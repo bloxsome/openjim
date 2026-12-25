@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { api, errorMessage, type Body, type Checkin } from '@/lib/api';
+import { api, errorCode, errorMessage, type Body, type Checkin } from '@/lib/api';
 import { text } from '@/lib/format';
 import { useStaff } from '@/lib/session';
 import { Button, Field, Form, Modal } from '@/app/ui';
@@ -50,7 +50,7 @@ export function CheckInButton({
       return undefined;
     }
     const message = errorMessage(error, 'Could not check in');
-    if (reason === undefined) setRefusal({ code: (error as { error?: { code?: string } })?.error?.code ?? '', message });
+    if (reason === undefined) setRefusal({ code: errorCode(error) ?? '', message });
     return message;
   }
 

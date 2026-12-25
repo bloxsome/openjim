@@ -52,8 +52,8 @@ export function startsIn(working: Interval[], busy: Interval[], type: Lengths, w
     for (let at = first; at < window.to && at + type.durationMinutes * MINUTE <= free.to; at += STEP) {
       const { blockedFrom, blockedTo } = timesOf(type, new Date(at));
       if (busy.some((b) => overlaps(b, { from: blockedFrom.getTime(), to: blockedTo.getTime() }))) continue;
-      const [hour, minute] = localTime(new Date(at), zone).split(':').map(Number) as [number, number];
-      if ((hour * 60 + minute) % type.startEveryMinutes === 0) starts.push(at);
+      const clock = localTime(new Date(at), zone);
+      if ((Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3))) % type.startEveryMinutes === 0) starts.push(at);
     }
   }
   return starts;

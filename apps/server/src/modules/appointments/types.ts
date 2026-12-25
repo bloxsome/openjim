@@ -68,7 +68,7 @@ export function duration(minutes: number): string {
 }
 
 /** What someone loses under one of the two rules, as the end of a sentence; undefined when nothing. */
-export function penalty(forfeits: boolean, feeAmount: number, currency: string): string | undefined {
+function penalty(forfeits: boolean, feeAmount: number, currency: string): string | undefined {
   const parts = [...(forfeits ? ['the credit or payment is not returned'] : []), ...(feeAmount ? [`there is a fee of ${formatAmount(feeAmount, currency)}`] : [])];
   return parts.length ? parts.join(' and ') : undefined;
 }

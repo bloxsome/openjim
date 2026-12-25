@@ -10,6 +10,18 @@ import { useLoad, useRequestId } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Button, Card, Checkbox, Details, Field, Form, LoadError, Loading, Modal, Notice, PageHeader, Table, Td, Th } from '../../../../ui';
 
+/** What to tell the person at the counter after a return: whether money goes back, and who has to hand it over. */
+function takenBack(before: SaleDetail, now: SaleDetail): string {
+  if (now.status === 'void') return 'Taken back. Nothing had been paid, so the sale is called off.';
+  const back = now.refundedAmount - before.refundedAmount;
+  if (back === 0) return 'Taken back. No money is given back.';
+  const money = formatMoney(back, before.currency);
+  if (before.paidWith === 'cash' || before.paidWith === 'terminal') {
+    return `Taken back. Give back ${money} yourself: it was paid ${before.paidWith === 'cash' ? 'in cash' : 'on a card terminal'}, outside OpenJim.`;
+  }
+  return `Taken back. ${money} is on its way back to the card.`;
+}
+
 export default function SalePage() {
   const { saleId } = useParams<{ saleId: string }>();
   const { orgId, can, timezone } = useStaff();
@@ -94,36 +106,7 @@ export default function SalePage() {
             ]}
           />
         </Card>
-        <Card title="Items">
-          <Table
-            caption="Items"
-            head={
-              <>
-                <Th>Item</Th>
-                <Th>Quantity</Th>
-                <Th>Price</Th>
-                <Th>Discount</Th>
-                <Th>Amount</Th>
-                <Th>Returned</Th>
-              </>
-            }
-          >
-            {s.lines.map((line) => (
-              <tr key={line.id}>
-                <Td className="font-medium">{line.description}</Td>
-                <Td>{line.quantity}</Td>
-                <Td>{money(line.unitAmount)}</Td>
-                <Td>
-                  {line.discountAmount > 0 ? money(line.discountAmount) : '—'}
-                  {line.discountReason && <span className="block text-xs text-muted">{line.discountReason}</span>}
-                </Td>
-                <Td>{money(line.amount)}</Td>
-                <Td>{line.returnedQuantity || '—'}</Td>
-              </tr>
-            ))}
-          </Table>
-          {s.taxAmount > 0 && <p className="mt-3 text-sm text-muted">Amounts include {money(s.taxAmount)} tax.</p>}
-        </Card>
+        <Items sale={s} />
         {s.status === 'paid' && s.amount > 0 && (
           <Card title="Receipt">
             <div className="max-w-sm">
@@ -138,17 +121,7 @@ export default function SalePage() {
             sale={s}
             onCancel={stopReturning}
             onDone={(now) => {
-              const back = now.refundedAmount - s.refundedAmount;
-              const byHand = s.paidWith === 'cash' || s.paidWith === 'terminal';
-              setDone(
-                now.status === 'void'
-                  ? 'Taken back. Nothing had been paid, so the sale is called off.'
-                  : back === 0
-                    ? 'Taken back. No money is given back.'
-                    : byHand
-                      ? `Taken back. Give back ${money(back)} yourself: it was paid ${s.paidWith === 'cash' ? 'in cash' : 'on a card terminal'}, outside OpenJim.`
-                      : `Taken back. ${money(back)} is on its way back to the card.`,
-              );
+              setDone(takenBack(s, now));
               setReturning(false);
               sale.set(now);
             }}
@@ -156,6 +129,42 @@ export default function SalePage() {
         </Modal>
       )}
     </>
+  );
+}
+
+function Items({ sale: s }: { sale: SaleDetail }) {
+  const money = (amount: number) => formatMoney(amount, s.currency);
+  return (
+    <Card title="Items">
+      <Table
+        caption="Items"
+        head={
+          <>
+            <Th>Item</Th>
+            <Th>Quantity</Th>
+            <Th>Price</Th>
+            <Th>Discount</Th>
+            <Th>Amount</Th>
+            <Th>Returned</Th>
+          </>
+        }
+      >
+        {s.lines.map((line) => (
+          <tr key={line.id}>
+            <Td className="font-medium">{line.description}</Td>
+            <Td>{line.quantity}</Td>
+            <Td>{money(line.unitAmount)}</Td>
+            <Td>
+              {line.discountAmount > 0 ? money(line.discountAmount) : '—'}
+              {line.discountReason && <span className="block text-xs text-muted">{line.discountReason}</span>}
+            </Td>
+            <Td>{money(line.amount)}</Td>
+            <Td>{line.returnedQuantity || '—'}</Td>
+          </tr>
+        ))}
+      </Table>
+      {s.taxAmount > 0 && <p className="mt-3 text-sm text-muted">Amounts include {money(s.taxAmount)} tax.</p>}
+    </Card>
   );
 }
 

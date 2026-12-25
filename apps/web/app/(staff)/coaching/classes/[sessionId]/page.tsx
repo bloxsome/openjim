@@ -12,9 +12,11 @@ import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Card, EmptyState, ErrorNote, LoadError, Loading, Notice, PageHeader } from '../../../../ui';
 
+const count = (n: number, one: string, many: string) => (n === 0 ? undefined : n === 1 ? `1 ${one}` : `${n} ${many}`);
+
 export default function MyClassPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
-  const { orgId, can } = useStaff();
+  const { orgId } = useStaff();
   const [asking, setAsking] = useState(false);
   const locations = useLocations();
   const load = useLoad<MyCoachingClassDetail>(() => api.GET('/v1/orgs/{orgId}/coaching/classes/{sessionId}', { params: { path: { orgId, sessionId } } }), [orgId, sessionId]);
@@ -39,14 +41,6 @@ export default function MyClassPage() {
   const zone = c.timezone;
   const canceled = c.status === 'canceled';
   const upcoming = new Date(c.startsAt).getTime() > Date.now();
-  const booked = c.roster.filter((r) => r.status === 'booked');
-  const waiting = c.roster.filter((r) => r.status === 'waitlisted');
-  const here = booked.filter((r) => r.checkedIn).length;
-  const count = (n: number, one: string, many: string) => (n === 0 ? undefined : n === 1 ? `1 ${one}` : `${n} ${many}`);
-  const summary = [
-    count(booked.filter((r) => r.isNew).length, 'person is new', 'people are new'),
-    count(booked.filter((r) => r.unsigned.length > 0).length, 'person has something to sign', 'people have something to sign'),
-  ].filter(Boolean);
 
   return (
     <>
@@ -98,44 +92,7 @@ export default function MyClassPage() {
             </div>
           </Notice>
         )}
-        <Card title={canceled ? 'Roster' : `${here} of ${booked.length} here`}>
-          {summary.length > 0 && <p className="mb-3 text-sm">{summary.join(', ')}.</p>}
-          {booked.length === 0 && <EmptyState title={canceled ? 'This class was canceled' : 'Nobody is booked yet'}>{canceled ? 'Its bookings were canceled.' : 'People appear here as they book.'}</EmptyState>}
-          <ul aria-label="Roster" className="divide-y divide-border">
-            {booked.map((r) => (
-              <li key={r.id} className="flex items-center justify-between gap-3 py-3">
-                <div className="min-w-0">
-                  <p className="font-medium break-words">
-                    {can('people.read') ? (
-                      <Link href={`/people/${r.personId}`} className="hover:underline">
-                        {fullName(r.person)}
-                      </Link>
-                    ) : (
-                      fullName(r.person)
-                    )}{' '}
-                    {r.isNew && <Badge tone="info">New here</Badge>}
-                  </p>
-                  {r.unsigned.length > 0 && <p className="text-sm text-danger">Not signed: {r.unsigned.join(', ')}</p>}
-                </div>
-                {r.checkedIn ? (
-                  <Badge tone="good">Here</Badge>
-                ) : (
-                  can('attendance.manage') && !canceled && <CheckInButton target={{ personId: r.personId, sessionId }} name={fullName(r.person)} onDone={load.reload} small={false} />
-                )}
-              </li>
-            ))}
-          </ul>
-          {waiting.length > 0 && (
-            <section aria-label="Waitlist" className="mt-4 border-t border-border pt-4 text-sm">
-              <h3 className="font-semibold">Waitlist</h3>
-              <ol className="mt-1 list-decimal pl-5">
-                {waiting.map((r) => (
-                  <li key={r.id}>{fullName(r.person)}</li>
-                ))}
-              </ol>
-            </section>
-          )}
-        </Card>
+        <Roster session={c} onChanged={load.reload} />
       </div>
       {asking && (
         <AskForCoverDialog
@@ -148,5 +105,58 @@ export default function MyClassPage() {
         />
       )}
     </>
+  );
+}
+
+/** Who is booked and who is here, with what a coach should know about them before the class starts. */
+function Roster({ session: c, onChanged }: { session: MyCoachingClassDetail; onChanged: () => void }) {
+  const { can } = useStaff();
+  const canceled = c.status === 'canceled';
+  const booked = c.roster.filter((r) => r.status === 'booked');
+  const waiting = c.roster.filter((r) => r.status === 'waitlisted');
+  const here = booked.filter((r) => r.checkedIn).length;
+  const summary = [
+    count(booked.filter((r) => r.isNew).length, 'person is new', 'people are new'),
+    count(booked.filter((r) => r.unsigned.length > 0).length, 'person has something to sign', 'people have something to sign'),
+  ].filter(Boolean);
+  return (
+    <Card title={canceled ? 'Roster' : `${here} of ${booked.length} here`}>
+      {summary.length > 0 && <p className="mb-3 text-sm">{summary.join(', ')}.</p>}
+      {booked.length === 0 && <EmptyState title={canceled ? 'This class was canceled' : 'Nobody is booked yet'}>{canceled ? 'Its bookings were canceled.' : 'People appear here as they book.'}</EmptyState>}
+      <ul aria-label="Roster" className="divide-y divide-border">
+        {booked.map((r) => (
+          <li key={r.id} className="flex items-center justify-between gap-3 py-3">
+            <div className="min-w-0">
+              <p className="font-medium break-words">
+                {can('people.read') ? (
+                  <Link href={`/people/${r.personId}`} className="hover:underline">
+                    {fullName(r.person)}
+                  </Link>
+                ) : (
+                  fullName(r.person)
+                )}{' '}
+                {r.isNew && <Badge tone="info">New here</Badge>}
+              </p>
+              {r.unsigned.length > 0 && <p className="text-sm text-danger">Not signed: {r.unsigned.join(', ')}</p>}
+            </div>
+            {r.checkedIn ? (
+              <Badge tone="good">Here</Badge>
+            ) : (
+              can('attendance.manage') && !canceled && <CheckInButton target={{ personId: r.personId, sessionId: c.id }} name={fullName(r.person)} onDone={onChanged} small={false} />
+            )}
+          </li>
+        ))}
+      </ul>
+      {waiting.length > 0 && (
+        <section aria-label="Waitlist" className="mt-4 border-t border-border pt-4 text-sm">
+          <h3 className="font-semibold">Waitlist</h3>
+          <ol className="mt-1 list-decimal pl-5">
+            {waiting.map((r) => (
+              <li key={r.id}>{fullName(r.person)}</li>
+            ))}
+          </ol>
+        </section>
+      )}
+    </Card>
   );
 }

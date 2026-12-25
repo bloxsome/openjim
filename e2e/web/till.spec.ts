@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { apiPath, expect, expectNoSidewaysScroll, loseNextAnswer, test } from '../support/test.ts';
 import type { Gym } from '../support/gym.ts';
-import { alert, dialog, item, row } from '../support/web.ts';
+import { alert, dialog, item, PHONE, row, scan } from '../support/web.ts';
 
 test.use({ viewport: { width: 1024, height: 768 } });
 
@@ -18,12 +18,6 @@ async function shop(gym: Gym) {
     { size: 'L', color: 'black', priceAmount: 2500 },
   ]);
   return locationId;
-}
-
-/** As a scanner that acts as a keyboard does. */
-async function scan(page: Page, code: string) {
-  await page.keyboard.type(code);
-  await page.keyboard.press('Enter');
 }
 
 test('two items to a member with a stored card take four taps', async ({ owner, open, gym }) => {
@@ -255,7 +249,7 @@ test('front desk staff sell, but do not change products', async ({ open, gym }) 
 
 test('on a phone the cart is one tap away', async ({ owner, gym }) => {
   await shop(gym);
-  await owner.setViewportSize({ width: 390, height: 844 });
+  await owner.setViewportSize(PHONE);
   await owner.goto('/till');
   await key(owner, 'Water').click();
   await owner.getByRole('link', { name: 'Go to the cart (1)' }).click();

@@ -41,7 +41,7 @@ const REFUSALS: Record<Refusal['reason'], string> = {
 };
 
 /** One mailbox, however it is written: capitals and a "+tag" make no difference to where mail arrives. */
-export const mailboxOf = (email: string): string => email.trim().toLowerCase().replace(/\+[^@]*@/, '@');
+const mailboxOf = (email: string): string => email.trim().toLowerCase().replace(/\+[^@]*@/, '@');
 
 type State =
   /** `held` is missing until the first booking. */

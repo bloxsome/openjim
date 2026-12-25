@@ -1,13 +1,11 @@
 import { z } from 'zod';
+import { NamedRef, id, minorUnits } from './primitives.js';
 
-const id = z.uuid();
-const minorUnits = z.number().int().min(0).max(100_000_000);
 const name = z.string().trim().min(1).max(120);
 /** An empty box in a form means "none". */
 const optionalText = (max: number) => z.string().trim().max(max).nullable().transform((v) => v || null);
 const reason = z.string().trim().min(1).max(200);
 const quantity = z.number().int().min(1).max(9999);
-const NamedRef = z.object({ id, name: z.string() });
 
 // Products ---------------------------------------------------------------------
 

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AutomationEditor } from '@/components/automations';
+import { AutomationEditor } from '@/components/automation-editor';
 import { useStaff } from '@/lib/session';
 import { ErrorNote, Notice } from '../../../../ui';
 

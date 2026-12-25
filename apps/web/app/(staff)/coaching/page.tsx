@@ -6,7 +6,7 @@ import { AppointmentDialog, useAppointmentSetup } from '@/components/appointment
 import { MyProfileCard } from '@/components/coach-profile';
 import { HoursCard, TimeOffCard, useLocations } from '@/components/coach-time';
 import { coachNames } from '@/components/coaches';
-import { api, errorMessage, failure, type CalendarFeed, type Coach, type Appointment, type CoverRequest, type Location, type MyCoachingClass } from '@/lib/api';
+import { api, errorCode, errorMessage, failure, type CalendarFeed, type Coach, type Appointment, type CoverRequest, type Location, type MyCoachingClass } from '@/lib/api';
 import { dayKey, formatCalendarDate, formatDate, formatDayTime, formatDayTimeRange, formatTimeRange, fullName, todayIn } from '@/lib/format';
 import { useLoad, useTab } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
@@ -178,6 +178,8 @@ function OpenAppointment(props: { appointmentId: string; onClose: () => void; on
   return setup.ready ? <AppointmentDialog {...props} coaches={setup.coaches} locations={setup.locations} /> : null;
 }
 
+const when = (c: CoverRequest) => `${formatDayTimeRange(c.session, c.session.timezone)}, ${c.session.location}`;
+
 function Cover({ asked, mine, error, loading, reload }: { asked: CoverRequest[]; mine: CoverRequest[]; error: string | undefined; loading: boolean; reload: () => void }) {
   const { orgId } = useStaff();
   const [news, setNews] = useState<{ tone: 'success' | 'warning'; text: string }>();
@@ -186,7 +188,6 @@ function Cover({ asked, mine, error, loading, reload }: { asked: CoverRequest[];
     what === 'accept'
       ? api.POST('/v1/orgs/{orgId}/cover-requests/{coverId}/accept', { params: { path: { orgId, coverId: id } } })
       : api.POST('/v1/orgs/{orgId}/cover-requests/{coverId}/decline', { params: { path: { orgId, coverId: id } } });
-  const when = (c: CoverRequest) => `${formatDayTimeRange(c.session, c.session.timezone)}, ${c.session.location}`;
   return (
     <div className="space-y-6">
       <ErrorNote>{error}</ErrorNote>
@@ -215,7 +216,7 @@ function Cover({ asked, mine, error, loading, reload }: { asked: CoverRequest[];
                     const result = await answer(c.id, 'accept');
                     const message = failure(result, 'Could not accept');
                     // Too late is an answer, not something to try again: say so and take the class off the list.
-                    const late = (result.error as { error?: { code?: string } } | undefined)?.error?.code === 'cover_taken';
+                    const late = errorCode(result.error) === 'cover_taken';
                     if (message && !late) return message;
                     setNews(
                       late

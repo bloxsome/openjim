@@ -39,7 +39,7 @@ async function claim({ db }: CommerceDeps, now: Date, orgId?: string): Promise<C
       .orderBy(sql`least(${catalogueDueAt}, ${stockDueAt}) nulls first`)
       .limit(1)
       .for('update', { skipLocked: true });
-    if (!found) return undefined;
+    if (!found) return;
     const died = found.syncingUntil !== null;
     const isDue = (at: Date | null) => died || (at !== null && at <= now);
     const catalogue = isDue(found.catalogueDueAt);

@@ -1,19 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { memberCode } from '@openjim/checkin-code';
 import { FAKE_METHODS } from '@openjim/provider-kit';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { addDays, localDate } from '../../lib/time.js';
 import { appointmentWorld } from '../../test/appointments.js';
 import { checkinWorld } from '../../test/checkin.js';
-import { addMemberWithAccount, addStaff, registerOwner, startHarness, type Actor, type Harness } from '../../test/harness.js';
+import { addMemberWithAccount, addStaff, registerOwner, harnessForFile, type Actor } from '../../test/harness.js';
 
-let h: Harness;
-let w: ReturnType<typeof checkinWorld>;
-beforeAll(async () => {
-  h = await startHarness();
-  w = checkinWorld(h);
-});
-afterAll(() => h.close());
+const h = harnessForFile();
+const w = checkinWorld(h);
 
 type Member = Actor & { personId: string; email: string };
 type Gym = Awaited<ReturnType<typeof w.gym>>;

@@ -1,7 +1,7 @@
 import { ok, type Gym } from '../support/gym.ts';
 import { openPhone } from '../support/phone.ts';
 import { expect, test } from '../support/test.ts';
-import { inDays, wallClock } from '../support/time.ts';
+import { dateIn } from '../support/time.ts';
 
 /** Today's workout: squats by percentage, then a timed part with levels. */
 async function heavyDay(gym: Gym) {
@@ -11,7 +11,7 @@ async function heavyDay(gym: Gym) {
   const squat = (await ok(gym.owner.api.GET('/v1/orgs/{orgId}/movements', { params: { path } }))).find((m) => m.name === 'Back squat')!;
   const none = { timeCapSeconds: null, repsPerRound: null, prescription: [], movementId: null, benchmarkId: null, levels: [] };
   await gym.addWorkout(
-    wallClock(new Date()).date,
+    dateIn(0),
     'Heavy day',
     [
       { ...none, kind: 'strength', title: 'Back squat', description: null, scoring: 'load', movementId: squat.id, prescription: [{ sets: 3, reps: 5, percent: 75 }] },
@@ -32,7 +32,7 @@ test('add a lift, see working weights, log results, and correct one', async ({ o
   await phone.radio('Back squat').click();
   await phone.field('Reps').fill('1');
   await phone.field('Weight (kg)').fill('110');
-  await phone.field('Date').fill(wallClock(inDays(-30)).date);
+  await phone.field('Date').fill(dateIn(-30));
   await phone.button('Add lift').click();
   await expect(phone.text('Lift added')).toBeVisible();
   await phone.button('Done').click();

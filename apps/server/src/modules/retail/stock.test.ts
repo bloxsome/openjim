@@ -1,13 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addStaff, startHarness, type Harness } from '../../test/harness.js';
+import { describe, expect, it } from 'vitest';
+import { addStaff, harnessForFile } from '../../test/harness.js';
 import { openShop, type Shop } from '../../test/shop.js';
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(() => h.close());
+const h = harnessForFile();
 
 const secondLocation = async (shop: Shop): Promise<string> => (await shop.ok('POST', '/locations', { name: 'Annex', timezone: 'Europe/Berlin' })).id;
 const message = (res: { json(): any }) => res.json().error.message as string;

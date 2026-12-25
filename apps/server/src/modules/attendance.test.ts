@@ -1,14 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addMemberWithAccount, addStaff, registerOwner, startHarness, unique, type Actor, type Harness } from '../test/harness.js';
+import { describe, expect, it } from 'vitest';
+import { addMemberWithAccount, addStaff, registerOwner, harnessForFile, unique, addLocation, addMemberWithCredits, addSubscription, creditsOf, eventsOf, type Actor } from '../test/harness.js';
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(async () => {
-  await h.close();
-});
+const h = harnessForFile();
 
 const MINUTE = 60_000;
 const HOUR = 3_600_000;
@@ -17,23 +11,11 @@ const DAY = 86_400_000;
 // Local helpers ---------------------------------------------------------------
 
 type Owner = Awaited<ReturnType<typeof registerOwner>>;
-type Member = Awaited<ReturnType<typeof addMemberWithAccount>>;
-
-async function addLocation(owner: Actor): Promise<string> {
-  const res = await h.app.inject({
-    method: 'POST',
-    url: `/v1/orgs/${owner.orgId}/locations`,
-    headers: owner.headers,
-    payload: { name: 'Main floor', timezone: 'UTC' },
-  });
-  expect(res.statusCode).toBe(201);
-  return res.json().id;
-}
 
 /** A gym with one location. */
 async function gym(): Promise<Owner & { locationId: string }> {
   const owner = await registerOwner(h);
-  return { ...owner, locationId: await addLocation(owner) };
+  return { ...owner, locationId: await addLocation(h, owner, 'UTC', 'Main floor') };
 }
 
 /** A session starting `startsInMs` from now (negative: already started), 60 minutes long unless told otherwise. */
@@ -46,39 +28,6 @@ async function addSession(g: Owner & { locationId: string }, startsInMs: number,
   });
   expect(res.statusCode).toBe(201);
   return res.json().id;
-}
-
-interface SubscriptionOptions {
-  /** Null means unlimited. */
-  credits: number | null;
-  status?: 'active' | 'past_due' | 'canceled' | 'expired';
-  periodEnd?: Date | null;
-}
-
-/** A membership or pack created straight in the database; the billing module is not involved. */
-async function addSubscription(orgId: string, personId: string, opts: SubscriptionOptions): Promise<string> {
-  const unlimited = opts.credits === null;
-  const plan = await h.db.pool.query(
-    `insert into plans (org_id, name, kind, price_amount, currency, interval_unit, interval_count, class_credits)
-     values ($1, $2, $3, 1000, 'USD', $4, $5, $6) returning id`,
-    [orgId, unlimited ? 'Unlimited' : '10-class pack', unlimited ? 'recurring' : 'pack', unlimited ? 'month' : null, unlimited ? 1 : null, unlimited ? null : 10],
-  );
-  const sub = await h.db.pool.query(
-    `insert into subscriptions (org_id, person_id, plan_id, status, price_amount, currency, credits_remaining, current_period_end)
-     values ($1, $2, $3, $4, 1000, 'USD', $5, $6) returning id`,
-    [orgId, personId, plan.rows[0].id, opts.status ?? 'active', opts.credits, opts.periodEnd ?? null],
-  );
-  return sub.rows[0].id;
-}
-
-async function creditsOf(subscriptionId: string): Promise<number | null> {
-  const res = await h.db.pool.query('select credits_remaining from subscriptions where id = $1', [subscriptionId]);
-  return res.rows[0].credits_remaining;
-}
-
-async function memberWith(orgId: string, credits: number | null): Promise<Member & { subscriptionId: string }> {
-  const member = await addMemberWithAccount(h, orgId);
-  return { ...member, subscriptionId: await addSubscription(orgId, member.personId, { credits }) };
 }
 
 /** A profile without a sign-in account, as staff would create at the front desk. */
@@ -116,11 +65,6 @@ async function sign(orgId: string, documentId: string, personId: string, version
 async function publishNewVersion(orgId: string, documentId: string): Promise<void> {
   await h.db.pool.query("insert into document_versions (org_id, document_id, version, body) values ($1, $2, 2, 'I accept the new risks.')", [orgId, documentId]);
   await h.db.pool.query('update documents set version = 2 where id = $1', [documentId]);
-}
-
-async function eventsOf(orgId: string, type: string): Promise<Array<Record<string, unknown>>> {
-  const res = await h.db.pool.query('select payload from outbox_events where org_id = $1 and type = $2 order by occurred_at, id', [orgId, type]);
-  return res.rows.map((r) => r.payload);
 }
 
 async function reservationRow(id: string) {
@@ -168,7 +112,7 @@ describe('booking', () => {
   it('books a member with an unlimited membership and holds no credit', async () => {
     const g = await gym();
     const sessionId = await addSession(g, DAY);
-    const member = await memberWith(g.orgId, null);
+    const member = await addMemberWithCredits(h, g.orgId, null);
 
     const res = await bookSelf(member, sessionId);
     expect(res.statusCode).toBe(201);
@@ -178,8 +122,8 @@ describe('booking', () => {
     expect(Math.abs(Date.now() - Date.parse(body.createdAt))).toBeLessThan(MINUTE);
 
     expect(await reservationRow(body.id)).toMatchObject({ status: 'booked', subscription_id: member.subscriptionId, credit_held: false, canceled_at: null });
-    expect(await creditsOf(member.subscriptionId)).toBeNull();
-    expect(await eventsOf(g.orgId, 'reservation.booked')).toEqual([{ reservationId: body.id, sessionId, personId: member.personId }]);
+    expect(await creditsOf(h, member.subscriptionId)).toBeNull();
+    expect(await eventsOf(h, g.orgId, 'reservation.booked')).toEqual([{ reservationId: body.id, sessionId, personId: member.personId }]);
 
     const mine = await h.app.inject({ url: `/v1/my/orgs/${g.orgId}/reservations`, headers: member.headers });
     expect(mine.statusCode).toBe(200);
@@ -189,44 +133,44 @@ describe('booking', () => {
   it('holds a credit when booking with a pack and returns it on cancel', async () => {
     const g = await gym();
     const sessionId = await addSession(g, DAY);
-    const member = await memberWith(g.orgId, 5);
+    const member = await addMemberWithCredits(h, g.orgId, 5);
 
     const booked = (await bookSelf(member, sessionId)).json();
     expect(booked.status).toBe('booked');
-    expect(await creditsOf(member.subscriptionId)).toBe(4);
+    expect(await creditsOf(h, member.subscriptionId)).toBe(4);
     expect(await reservationRow(booked.id)).toMatchObject({ subscription_id: member.subscriptionId, credit_held: true });
 
     const canceled = await cancelSelf(member, booked.id);
     expect(canceled.statusCode).toBe(200);
     expect(canceled.json()).toMatchObject({ id: booked.id, status: 'canceled', waitlistPosition: null });
-    expect(await creditsOf(member.subscriptionId)).toBe(5);
+    expect(await creditsOf(h, member.subscriptionId)).toBe(5);
     const row = await reservationRow(booked.id);
     expect(row).toMatchObject({ status: 'canceled', credit_held: false });
     expect(row.canceled_at).toBeInstanceOf(Date);
-    expect(await eventsOf(g.orgId, 'reservation.canceled')).toEqual([{ reservationId: booked.id, sessionId, personId: member.personId }]);
+    expect(await eventsOf(h, g.orgId, 'reservation.canceled')).toEqual([{ reservationId: booked.id, sessionId, personId: member.personId }]);
 
     // Canceling again changes nothing, and the spot can be booked again.
     expect((await cancelSelf(member, booked.id)).statusCode).toBe(200);
-    expect(await creditsOf(member.subscriptionId)).toBe(5);
-    expect(await eventsOf(g.orgId, 'reservation.canceled')).toHaveLength(1);
+    expect(await creditsOf(h, member.subscriptionId)).toBe(5);
+    expect(await eventsOf(h, g.orgId, 'reservation.canceled')).toHaveLength(1);
     expect((await bookSelf(member, sessionId)).statusCode).toBe(201);
-    expect(await creditsOf(member.subscriptionId)).toBe(4);
+    expect(await creditsOf(h, member.subscriptionId)).toBe(4);
     expect((await h.app.inject({ url: `/v1/my/orgs/${g.orgId}/reservations`, headers: member.headers })).json()).toHaveLength(1);
   });
 
   it('prefers an unlimited membership over spending a pack credit', async () => {
     const g = await gym();
     const sessionId = await addSession(g, DAY);
-    const member = await memberWith(g.orgId, 3);
-    const unlimited = await addSubscription(g.orgId, member.personId, { credits: null, periodEnd: new Date(Date.now() + 20 * DAY) });
+    const member = await addMemberWithCredits(h, g.orgId, 3);
+    const unlimited = await addSubscription(h, g.orgId, member.personId, { credits: null, periodEnd: new Date(Date.now() + 20 * DAY) });
     const booked = (await bookSelf(member, sessionId)).json();
     expect(await reservationRow(booked.id)).toMatchObject({ subscription_id: unlimited, credit_held: false });
-    expect(await creditsOf(member.subscriptionId)).toBe(3);
+    expect(await creditsOf(h, member.subscriptionId)).toBe(3);
   });
 
   it('refuses a canceled session, a started session and a second booking', async () => {
     const g = await gym();
-    const member = await memberWith(g.orgId, null);
+    const member = await addMemberWithCredits(h, g.orgId, null);
 
     const canceled = await addSession(g, DAY);
     await h.app.inject({ method: 'POST', url: `/v1/orgs/${g.orgId}/class-sessions/${canceled}/cancel`, headers: g.headers });
@@ -255,7 +199,7 @@ describe('booking', () => {
   it('refuses until every required document is signed in its current version', async () => {
     const g = await gym();
     const sessionId = await addSession(g, DAY);
-    const member = await memberWith(g.orgId, null);
+    const member = await addMemberWithCredits(h, g.orgId, null);
     const waiver = await addDocument(g.orgId, 'Liability waiver');
     const rules = await addDocument(g.orgId, 'House rules');
     await addDocument(g.orgId, 'Photo consent', { required: false });
@@ -295,24 +239,24 @@ describe('booking', () => {
     await expectRefused(none);
 
     const pastDue = await addMemberWithAccount(h, g.orgId);
-    await addSubscription(g.orgId, pastDue.personId, { credits: null, status: 'past_due' });
+    await addSubscription(h, g.orgId, pastDue.personId, { credits: null, status: 'past_due' });
     await expectRefused(pastDue, 'past_due');
 
     const canceled = await addMemberWithAccount(h, g.orgId);
-    await addSubscription(g.orgId, canceled.personId, { credits: null, status: 'canceled' });
+    await addSubscription(h, g.orgId, canceled.personId, { credits: null, status: 'canceled' });
     await expectRefused(canceled);
 
     const emptyPack = await addMemberWithAccount(h, g.orgId);
-    await addSubscription(g.orgId, emptyPack.personId, { credits: 0 });
+    await addSubscription(h, g.orgId, emptyPack.personId, { credits: 0 });
     await expectRefused(emptyPack, 'no_credits');
 
     // The pack expires tomorrow; the class is the day after.
     const expiring = await addMemberWithAccount(h, g.orgId);
-    await addSubscription(g.orgId, expiring.personId, { credits: 5, periodEnd: new Date(Date.now() + DAY) });
+    await addSubscription(h, g.orgId, expiring.personId, { credits: 5, periodEnd: new Date(Date.now() + DAY) });
     await expectRefused(expiring);
 
     // Someone else's membership does not help.
-    await memberWith(g.orgId, null);
+    await addMemberWithCredits(h, g.orgId, null);
     await expectRefused(none);
 
     expect((await h.db.pool.query('select count(*)::int as n from reservations where session_id = $1', [sessionId])).rows[0].n).toBe(0);
@@ -325,7 +269,7 @@ describe('booking', () => {
     const g = await gym();
     const sessionId = await addSession(g, DAY, 1);
     const members = [];
-    for (let i = 0; i < 5; i++) members.push(await memberWith(g.orgId, 3));
+    for (let i = 0; i < 5; i++) members.push(await addMemberWithCredits(h, g.orgId, 3));
 
     const responses = await Promise.all(members.map((m) => bookSelf(m, sessionId)));
     expect(responses.map((r) => r.statusCode)).toEqual([201, 201, 201, 201, 201]);
@@ -339,11 +283,11 @@ describe('booking', () => {
 
     // Only the person with the spot paid a credit.
     const winner = members.find((m) => m.personId === list[0]!.personId)!;
-    for (const m of members) expect(await creditsOf(m.subscriptionId)).toBe(m === winner ? 2 : 3);
+    for (const m of members) expect(await creditsOf(h, m.subscriptionId)).toBe(m === winner ? 2 : 3);
     const held = await h.db.pool.query('select count(*)::int as n from reservations where session_id = $1 and credit_held', [sessionId]);
     expect(held.rows[0].n).toBe(1);
-    expect(await eventsOf(g.orgId, 'reservation.booked')).toHaveLength(1);
-    expect(await eventsOf(g.orgId, 'reservation.waitlisted')).toHaveLength(4);
+    expect(await eventsOf(h, g.orgId, 'reservation.booked')).toHaveLength(1);
+    expect(await eventsOf(h, g.orgId, 'reservation.waitlisted')).toHaveLength(4);
 
     const session = await h.app.inject({ url: `/v1/orgs/${g.orgId}/class-sessions/${sessionId}`, headers: g.headers });
     expect(session.json()).toMatchObject({ capacity: 1, bookedCount: 1, waitlistCount: 4 });
@@ -352,10 +296,10 @@ describe('booking', () => {
   it('does not spend one credit twice when the same member books two classes at once', async () => {
     const g = await gym();
     const sessions = [await addSession(g, DAY), await addSession(g, 2 * DAY), await addSession(g, 3 * DAY)];
-    const member = await memberWith(g.orgId, 1);
+    const member = await addMemberWithCredits(h, g.orgId, 1);
     const responses = await Promise.all(sessions.map((s) => bookSelf(member, s)));
     expect(responses.map((r) => r.statusCode).sort()).toEqual([201, 403, 403]);
-    expect(await creditsOf(member.subscriptionId)).toBe(0);
+    expect(await creditsOf(h, member.subscriptionId)).toBe(0);
   });
 });
 
@@ -365,9 +309,9 @@ describe('waitlist', () => {
   it('promotes the first person waiting when a spot opens and holds their credit then', async () => {
     const g = await gym();
     const sessionId = await addSession(g, DAY, 1);
-    const first = await memberWith(g.orgId, 2);
-    const second = await memberWith(g.orgId, 2);
-    const third = await memberWith(g.orgId, 2);
+    const first = await addMemberWithCredits(h, g.orgId, 2);
+    const second = await addMemberWithCredits(h, g.orgId, 2);
+    const third = await addMemberWithCredits(h, g.orgId, 2);
 
     const a = (await bookSelf(first, sessionId)).json();
     const b = (await bookSelf(second, sessionId)).json();
@@ -375,18 +319,18 @@ describe('waitlist', () => {
     expect([a.status, b.status, c.status]).toEqual(['booked', 'waitlisted', 'waitlisted']);
     expect([b.waitlistPosition, c.waitlistPosition]).toEqual([1, 2]);
     expect(await reservationRow(b.id)).toMatchObject({ subscription_id: null, credit_held: false });
-    expect(await creditsOf(second.subscriptionId)).toBe(2);
-    expect(await eventsOf(g.orgId, 'reservation.waitlisted')).toHaveLength(2);
+    expect(await creditsOf(h, second.subscriptionId)).toBe(2);
+    expect(await eventsOf(h, g.orgId, 'reservation.waitlisted')).toHaveLength(2);
     const waiting = await h.app.inject({ url: `/v1/my/orgs/${g.orgId}/reservations`, headers: third.headers });
     expect(waiting.json()).toMatchObject([{ id: c.id, status: 'waitlisted', waitlistPosition: 2 }]);
 
     expect((await cancelSelf(first, a.id)).statusCode).toBe(200);
 
-    expect(await creditsOf(first.subscriptionId)).toBe(2);
-    expect(await creditsOf(second.subscriptionId)).toBe(1);
-    expect(await creditsOf(third.subscriptionId)).toBe(2);
+    expect(await creditsOf(h, first.subscriptionId)).toBe(2);
+    expect(await creditsOf(h, second.subscriptionId)).toBe(1);
+    expect(await creditsOf(h, third.subscriptionId)).toBe(2);
     expect(await reservationRow(b.id)).toMatchObject({ status: 'booked', subscription_id: second.subscriptionId, credit_held: true });
-    expect(await eventsOf(g.orgId, 'reservation.promoted')).toEqual([{ reservationId: b.id, sessionId, personId: second.personId }]);
+    expect(await eventsOf(h, g.orgId, 'reservation.promoted')).toEqual([{ reservationId: b.id, sessionId, personId: second.personId }]);
     const list = await roster(g, sessionId);
     expect(list.map((r) => [r.personId, r.status, r.waitlistPosition])).toEqual([
       [second.personId, 'booked', null],
@@ -395,17 +339,17 @@ describe('waitlist', () => {
 
     // Leaving the waitlist frees no spot and promotes nobody.
     expect((await cancelSelf(third, c.id)).statusCode).toBe(200);
-    expect(await eventsOf(g.orgId, 'reservation.promoted')).toHaveLength(1);
-    expect(await creditsOf(third.subscriptionId)).toBe(2);
+    expect(await eventsOf(h, g.orgId, 'reservation.promoted')).toHaveLength(1);
+    expect(await creditsOf(h, third.subscriptionId)).toBe(2);
   });
 
   it('skips someone whose pack ran out while they waited, and keeps their place', async () => {
     const g = await gym();
     const sessionId = await addSession(g, DAY, 1);
-    const holder = await memberWith(g.orgId, null);
-    const ranOut = await memberWith(g.orgId, 1);
-    const lapsed = await memberWith(g.orgId, null);
-    const entitled = await memberWith(g.orgId, 1);
+    const holder = await addMemberWithCredits(h, g.orgId, null);
+    const ranOut = await addMemberWithCredits(h, g.orgId, 1);
+    const lapsed = await addMemberWithCredits(h, g.orgId, null);
+    const entitled = await addMemberWithCredits(h, g.orgId, 1);
 
     const a = (await bookSelf(holder, sessionId)).json();
     const b = (await bookSelf(ranOut, sessionId)).json();
@@ -416,16 +360,16 @@ describe('waitlist', () => {
     // While waiting, one spends their last credit elsewhere and another stops paying.
     const other = await addSession(g, 2 * DAY);
     expect((await bookSelf(ranOut, other)).statusCode).toBe(201);
-    expect(await creditsOf(ranOut.subscriptionId)).toBe(0);
+    expect(await creditsOf(h, ranOut.subscriptionId)).toBe(0);
     await h.db.pool.query("update subscriptions set status = 'past_due' where id = $1", [lapsed.subscriptionId]);
 
     expect((await cancelFor(g, a.id)).statusCode).toBe(200);
 
     expect(await reservationRow(d.id)).toMatchObject({ status: 'booked', subscription_id: entitled.subscriptionId, credit_held: true });
-    expect(await creditsOf(entitled.subscriptionId)).toBe(0);
+    expect(await creditsOf(h, entitled.subscriptionId)).toBe(0);
     expect(await reservationRow(b.id)).toMatchObject({ status: 'waitlisted', credit_held: false });
     expect(await reservationRow(c.id)).toMatchObject({ status: 'waitlisted', credit_held: false });
-    expect(await eventsOf(g.orgId, 'reservation.promoted')).toEqual([{ reservationId: d.id, sessionId, personId: entitled.personId }]);
+    expect(await eventsOf(h, g.orgId, 'reservation.promoted')).toEqual([{ reservationId: d.id, sessionId, personId: entitled.personId }]);
     const list = await roster(g, sessionId);
     expect(list.map((r) => [r.personId, r.status, r.waitlistPosition])).toEqual([
       [entitled.personId, 'booked', null],
@@ -437,8 +381,8 @@ describe('waitlist', () => {
   it('leaves the spot empty when nobody waiting is entitled, and promotes nobody once the class has started', async () => {
     const g = await gym();
     const sessionId = await addSession(g, DAY, 1);
-    const holder = await memberWith(g.orgId, null);
-    const waiting = await memberWith(g.orgId, null);
+    const holder = await addMemberWithCredits(h, g.orgId, null);
+    const waiting = await addMemberWithCredits(h, g.orgId, null);
     const a = (await bookSelf(holder, sessionId)).json();
     const b = (await bookSelf(waiting, sessionId)).json();
     await h.db.pool.query("update subscriptions set status = 'canceled' where id = $1", [waiting.subscriptionId]);
@@ -449,14 +393,14 @@ describe('waitlist', () => {
     // A class that began a minute ago: staff cancel a booking, the waitlist stays put.
     const started = await addSession(g, DAY, 1);
     const x = (await bookSelf(holder, started)).json();
-    const y = await memberWith(g.orgId, 4);
+    const y = await addMemberWithCredits(h, g.orgId, 4);
     const yBooking = (await bookSelf(y, started)).json();
     expect(yBooking.status).toBe('waitlisted');
     await h.db.pool.query("update class_sessions set starts_at = now() - interval '1 minute' where id = $1", [started]);
     expect((await cancelFor(g, x.id)).statusCode).toBe(200);
     expect(await reservationRow(yBooking.id)).toMatchObject({ status: 'waitlisted', credit_held: false });
-    expect(await creditsOf(y.subscriptionId)).toBe(4);
-    expect(await eventsOf(g.orgId, 'reservation.promoted')).toEqual([]);
+    expect(await creditsOf(h, y.subscriptionId)).toBe(4);
+    expect(await eventsOf(h, g.orgId, 'reservation.promoted')).toEqual([]);
   });
 });
 
@@ -465,13 +409,13 @@ describe('waitlist', () => {
 describe('two classes with the same people', () => {
   /** Two members with a pack each, the one whose membership is locked first coming first. */
   async function pair(g: Owner) {
-    const members = [await memberWith(g.orgId, 5), await memberWith(g.orgId, 5)] as const;
+    const members = [await addMemberWithCredits(h, g.orgId, 5), await addMemberWithCredits(h, g.orgId, 5)] as const;
     const [low, high] = members[0].subscriptionId < members[1].subscriptionId ? members : ([members[1], members[0]] as const);
     return { low, high };
   }
 
   /** Do `change` while something else has one membership locked, and see that it does not hold the other as it waits. */
-  async function whileLocked(held: Member & { subscriptionId: string }, other: { subscriptionId: string }, change: () => ReturnType<typeof bookSelf>) {
+  async function whileLocked(held: Awaited<ReturnType<typeof addMemberWithCredits>>, other: { subscriptionId: string }, change: () => ReturnType<typeof bookSelf>) {
     const elsewhere = await h.db.pool.connect();
     try {
       await elsewhere.query('begin');
@@ -500,13 +444,13 @@ describe('two classes with the same people', () => {
     const place = (await bookSelf(high, full)).json();
     expect((await bookSelf(low, full)).json().status).toBe('waitlisted');
     await whileLocked(low, high, () => cancelSelf(high, place.id));
-    expect([await creditsOf(low.subscriptionId), await creditsOf(high.subscriptionId)]).toEqual([4, 5]);
+    expect([await creditsOf(h, low.subscriptionId), await creditsOf(h, high.subscriptionId)]).toEqual([4, 5]);
   });
 
   it('does so for all the classes of a series at once', async () => {
     const g = await gym();
     const { low, high } = await pair(g);
-    const first = await memberWith(g.orgId, null);
+    const first = await addMemberWithCredits(h, g.orgId, null);
     const at = `/v1/orgs/${g.orgId}/class-series`;
     const payload = { locationId: g.locationId, name: 'WOD', weekdays: [0, 1, 2, 3, 4, 5, 6], startTime: '12:00', durationMinutes: 60, capacity: 1, startsOn: '2020-01-01' };
     const series = (await h.app.inject({ method: 'POST', url: at, headers: g.headers, payload })).json();
@@ -518,9 +462,9 @@ describe('two classes with the same people', () => {
       expect((await bookSelf(waiting, rows[i].id)).json().status).toBe('waitlisted');
     }
     await whileLocked(low, high, change({ capacity: 2 }));
-    expect([await creditsOf(low.subscriptionId), await creditsOf(high.subscriptionId)]).toEqual([4, 4]);
+    expect([await creditsOf(h, low.subscriptionId), await creditsOf(h, high.subscriptionId)]).toEqual([4, 4]);
     await whileLocked(low, high, change({ active: false }));
-    expect([await creditsOf(low.subscriptionId), await creditsOf(high.subscriptionId)]).toEqual([5, 5]);
+    expect([await creditsOf(h, low.subscriptionId), await creditsOf(h, high.subscriptionId)]).toEqual([5, 5]);
   });
 });
 
@@ -528,8 +472,8 @@ describe('canceling and staff booking', () => {
   it("does not let a member touch someone else's reservation", async () => {
     const g = await gym();
     const sessionId = await addSession(g, DAY);
-    const mia = await memberWith(g.orgId, 2);
-    const max = await memberWith(g.orgId, 2);
+    const mia = await addMemberWithCredits(h, g.orgId, 2);
+    const max = await addMemberWithCredits(h, g.orgId, 2);
     const booking = (await bookSelf(mia, sessionId)).json();
 
     expect((await cancelSelf(max, booking.id)).statusCode).toBe(404);
@@ -541,7 +485,7 @@ describe('canceling and staff booking', () => {
 
     // Another gym's staff and members cannot reach it either.
     const rival = await gym();
-    const rivalMember = await memberWith(rival.orgId, null);
+    const rivalMember = await addMemberWithCredits(h, rival.orgId, null);
     expect((await h.app.inject({ method: 'DELETE', url: `/v1/orgs/${rival.orgId}/reservations/${booking.id}`, headers: rival.headers })).statusCode).toBe(404);
     expect((await cancelFor({ ...rival, orgId: g.orgId }, booking.id)).statusCode).toBe(404);
     expect((await cancelSelf(rivalMember, booking.id)).statusCode).toBe(404);
@@ -549,26 +493,26 @@ describe('canceling and staff booking', () => {
     expect((await bookFor(g, sessionId, rivalMember.personId, true)).statusCode).toBe(404);
 
     expect(await reservationRow(booking.id)).toMatchObject({ status: 'booked', credit_held: true });
-    expect(await creditsOf(mia.subscriptionId)).toBe(1);
+    expect(await creditsOf(h, mia.subscriptionId)).toBe(1);
     expect((await cancelSelf(mia, '00000000-0000-4000-8000-000000000000')).statusCode).toBe(404);
   });
 
   it('stops members canceling once the class has started; staff still can', async () => {
     const g = await gym();
     const sessionId = await addSession(g, DAY);
-    const member = await memberWith(g.orgId, 3);
+    const member = await addMemberWithCredits(h, g.orgId, 3);
     const booking = (await bookSelf(member, sessionId)).json();
     await h.db.pool.query("update class_sessions set starts_at = now() - interval '2 minutes' where id = $1", [sessionId]);
 
     const refused = await cancelSelf(member, booking.id);
     expect(refused.statusCode).toBe(409);
     expect(refused.json().error.code).toBe('session_started');
-    expect(await creditsOf(member.subscriptionId)).toBe(2);
+    expect(await creditsOf(h, member.subscriptionId)).toBe(2);
 
     const byStaff = await cancelFor(g, booking.id);
     expect(byStaff.statusCode).toBe(200);
     expect(byStaff.json().status).toBe('canceled');
-    expect(await creditsOf(member.subscriptionId)).toBe(3);
+    expect(await creditsOf(h, member.subscriptionId)).toBe(3);
   });
 
   it('lets coaches and front desk book and cancel for others, by the normal rules', async () => {
@@ -576,20 +520,20 @@ describe('canceling and staff booking', () => {
     const coach = await addStaff(h, g, 'Coach');
     const frontDesk = await addStaff(h, g, 'Front desk');
     const sessionId = await addSession(g, DAY, 1);
-    const member = await memberWith(g.orgId, 2);
+    const member = await addMemberWithCredits(h, g.orgId, 2);
     const walkIn = await addPerson(g.orgId);
 
     const booked = await bookFor(coach, sessionId, member.personId);
     expect(booked.statusCode).toBe(201);
     expect(booked.json()).toMatchObject({ personId: member.personId, status: 'booked' });
-    expect(await creditsOf(member.subscriptionId)).toBe(1);
+    expect(await creditsOf(h, member.subscriptionId)).toBe(1);
 
     const refused = await bookFor(frontDesk, sessionId, walkIn);
     expect(refused.statusCode).toBe(403);
     expect(refused.json().error.code).toBe('no_membership');
 
     expect((await cancelFor(frontDesk, booked.json().id)).statusCode).toBe(200);
-    expect(await creditsOf(member.subscriptionId)).toBe(2);
+    expect(await creditsOf(h, member.subscriptionId)).toBe(2);
 
     // A role without attendance.manage cannot.
     const roleRes = await h.app.inject({
@@ -614,7 +558,7 @@ describe('canceling and staff booking', () => {
     await addDocument(g.orgId, 'Liability waiver');
     const sessionId = await addSession(g, DAY, 1);
     const walkIn = await addPerson(g.orgId);
-    const packHolder = await memberWith(g.orgId, 5);
+    const packHolder = await addMemberWithCredits(h, g.orgId, 5);
 
     // Without override the rules apply to staff too.
     expect((await bookFor(coach, sessionId, walkIn)).json().error.code).toBe('waiver_required');
@@ -628,7 +572,7 @@ describe('canceling and staff booking', () => {
     expect(second.statusCode).toBe(201);
     expect(second.json()).toMatchObject({ status: 'booked', waitlistPosition: null });
     expect(await reservationRow(second.json().id)).toMatchObject({ subscription_id: null, credit_held: false });
-    expect(await creditsOf(packHolder.subscriptionId)).toBe(5);
+    expect(await creditsOf(h, packHolder.subscriptionId)).toBe(5);
     expect((await h.app.inject({ url: `/v1/orgs/${g.orgId}/class-sessions/${sessionId}`, headers: g.headers })).json()).toMatchObject({ capacity: 1, bookedCount: 2 });
 
     // Still refused: duplicates and canceled classes.
@@ -637,17 +581,17 @@ describe('canceling and staff booking', () => {
     const another = await addPerson(g.orgId);
     expect((await bookFor(coach, sessionId, another, true)).json().error.code).toBe('session_canceled');
     // Canceling an override booking gives back nothing, because nothing was taken.
-    expect(await creditsOf(packHolder.subscriptionId)).toBe(5);
+    expect(await creditsOf(h, packHolder.subscriptionId)).toBe(5);
 
     const started = await addSession(g, -10 * MINUTE);
     expect((await bookFor(coach, started, another, true)).statusCode).toBe(201);
     expect((await bookFor(coach, started, '00000000-0000-4000-8000-000000000000', true)).statusCode).toBe(404);
-    expect(await eventsOf(g.orgId, 'reservation.booked')).toHaveLength(3);
+    expect(await eventsOf(h, g.orgId, 'reservation.booked')).toHaveLength(3);
   });
 
   it('lists only upcoming live reservations, soonest first', async () => {
     const g = await gym();
-    const member = await memberWith(g.orgId, null);
+    const member = await addMemberWithCredits(h, g.orgId, null);
     const later = await addSession(g, 2 * DAY);
     const sooner = await addSession(g, DAY);
     const toCancel = await addSession(g, 3 * DAY);
@@ -674,7 +618,7 @@ describe('check-in', () => {
     const g = await gym();
     const coach = await addStaff(h, g, 'Coach');
     const sessionId = await addSession(g, 10 * MINUTE);
-    const member = await memberWith(g.orgId, 3);
+    const member = await addMemberWithCredits(h, g.orgId, 3);
     await bookSelf(member, sessionId);
 
     const res = await checkInFor(coach, { personId: member.personId, sessionId });
@@ -682,7 +626,7 @@ describe('check-in', () => {
     expect(res.json()).toMatchObject({ personId: member.personId, sessionId, locationId: g.locationId, method: 'staff' });
     expect(Math.abs(Date.now() - Date.parse(res.json().checkedInAt))).toBeLessThan(MINUTE);
     // Booking already took the credit; attending takes no second one.
-    expect(await creditsOf(member.subscriptionId)).toBe(2);
+    expect(await creditsOf(h, member.subscriptionId)).toBe(2);
 
     const again = await checkInFor(coach, { personId: member.personId, sessionId, method: 'kiosk' });
     expect(again.statusCode).toBe(200);
@@ -692,7 +636,7 @@ describe('check-in', () => {
     expect(selfAgain.json().id).toBe(res.json().id);
 
     expect((await h.db.pool.query('select count(*)::int as n from checkins where session_id = $1', [sessionId])).rows[0].n).toBe(1);
-    expect(await eventsOf(g.orgId, 'checkin.created')).toEqual([{ checkinId: res.json().id, personId: member.personId, appointmentId: null, sessionId, method: 'staff' }]);
+    expect(await eventsOf(h, g.orgId, 'checkin.created')).toEqual([{ checkinId: res.json().id, personId: member.personId, appointmentId: null, sessionId, method: 'staff' }]);
     expect((await roster(g, sessionId))[0]).toMatchObject({ personId: member.personId, checkedIn: true });
     const mine = await h.app.inject({ url: `/v1/my/orgs/${g.orgId}/reservations`, headers: member.headers });
     expect(mine.json()[0].checkedIn).toBe(true);
@@ -718,7 +662,7 @@ describe('check-in', () => {
       [booked, 'booked', false],
       [walkIn, 'booked', true],
     ]);
-    expect(await eventsOf(g.orgId, 'reservation.booked')).toHaveLength(2);
+    expect(await eventsOf(h, g.orgId, 'reservation.booked')).toHaveLength(2);
 
     expect((await checkInFor(g, { personId: '00000000-0000-4000-8000-000000000000', sessionId, override: true })).statusCode).toBe(404);
     expect((await checkInFor(g, { personId: walkIn, sessionId: '00000000-0000-4000-8000-000000000000', override: true })).statusCode).toBe(404);
@@ -730,8 +674,8 @@ describe('check-in', () => {
   it('treats someone on the waitlist as not booked; override gives them a spot', async () => {
     const g = await gym();
     const sessionId = await addSession(g, 10 * MINUTE, 1);
-    const holder = await memberWith(g.orgId, null);
-    const waiting = await memberWith(g.orgId, 2);
+    const holder = await addMemberWithCredits(h, g.orgId, null);
+    const waiting = await addMemberWithCredits(h, g.orgId, 2);
     await bookSelf(holder, sessionId);
     const place = (await bookSelf(waiting, sessionId)).json();
     expect(place.status).toBe('waitlisted');
@@ -741,15 +685,15 @@ describe('check-in', () => {
 
     expect((await checkInFor(g, { personId: waiting.personId, sessionId, override: true })).statusCode).toBe(201);
     expect(await reservationRow(place.id)).toMatchObject({ status: 'booked', subscription_id: null, credit_held: false });
-    expect(await creditsOf(waiting.subscriptionId)).toBe(2);
-    expect(await eventsOf(g.orgId, 'reservation.promoted')).toEqual([{ reservationId: place.id, sessionId, personId: waiting.personId }]);
+    expect(await creditsOf(h, waiting.subscriptionId)).toBe(2);
+    expect(await eventsOf(h, g.orgId, 'reservation.promoted')).toEqual([{ reservationId: place.id, sessionId, personId: waiting.personId }]);
     // Still exactly one live reservation for them.
     expect((await roster(g, sessionId)).filter((r) => r.personId === waiting.personId)).toHaveLength(1);
   });
 
   it('lets a member check in from 30 minutes before the start until the end', async () => {
     const g = await gym();
-    const member = await memberWith(g.orgId, null);
+    const member = await addMemberWithCredits(h, g.orgId, null);
     const sessionId = await addSession(g, 2 * HOUR);
     await bookSelf(member, sessionId);
     const setStart = (interval: string) =>
@@ -771,7 +715,7 @@ describe('check-in', () => {
     const ok = await checkInSelf(member, sessionId);
     expect(ok.statusCode).toBe(201);
     expect(ok.json()).toMatchObject({ personId: member.personId, sessionId, locationId: g.locationId, method: 'app' });
-    expect(await eventsOf(g.orgId, 'checkin.created')).toEqual([{ checkinId: ok.json().id, personId: member.personId, appointmentId: null, sessionId, method: 'app' }]);
+    expect(await eventsOf(h, g.orgId, 'checkin.created')).toEqual([{ checkinId: ok.json().id, personId: member.personId, appointmentId: null, sessionId, method: 'app' }]);
 
     // In progress counts as open too.
     const running = await addSession(g, HOUR);
@@ -783,8 +727,8 @@ describe('check-in', () => {
   it('only lets a member check in to a class they are booked into', async () => {
     const g = await gym();
     const sessionId = await addSession(g, 10 * MINUTE);
-    const member = await memberWith(g.orgId, null);
-    const other = await memberWith(g.orgId, null);
+    const member = await addMemberWithCredits(h, g.orgId, null);
+    const other = await addMemberWithCredits(h, g.orgId, null);
     await bookSelf(other, sessionId);
 
     const refused = await checkInSelf(member, sessionId);
@@ -797,7 +741,7 @@ describe('check-in', () => {
 
     expect((await checkInSelf(member, '00000000-0000-4000-8000-000000000000')).statusCode).toBe(404);
     const rival = await gym();
-    const rivalMember = await memberWith(rival.orgId, null);
+    const rivalMember = await addMemberWithCredits(h, rival.orgId, null);
     expect((await checkInSelf(rivalMember, sessionId)).statusCode).toBe(404);
     expect((await checkInSelf({ ...rivalMember, orgId: g.orgId }, sessionId)).statusCode).toBe(404);
     expect((await h.db.pool.query('select count(*)::int as n from checkins where session_id = $1', [sessionId])).rows[0].n).toBe(0);
@@ -807,8 +751,8 @@ describe('check-in', () => {
     const g = await gym();
     const frontDesk = await addStaff(h, g, 'Front desk');
     const waiver = await addDocument(g.orgId, 'Liability waiver');
-    const pack = await memberWith(g.orgId, 2);
-    const unlimited = await memberWith(g.orgId, null);
+    const pack = await addMemberWithCredits(h, g.orgId, 2);
+    const unlimited = await addMemberWithCredits(h, g.orgId, null);
     const nobody = await addPerson(g.orgId);
     const visit = (personId: string, extra: Record<string, unknown> = {}) => checkInFor(frontDesk, { personId, locationId: g.locationId, ...extra });
 
@@ -820,28 +764,28 @@ describe('check-in', () => {
     const first = await visit(pack.personId);
     expect(first.statusCode).toBe(201);
     expect(first.json()).toMatchObject({ personId: pack.personId, sessionId: null, locationId: g.locationId, method: 'staff' });
-    expect(await creditsOf(pack.subscriptionId)).toBe(1);
+    expect(await creditsOf(h, pack.subscriptionId)).toBe(1);
     // Another tap a moment later is the same visit; one after an hour is a new one.
     const again = await visit(pack.personId, { method: 'kiosk' });
     expect(again.statusCode).toBe(200);
     expect(again.json()).toEqual(first.json());
-    expect(await creditsOf(pack.subscriptionId)).toBe(1);
+    expect(await creditsOf(h, pack.subscriptionId)).toBe(1);
     const anHourPasses = () => h.db.pool.query("update checkins set checked_in_at = checked_in_at - interval '61 minutes' where org_id = $1", [g.orgId]);
     await anHourPasses();
     expect((await visit(pack.personId)).statusCode).toBe(201);
-    expect(await creditsOf(pack.subscriptionId)).toBe(0);
+    expect(await creditsOf(h, pack.subscriptionId)).toBe(0);
     await anHourPasses();
     const out = await visit(pack.personId);
     expect(out.statusCode).toBe(403);
     expect(out.json().error.code).toBe('no_credits');
 
     expect((await visit(unlimited.personId, { method: 'kiosk' })).json().method).toBe('kiosk');
-    expect(await creditsOf(unlimited.subscriptionId)).toBeNull();
+    expect(await creditsOf(h, unlimited.subscriptionId)).toBeNull();
 
     expect((await visit(nobody)).json().error.code).toBe('no_membership');
     const overridden = await visit(nobody, { override: true });
     expect(overridden.statusCode).toBe(201);
-    expect(await creditsOf(pack.subscriptionId)).toBe(0);
+    expect(await creditsOf(h, pack.subscriptionId)).toBe(0);
 
     // A location is required, and it must be this gym's.
     const missing = await checkInFor(frontDesk, { personId: unlimited.personId });
@@ -852,7 +796,7 @@ describe('check-in', () => {
     expect(foreign.json().error.message).toBe('Unknown location');
     expect((await visit(unlimited.personId, { method: 'app' })).statusCode).toBe(400);
 
-    const events = await eventsOf(g.orgId, 'checkin.created');
+    const events = await eventsOf(h, g.orgId, 'checkin.created');
     expect(events).toHaveLength(4);
     expect(events.every((e) => e.sessionId === null)).toBe(true);
   });
@@ -860,8 +804,8 @@ describe('check-in', () => {
   it('lists check-ins newest first, for staff and for the member', async () => {
     const g = await gym();
     const coach = await addStaff(h, g, 'Coach');
-    const member = await memberWith(g.orgId, null);
-    const other = await memberWith(g.orgId, null);
+    const member = await addMemberWithCredits(h, g.orgId, null);
+    const other = await addMemberWithCredits(h, g.orgId, null);
     const sessionId = await addSession(g, 5 * MINUTE);
     await bookSelf(member, sessionId);
 

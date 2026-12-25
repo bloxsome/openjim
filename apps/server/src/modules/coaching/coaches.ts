@@ -72,9 +72,9 @@ export async function saveCoach(tx: Tx, orgId: string, userId: string, body: z.i
   const { classTypeIds, ...profile } = body;
   const set = { ...profile, bio: profile.bio || null, allClassTypes: classTypeIds === null };
   await tx.insert(coachProfiles).values({ orgId, userId, ...set }).onConflictDoUpdate({ target: [coachProfiles.orgId, coachProfiles.userId], set });
-  const before = (await tx.select().from(coachClassTypes).where(eq(coachClassTypes.userId, userId))).map((l) => l.classTypeId);
+  const before = new Set((await tx.select().from(coachClassTypes).where(eq(coachClassTypes.userId, userId))).map((l) => l.classTypeId));
   const wanted = [...new Set(classTypeIds ?? [])];
-  await assertClassTypes(tx, wanted.filter((id) => !before.includes(id)));
+  await assertClassTypes(tx, wanted.filter((id) => !before.has(id)));
   await tx.delete(coachClassTypes).where(eq(coachClassTypes.userId, userId));
   if (wanted.length) await tx.insert(coachClassTypes).values(wanted.map((classTypeId) => ({ orgId, userId, classTypeId })));
   await emit(tx, orgId, 'coach.updated', { userId, active: body.active });
@@ -133,19 +133,19 @@ export async function saveWeeklyHours(tx: Tx, orgId: string, userId: string, wee
   await assertLocations(tx, weekly.map((w) => w.locationId));
   const days = new Map<string, typeof weekly>();
   for (const w of weekly) days.set(`${w.locationId}:${w.weekday}`, [...(days.get(`${w.locationId}:${w.weekday}`) ?? []), w]);
-  const rows = [...days.values()].flatMap((day) => tidy(day).map((r) => ({ orgId, userId, locationId: day[0]!.locationId, weekday: day[0]!.weekday, ...r })));
+  const rows = [...days.values()].flatMap((day) => tidy(day).map(({ startTime, endTime }) => ({ orgId, userId, locationId: day[0]!.locationId, weekday: day[0]!.weekday, startTime, endTime })));
   // Two saves at once would otherwise each delete what the other has not written yet.
   await tx.select({ userId: coachProfiles.userId }).from(coachProfiles).where(eq(coachProfiles.userId, userId)).for('update');
   await tx.delete(coachWeeklyHours).where(eq(coachWeeklyHours.userId, userId));
   if (rows.length) await tx.insert(coachWeeklyHours).values(rows);
 }
 
-export async function saveDateHours(tx: Tx, orgId: string, userId: string, locationId: string, date: string, given: HourRange[]): Promise<void> {
-  await assertLocations(tx, [locationId]);
+export async function saveDateHours(tx: Tx, orgId: string, day: { userId: string; locationId: string; date: string }, given: HourRange[]): Promise<void> {
+  await assertLocations(tx, [day.locationId]);
   const ranges = tidy(given);
   await tx
     .insert(coachDateHours)
-    .values({ orgId, userId, locationId, date, ranges })
+    .values({ orgId, ...day, ranges })
     .onConflictDoUpdate({ target: [coachDateHours.orgId, coachDateHours.userId, coachDateHours.locationId, coachDateHours.date], set: { ranges } });
 }
 

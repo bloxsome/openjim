@@ -2,7 +2,7 @@ import { api } from '@openjim/contracts';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppDeps } from '../../app.js';
-import type { Tx } from '../../db/client.js';
+import type { Database, Tx } from '../../db/client.js';
 import { forbidden } from '../../lib/errors.js';
 import { requirePerson } from '../billing/person.js';
 import { addMember, createFamily, familyOf, familyView, myFamily, removeMember, setPayer, setRole } from './families.service.js';
@@ -12,6 +12,12 @@ const FamilyParams = OrgParams.extend({ familyId: z.uuid() });
 const MemberParams = FamilyParams.extend({ personId: z.uuid() });
 const errors = { 403: api.ErrorResponse, 404: api.ErrorResponse, 409: api.ErrorResponse };
 const tags = ['families'];
+
+const changed = (db: Database, orgId: string, familyId: string, change: (tx: Tx) => Promise<void>) =>
+  db.withOrg(orgId, async (tx) => {
+    await change(tx);
+    return familyView(tx, familyId);
+  });
 
 export const familyRoutes =
   ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
@@ -55,18 +61,12 @@ export const familyRoutes =
       },
     );
 
-    const changed = (orgId: string, familyId: string, change: (tx: Tx) => Promise<void>) =>
-      db.withOrg(orgId, async (tx) => {
-        await change(tx);
-        return familyView(tx, familyId);
-      });
-
     app.post(
       '/orgs/:orgId/families/:familyId/members',
       { schema: { tags, summary: 'Add someone to a family', params: FamilyParams, body: api.AddFamilyMemberBody, response: { 201: api.Family, ...errors } } },
       async (req, reply) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'people.manage');
-        return reply.code(201).send(await changed(ctx.orgId, req.params.familyId, (tx) => addMember(tx, req.params.familyId, req.body)));
+        return reply.code(201).send(await changed(db, ctx.orgId, req.params.familyId, (tx) => addMember(tx, req.params.familyId, req.body)));
       },
     );
 
@@ -85,7 +85,7 @@ export const familyRoutes =
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'people.manage');
         const { familyId, personId } = req.params;
-        return changed(ctx.orgId, familyId, (tx) => setRole(tx, familyId, personId, req.body.role));
+        return changed(db, ctx.orgId, familyId, (tx) => setRole(tx, familyId, personId, req.body.role));
       },
     );
 
@@ -126,7 +126,7 @@ export const familyRoutes =
         const ctx = await auth.orgContext(req, req.params.orgId, 'people.manage');
         if (!ctx.permissions.has('billing.manage')) throw forbidden();
         const { familyId } = req.params;
-        return changed(ctx.orgId, familyId, (tx) => setPayer(tx, familyId, req.body.payerId));
+        return changed(db, ctx.orgId, familyId, (tx) => setPayer(tx, familyId, req.body.payerId));
       },
     );
 

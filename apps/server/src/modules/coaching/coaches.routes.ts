@@ -30,11 +30,9 @@ export function assertSelfOr(ctx: OrgContext, userId: string, ...permissions: Pe
   if (ctx.user.id !== userId && !permissions.some((p) => ctx.permissions.has(p))) throw forbidden();
 }
 
-export const coachRoutes =
+const profileRoutes =
   ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
   async (app) => {
-    // Profiles ---------------------------------------------------------------
-
     app.get(
       '/orgs/:orgId/coaches',
       {
@@ -139,9 +137,11 @@ export const coachRoutes =
         );
       },
     );
+  };
 
-    // Hours ------------------------------------------------------------------
-
+const hoursRoutes =
+  ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
     app.get(
       '/orgs/:orgId/coaches/:userId/hours',
       {
@@ -205,7 +205,7 @@ export const coachRoutes =
         const { userId, locationId, date } = req.params;
         return db.withOrg(ctx.orgId, async (tx) => {
           await getCoach(tx, userId);
-          await saveDateHours(tx, ctx.orgId, userId, locationId, date, req.body.ranges);
+          await saveDateHours(tx, ctx.orgId, { userId, locationId, date }, req.body.ranges);
           return hoursOf(tx, userId);
         });
       },
@@ -226,9 +226,11 @@ export const coachRoutes =
         });
       },
     );
+  };
 
-    // Time off ---------------------------------------------------------------
-
+const timeOffRoutes =
+  ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
     app.get(
       '/orgs/:orgId/time-off',
       {
@@ -318,4 +320,12 @@ export const coachRoutes =
         });
       },
     );
+  };
+
+export const coachRoutes =
+  (deps: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    await app.register(profileRoutes(deps));
+    await app.register(hoursRoutes(deps));
+    await app.register(timeOffRoutes(deps));
   };

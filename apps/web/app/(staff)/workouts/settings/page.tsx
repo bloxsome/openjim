@@ -1,6 +1,6 @@
 'use client';
 
-import { LOAD_UNITS, type LoadUnit } from '@openjim/training';
+import { LOAD_UNITS } from '@openjim/training';
 import { useState } from 'react';
 import { useTrainingSettings } from '@/components/workouts';
 import { api, failure, newRequestId, type TrainingSettings } from '@/lib/api';
@@ -26,7 +26,7 @@ export default function TrainingSettingsPage() {
 
 type Item = { key: string; id?: string; name: string };
 const toItems = (list: Array<{ id: string; name: string }>): Item[] => list.map((l) => ({ key: l.id, ...l }));
-const toBody = (items: Item[]) => items.filter((i) => i.name.trim()).map(({ id, name }) => ({ ...(id ? { id } : {}), name }));
+const toBody = (items: Item[]) => items.filter((i) => i.name.trim()).map(({ id, name }) => (id ? { id, name } : { name }));
 
 function SettingsForm({ settings, onSaved, canSave }: { settings: TrainingSettings; onSaved: (settings: TrainingSettings) => void; canSave: boolean }) {
   const { orgId } = useStaff();
@@ -89,7 +89,7 @@ function SettingsForm({ settings, onSaved, canSave }: { settings: TrainingSettin
           const result = await api.PATCH('/v1/orgs/{orgId}/training-settings', {
             params: { path: { orgId } },
             body: {
-              loadUnit: form.get('loadUnit') as LoadUnit,
+              loadUnit: LOAD_UNITS.find((u) => u === form.get('loadUnit')),
               showOnLeaderboards: form.get('showOnLeaderboards') === 'on',
               levelsFirst: form.get('levelsFirst') === 'on',
               levels: toBody(levels),

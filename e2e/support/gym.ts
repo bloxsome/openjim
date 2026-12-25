@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createApiClient, type ApiClient, type paths } from '@openjim/api-client';
 import { API } from './env.ts';
 import { SQUARE } from './square.ts';
-import { inDays, wallClock, ZONE } from './time.ts';
+import { dateIn, inDays, ZONE } from './time.ts';
 
 export const PASSWORD = 'correct-horse-battery';
 
@@ -122,24 +122,18 @@ export class Gym {
 
   /** A class at six in the morning every day from today. */
   addSeries(locationId: string, name: string) {
-    return ok(
-      this.owner.api.POST('/v1/orgs/{orgId}/class-series', {
-        params: { path: this.path },
-        body: { locationId, name, weekdays: [0, 1, 2, 3, 4, 5, 6], startTime: '06:00', durationMinutes: 60, capacity: 12, startsOn: wallClock(new Date()).date },
-      }),
-    );
+    return this.addDaily(locationId, name, { startTime: '06:00', startsOn: dateIn(0) });
   }
 
   /** Staff who coach, with a profile. At a location, they work from six in the morning to ten in the evening, every day. */
-  async addCoach(name: string, locationId?: string): Promise<Actor & { userId: string }> {
+  async addCoach(name: string, locationId?: string): Promise<Actor> {
     const coach = await this.addStaff('Coach', name);
-    const userId = (await ok(coach.api.GET('/v1/me'))).user.id;
-    const path = { ...this.path, userId };
+    const path = { ...this.path, userId: coach.userId };
     await ok(this.owner.api.PUT('/v1/orgs/{orgId}/coaches/{userId}', { params: { path }, body: { name, photoUrl: null, bio: null, active: true, classTypeIds: null } }));
-    if (!locationId) return { ...coach, userId };
+    if (!locationId) return coach;
     const weekly = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ locationId, weekday, startTime: '06:00', endTime: '22:00' }));
     await ok(this.owner.api.PUT('/v1/orgs/{orgId}/coaches/{userId}/hours', { params: { path }, body: { weekly } }));
-    return { ...coach, userId };
+    return coach;
   }
 
   async removeStaff(userId: string): Promise<void> {
@@ -148,7 +142,7 @@ export class Gym {
 
   addAppointmentType(name = 'Personal training', extra: Partial<Body<'/v1/orgs/{orgId}/appointment-types', 'post'>> = {}) {
     return ok(
-      this.owner.api.POST('/v1/orgs/{orgId}/appointment-types', { params: { path: this.path }, body: { name, durationMinutes: 60, priceAmount: 6000, startEveryMinutes: 60, ...extra } as never }),
+      this.owner.api.POST('/v1/orgs/{orgId}/appointment-types', { params: { path: this.path }, body: { name, durationMinutes: 60, priceAmount: 6000, startEveryMinutes: 60, ...extra } }),
     );
   }
 
@@ -245,6 +239,11 @@ export class Gym {
     );
   }
 
+  /** A member books a class themselves, on what their membership allows. */
+  reserve(member: Member, sessionId: string) {
+    return ok(member.api.POST('/v1/my/orgs/{orgId}/reservations', { params: { path: this.path }, body: { sessionId } }));
+  }
+
   cancelBooking(reservationId: string) {
     return ok(this.owner.api.DELETE('/v1/orgs/{orgId}/reservations/{reservationId}', { params: { path: { ...this.path, reservationId } } }));
   }
@@ -271,12 +270,12 @@ export class Gym {
     return ok(this.owner.api.PATCH('/v1/orgs/{orgId}/checkin-settings', { params: { path: this.path }, body }));
   }
 
-  /** A class every day at noon from tomorrow. */
+  /** A class every day, at noon from tomorrow unless told otherwise. */
   addDaily(locationId: string, name: string, extra: Partial<Body<'/v1/orgs/{orgId}/class-series', 'post'>> = {}) {
     return ok(
       this.owner.api.POST('/v1/orgs/{orgId}/class-series', {
         params: { path: this.path },
-        body: { locationId, name, weekdays: [0, 1, 2, 3, 4, 5, 6], startTime: '12:00', durationMinutes: 60, capacity: 12, startsOn: wallClock(inDays(1)).date, ...extra },
+        body: { locationId, name, weekdays: [0, 1, 2, 3, 4, 5, 6], startTime: '12:00', durationMinutes: 60, capacity: 12, startsOn: dateIn(1), ...extra },
       }),
     );
   }
@@ -289,11 +288,17 @@ export class Gym {
     );
   }
 
+  /** The program every gym starts with. */
+  async program() {
+    const [program] = await ok(this.owner.api.GET('/v1/orgs/{orgId}/programs', { params: { path: this.path } }));
+    return program!;
+  }
+
   /** Publish a workout for a day, in the gym's first program. */
   async addWorkout(date: string, title: string, parts: Body<'/v1/orgs/{orgId}/workouts', 'post'>['parts'], coachNotes: string | null = null) {
-    const [program] = await ok(this.owner.api.GET('/v1/orgs/{orgId}/programs', { params: { path: this.path } }));
+    const program = await this.program();
     const workout = await ok(
-      this.owner.api.POST('/v1/orgs/{orgId}/workouts', { params: { path: this.path }, body: { programId: program!.id, date, title, description: null, coachNotes, parts } }),
+      this.owner.api.POST('/v1/orgs/{orgId}/workouts', { params: { path: this.path }, body: { programId: program.id, date, title, description: null, coachNotes, parts } }),
     );
     await ok(this.owner.api.POST('/v1/orgs/{orgId}/workouts/publish', { params: { path: this.path }, body: { workoutIds: [workout.id], at: 'now' } }));
     return workout;

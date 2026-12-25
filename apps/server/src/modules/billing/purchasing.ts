@@ -19,7 +19,7 @@ import { creditsFor, newGrid, periodFrom, periodSale, type Grid } from './terms.
 
 export type PlanRow = typeof plans.$inferSelect;
 
-export type PaymentChoice = { type: 'manual'; note?: string | undefined } | { type: 'method'; paymentMethodId: string };
+type PaymentChoice = { type: 'manual'; note?: string | undefined } | { type: 'method'; paymentMethodId: string };
 
 export interface PurchaseInput {
   orgId: string;

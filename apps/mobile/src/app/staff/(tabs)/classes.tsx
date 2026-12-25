@@ -47,13 +47,14 @@ export default function MyClassesScreen() {
   );
 }
 
+const when = ({ session: s }: CoverRequest) => `${whenIn(s, s.timezone)}, ${s.location}`;
+
 function CoverAsked({ asked, onAnswered }: { asked: CoverRequest[]; onAnswered: () => Promise<unknown> }) {
   const { api } = useSession();
   const { orgId } = useStaff();
   const { busy, error, run } = useAction();
   const [failedId, setFailedId] = useState<string>();
   const [news, setNews] = useState<{ tone: 'success' | 'neutral'; text: string } | null>(null);
-  const when = ({ session: s }: CoverRequest) => `${whenIn(s, s.timezone)}, ${s.location}`;
 
   const answer = (c: CoverRequest, what: 'accept' | 'decline') => {
     setFailedId(c.id);

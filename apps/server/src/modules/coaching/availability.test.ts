@@ -1,17 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { addDays, weekdayOf } from '../../lib/time.js';
-import { addStaff, registerOwner, startHarness, type Actor, type Harness } from '../../test/harness.js';
+import { addStaff, registerOwner, harnessForFile, type Actor } from '../../test/harness.js';
 import { merge, subtract, whoIsFree, type CalendarQuery, type Interval } from './availability.js';
 import { coachingKit } from '../../test/coaching.js';
 
-let h: Harness;
-let kit: ReturnType<typeof coachingKit>;
-beforeAll(async () => {
-  h = await startHarness();
-  kit = coachingKit(h);
-});
-afterAll(() => h.close());
+const h = harnessForFile();
+const kit = coachingKit(h);
 
 const NEW_YORK = 'America/New_York';
 

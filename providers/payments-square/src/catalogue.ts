@@ -6,8 +6,8 @@ import { toMoney } from './mapping.js';
 const ONLY_VARIATION = 'Regular';
 
 /** Things on a shelf. Appointments, gift cards, donations and tickets are sold in Square too, and are no products here. */
-const PRODUCT_TYPES = ['REGULAR', 'FOOD_AND_BEV'];
-export const isProduct = (item: SquareItem): boolean => PRODUCT_TYPES.includes(item.item_data?.product_type ?? 'REGULAR');
+const PRODUCT_TYPES = new Set(['REGULAR', 'FOOD_AND_BEV']);
+export const isProduct = (item: SquareItem): boolean => PRODUCT_TYPES.has(item.item_data?.product_type ?? 'REGULAR');
 
 const isAt = (object: SquareCatalogObject, locationId: string): boolean =>
   object.present_at_all_locations === false

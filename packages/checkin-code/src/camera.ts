@@ -11,16 +11,21 @@ const LOOK_EVERY_MS = 200;
 /** Enough detail for a phone held up to a tablet, and little enough to search several times a second. */
 const FRAME_WIDTH = 640;
 
+/** The formats the browser's own detector reads: none where it has no detector, which TypeScript's DOM types leave out. */
+async function detectorWithFormats(): Promise<{ BarcodeDetector?: DetectorClass; supported: string[] }> {
+  const { BarcodeDetector } = window as unknown as { BarcodeDetector?: DetectorClass };
+  const supported: string[] = BarcodeDetector ? await BarcodeDetector.getSupportedFormats().catch(() => []) : [];
+  return { BarcodeDetector, supported };
+}
+
 /** Whether the camera can read the bar codes on products in this browser. A QR code it can read in any. */
 export async function cameraReadsBarcodes(): Promise<boolean> {
-  const { BarcodeDetector } = window as unknown as { BarcodeDetector?: DetectorClass };
-  return !!BarcodeDetector && (await BarcodeDetector.getSupportedFormats().catch(() => [] as string[])).includes('ean_13');
+  return (await detectorWithFormats()).supported.includes('ean_13');
 }
 
 /** Reads with the browser's own detector where there is one, which also knows bar codes, and otherwise with a QR decoder in JavaScript. */
 async function frameReader(): Promise<(video: HTMLVideoElement) => Promise<string | undefined>> {
-  const BarcodeDetector = (window as unknown as { BarcodeDetector?: DetectorClass }).BarcodeDetector;
-  const supported = BarcodeDetector ? await BarcodeDetector.getSupportedFormats().catch(() => []) : [];
+  const { BarcodeDetector, supported } = await detectorWithFormats();
   if (BarcodeDetector && supported.includes('qr_code')) {
     const detector = new BarcodeDetector({ formats: FORMATS.filter((f) => supported.includes(f)) });
     return async (video) => (await detector.detect(video).catch(() => []))[0]?.rawValue;
@@ -68,13 +73,14 @@ export function readFromCamera({
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 } } });
     } catch (err) {
-      if (!stopped) onProblem(problems[(err as Error).name] ?? 'The camera could not be started. Another app may be using it.');
+      const known = err instanceof Error ? problems[err.name] : undefined;
+      if (!stopped) onProblem(known ?? 'The camera could not be started. Another app may be using it.');
       return;
     }
     const element = video();
     if (stopped || !element) return stream.getTracks().forEach((t) => t.stop());
     element.srcObject = stream;
-    await element.play().catch(() => undefined);
+    await element.play().catch(() => {});
     const read = await frameReader();
     const isNew = newReadings();
     const look = async () => {

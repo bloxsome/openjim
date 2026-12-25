@@ -1,16 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { FAKE_METHODS } from '@openjim/provider-kit';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addMemberWithAccount, addStaff, registerOwner, startHarness, unique, type Actor, type Harness } from '../../test/harness.js';
+import { describe, expect, it } from 'vitest';
+import { addMemberWithAccount, addStaff, registerOwner, harnessForFile, unique, type Actor, type Harness } from '../../test/harness.js';
 import { losingTheAnswerOf } from '../../test/outages.js';
 import { RETRY_SCHEDULE_DAYS } from './charging.js';
 import { addInterval } from './periods.js';
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(() => h.close());
+const h = harnessForFile();
 
 const DAY = 86_400_000;
 const at = (iso: string) => new Date(iso);

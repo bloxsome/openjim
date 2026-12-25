@@ -33,7 +33,7 @@ export function useKeyboardReader(onRead: OnRead, active: boolean) {
       if (value.length >= MIN_LENGTH) latest.current(value);
     };
     const onKey = (event: KeyboardEvent) => {
-      if ((event.target as Element | null)?.closest?.('input, textarea, select')) return;
+      if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === 'Enter' && typed) {
         // The Enter belongs to the scan, not to whichever button has the focus.

@@ -21,7 +21,7 @@ import type { Messenger } from './messenger.js';
  */
 
 export type AutomationRow = typeof automations.$inferSelect;
-export type RunRow = typeof automationRuns.$inferSelect;
+type RunRow = typeof automationRuns.$inferSelect;
 export type Trigger = z.infer<typeof api.AutomationTrigger>;
 export type Conditions = z.infer<typeof api.AutomationConditions>;
 export interface EngineDeps {

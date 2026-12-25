@@ -62,7 +62,7 @@ export function HostedSetupReturn({ onSaved }: { onSaved: (method: PaymentMethod
     router.setParams({ setup: undefined });
     void check(setup).then(() => {
       // The page was loaded afresh, so bring the result into view.
-      if (Platform.OS === 'web') (box.current as unknown as { scrollIntoView?: (o: object) => void } | null)?.scrollIntoView?.({ block: 'center' });
+      if (Platform.OS === 'web' && box.current instanceof HTMLElement) box.current.scrollIntoView({ block: 'center' });
     });
   }, [focused, setup, check, router]);
 

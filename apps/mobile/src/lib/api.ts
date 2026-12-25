@@ -77,12 +77,14 @@ export async function answered<T>(call: Promise<FetchResult<T>>): Promise<{ data
     throw new ApiError('network', 'Could not reach the server. Check your connection and try again.', 0);
   }
   if (result.response.ok) return { data: result.data as T, status: result.response.status };
-  const body = result.error as { error?: { code?: unknown; message?: unknown } } | undefined;
-  const code = typeof body?.error?.code === 'string' ? body.error.code : 'http_error';
+  const error = has(result.error, 'error') ? result.error.error : undefined;
+  const code = has(error, 'code') && typeof error.code === 'string' ? error.code : 'http_error';
   const message =
-    typeof body?.error?.message === 'string' ? body.error.message : `The server answered with an error (${result.response.status}).`;
+    has(error, 'message') && typeof error.message === 'string' ? error.message : `The server answered with an error (${result.response.status}).`;
   throw new ApiError(code, message, result.response.status);
 }
+
+const has = <K extends string>(value: unknown, key: K): value is Record<K, unknown> => typeof value === 'object' && value !== null && key in value;
 
 /**
  * Whether a request that failed is over, so that the next try is a new one with an id of its own. Without a clear answer

@@ -2,26 +2,25 @@ import { uuid } from 'expo';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { AddPaymentMethod } from '@/components/AddPaymentMethod';
-import { HostedSetupReturn, useHostedSetupPending } from '@/components/HostedSetupReturn';
+import { AddMethodFlow } from '@/components/AddMethodFlow';
+import { useHostedSetupPending } from '@/components/HostedSetupReturn';
 import { DateField } from '@/components/DateField';
 import { Button, Card, Choice, Empty, ErrorNotice, Loading, Muted, Notice, Screen } from '@/components/ui';
-import { isOver, toApiError, unwrap, type Ok } from '@/lib/api';
+import { isOver, toApiError, unwrap, type Ok, type PaymentMethod, type Plan } from '@/lib/api';
 import { dateIn, dayIn, methodLabel, money, planCredits, planLimits, planTax, planTerms, shiftDay } from '@/lib/format';
 import { useGym } from '@/lib/gym';
-import { clearSetupOutcome } from '@/lib/hostedSetup';
 import { useSession } from '@/lib/session';
 import { theme } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
-import { useQuery } from '@/lib/useQuery';
+import { useQuery, type Query } from '@/lib/useQuery';
 
 type Purchase = Ok<'/v1/my/orgs/{orgId}/subscriptions', 'post'>;
+type FirstCharge = Ok<'/v1/my/orgs/{orgId}/plans/{planId}/first-charge', 'get'>;
 
 export default function BuyPlanScreen() {
   const { planId } = useLocalSearchParams<{ planId: string }>();
   const { api } = useSession();
   const { orgId, child } = useGym();
-  const router = useRouter();
   const { busy, error, run, clearError } = useAction();
   const [picked, setPicked] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -41,59 +40,22 @@ export default function BuyPlanScreen() {
   });
 
   const recurring = query.data?.plan?.kind === 'recurring';
-  const [startsOn, setStartsOn] = useState<string>();
-  const start = recurring && startsOn ? { startsOn } : {};
-  const first = useQuery(`first-charge:${orgId}:${planId}:${start.startsOn ?? ''}`, () =>
-    unwrap(api.GET('/v1/my/orgs/{orgId}/plans/{planId}/first-charge', { params: { path: { orgId, planId }, query: start } })),
-  );
-  /** The zone of the gym, known from the first answer on. */
-  const zone = useRef<string>(undefined);
-  zone.current ??= first.data?.timezone;
+  const { first, start, startsOn, setStartsOn, today } = useFirstCharge(planId, recurring);
 
   if (query.loading) return <Loading />;
   const plan = query.data?.plan;
   const methods = query.data?.methods ?? [];
-  const leave = () => (router.canGoBack() ? router.back() : router.navigate('/membership'));
-
-  if (!plan) {
-    return (
-      <Screen refreshing={query.refreshing} onRefresh={() => void query.refresh()}>
-        <ErrorNotice error={query.error} />
-        {query.error ? null : <Empty title="This plan is no longer on sale" />}
-        <Button label="Back to plans" variant="secondary" onPress={leave} />
-      </Screen>
-    );
-  }
-
-  if (purchase) {
-    const { subscription, invoice } = purchase;
-    const paid = invoice.status === 'paid';
-    return (
-      <Screen>
-        <Notice tone="success" title={paid ? 'Payment received' : 'Payment is being processed'}>
-          {paid
-            ? `You bought ${subscription.planName} for ${money(invoice.amount, invoice.currency)}.`
-            : `Your ${subscription.planName} is set up. The payment of ${money(invoice.amount, invoice.currency)} can take a few days to settle.`}
-        </Notice>
-        <Card>
-          <Text style={styles.name}>{subscription.planName}</Text>
-          <Muted>
-            {subscription.creditsRemaining === null ? 'Unlimited classes' : `${subscription.creditsRemaining} class credits`}
-            {new Date(subscription.startedAt) > new Date() ? ` · starts ${dateIn(subscription.startedAt, subscription.timezone)}` : ''}
-            {subscription.currentPeriodEnd ? ` · ${subscription.kind === 'recurring' ? 'renews' : 'expires'} ${dateIn(subscription.currentPeriodEnd, subscription.timezone)}` : ''}
-          </Muted>
-        </Card>
-        <Button label="Book a class" onPress={() => router.navigate('/schedule')} />
-        <Button label="Back to membership" variant="secondary" onPress={() => router.navigate('/membership')} />
-      </Screen>
-    );
-  }
+  if (!plan) return <PlanGone query={query} />;
+  if (purchase) return <Purchased purchase={purchase} />;
 
   const selected = methods.find((m) => m.id === picked) ?? methods.find((m) => m.isDefault) ?? methods[0];
   const price = first.data && money(first.data.amount, plan.currency);
-  const renewal = first.data?.renewalAmount ? money(first.data.renewalAmount, plan.currency) : null;
-  const shorter = first.data?.days != null && first.data.days < first.data.ofDays!;
-  const today = zone.current && dayIn(new Date(), zone.current);
+  const use = async (m: PaymentMethod) => {
+    setAdding(false);
+    setPicked(m.id);
+    clearError();
+    await query.reload();
+  };
 
   const buy = () => {
     if (!selected) return;
@@ -117,18 +79,7 @@ export default function BuyPlanScreen() {
 
   return (
     <Screen refreshing={query.refreshing} onRefresh={() => void query.refresh()}>
-      <Card>
-        <View style={styles.head}>
-          <Text accessibilityRole="header" style={styles.name}>
-            {plan.name}
-          </Text>
-          <Text style={styles.price}>{planTerms(plan)}</Text>
-        </View>
-        <Muted>{planCredits(plan)}</Muted>
-        {planLimits(plan) ? <Muted>{planLimits(plan)}</Muted> : null}
-        {planTax(plan) ? <Muted>{planTax(plan)}</Muted> : null}
-        {plan.description ? <Text style={styles.text}>{plan.description}</Text> : null}
-      </Card>
+      <PlanSummary plan={plan} />
 
       <ErrorNotice error={query.error} />
       {recurring && today ? <DateField label="First day" value={startsOn ?? today} today={today} min={today} max={shiftDay(today, 365)} onChange={setStartsOn} /> : null}
@@ -152,33 +103,15 @@ export default function BuyPlanScreen() {
           />
         ))}
       </View>
-      <HostedSetupReturn
-        onSaved={(m) => {
-          setAdding(false);
-          setPicked(m.id);
-          clearError();
-          void query.reload();
-        }}
+      <AddMethodFlow
+        origin={{ screen: 'plan', planId: plan.id }}
+        adding={adding}
+        onAdding={setAdding}
+        label={methods.length === 0 ? 'Add payment method' : 'Use another payment method'}
+        disabled={busy !== null}
+        onSaved={(m) => void use(m)}
+        onAdded={use}
       />
-      {awaitingProvider ? null : adding ? (
-        <AddPaymentMethod
-          origin={{ screen: 'plan', planId: plan.id }}
-          onCancel={() => setAdding(false)}
-          onAdded={async (m) => {
-            setAdding(false);
-            setPicked(m.id);
-            clearError();
-            await query.reload();
-          }}
-        />
-      ) : (
-        <Button label={methods.length === 0 ? 'Add payment method' : 'Use another payment method'} variant="secondary" disabled={busy !== null}
-          onPress={() => {
-            clearSetupOutcome();
-            setAdding(true);
-          }}
-        />
-      )}
 
       {error?.status === 402 ? (
         <Notice tone="danger" title="Payment failed">
@@ -188,13 +121,89 @@ export default function BuyPlanScreen() {
         <ErrorNotice error={error} />
       )}
       <Button label={price ? `Pay ${price}` : 'Pay'} busyLabel="Paying…" busy={busy === 'buy'} disabled={!price || !selected || adding || awaitingProvider} onPress={buy} />
-      <Muted>
-        {!first.data || !price
-          ? 'Working out what you pay…'
-          : renewal
-            ? `You pay ${price} now${shorter ? `, for ${first.data.days} days` : ''}. From ${dateIn(first.data.periodEnd!, first.data.timezone)} on it renews for ${renewal} until you cancel. You can cancel any time from the Membership tab.`
-            : `One payment of ${price}. Nothing renews automatically.`}
-      </Muted>
+      <ChargeNote charge={first.data} currency={plan.currency} />
+    </Screen>
+  );
+}
+
+/** In place of a plan that could not be loaded, or is no longer sold. */
+function PlanGone({ query }: { query: Query<unknown> }) {
+  const router = useRouter();
+  return (
+    <Screen refreshing={query.refreshing} onRefresh={() => void query.refresh()}>
+      <ErrorNotice error={query.error} />
+      {query.error ? null : <Empty title="This plan is no longer on sale" />}
+      <Button label="Back to plans" variant="secondary" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/membership'))} />
+    </Screen>
+  );
+}
+
+/** What the first payment comes to, which for a recurring plan depends on the first day the member chooses. */
+function useFirstCharge(planId: string, recurring: boolean) {
+  const { api } = useSession();
+  const { orgId } = useGym();
+  const [startsOn, setStartsOn] = useState<string>();
+  const start = recurring && startsOn ? { startsOn } : {};
+  const first = useQuery(`first-charge:${orgId}:${planId}:${start.startsOn ?? ''}`, () =>
+    unwrap(api.GET('/v1/my/orgs/{orgId}/plans/{planId}/first-charge', { params: { path: { orgId, planId }, query: start } })),
+  );
+  /** The zone of the gym, known from the first answer on. */
+  const zone = useRef<string>(undefined);
+  zone.current ??= first.data?.timezone;
+  return { first, start, startsOn, setStartsOn, today: zone.current && dayIn(new Date(), zone.current) };
+}
+
+function PlanSummary({ plan }: { plan: Plan }) {
+  return (
+    <Card>
+      <View style={styles.head}>
+        <Text accessibilityRole="header" style={styles.name}>
+          {plan.name}
+        </Text>
+        <Text style={styles.price}>{planTerms(plan)}</Text>
+      </View>
+      <Muted>{planCredits(plan)}</Muted>
+      {planLimits(plan) ? <Muted>{planLimits(plan)}</Muted> : null}
+      {planTax(plan) ? <Muted>{planTax(plan)}</Muted> : null}
+      {plan.description ? <Text style={styles.text}>{plan.description}</Text> : null}
+    </Card>
+  );
+}
+
+/** What is charged now and what follows from it. */
+function ChargeNote({ charge, currency }: { charge: FirstCharge | undefined; currency: string }) {
+  if (!charge) return <Muted>Working out what you pay…</Muted>;
+  const price = money(charge.amount, currency);
+  if (!charge.renewalAmount) return <Muted>{`One payment of ${price}. Nothing renews automatically.`}</Muted>;
+  const shorter = charge.days != null && charge.days < charge.ofDays!;
+  return (
+    <Muted>
+      {`You pay ${price} now${shorter ? `, for ${charge.days} days` : ''}. From ${dateIn(charge.periodEnd!, charge.timezone)} on it renews for ${money(charge.renewalAmount, currency)} until you cancel. You can cancel any time from the Membership tab.`}
+    </Muted>
+  );
+}
+
+/** In place of the form once the plan is bought. */
+function Purchased({ purchase: { subscription, invoice } }: { purchase: Purchase }) {
+  const router = useRouter();
+  const paid = invoice.status === 'paid';
+  return (
+    <Screen>
+      <Notice tone="success" title={paid ? 'Payment received' : 'Payment is being processed'}>
+        {paid
+          ? `You bought ${subscription.planName} for ${money(invoice.amount, invoice.currency)}.`
+          : `Your ${subscription.planName} is set up. The payment of ${money(invoice.amount, invoice.currency)} can take a few days to settle.`}
+      </Notice>
+      <Card>
+        <Text style={styles.name}>{subscription.planName}</Text>
+        <Muted>
+          {subscription.creditsRemaining === null ? 'Unlimited classes' : `${subscription.creditsRemaining} class credits`}
+          {new Date(subscription.startedAt) > new Date() ? ` · starts ${dateIn(subscription.startedAt, subscription.timezone)}` : ''}
+          {subscription.currentPeriodEnd ? ` · ${subscription.kind === 'recurring' ? 'renews' : 'expires'} ${dateIn(subscription.currentPeriodEnd, subscription.timezone)}` : ''}
+        </Muted>
+      </Card>
+      <Button label="Book a class" onPress={() => router.navigate('/schedule')} />
+      <Button label="Back to membership" variant="secondary" onPress={() => router.navigate('/membership')} />
     </Screen>
   );
 }

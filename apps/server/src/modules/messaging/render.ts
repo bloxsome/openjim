@@ -28,7 +28,7 @@ export function fieldsIn(...texts: Array<string | null | undefined>): string[] {
 
 function fill(text: string, data: MergeData, map: (value: string) => string = (v) => v): string {
   return text.replace(FIELD, (_, name: string) => {
-    const [group, key] = name.split('.', 2) as [string, string | undefined];
+    const [group = '', key] = name.split('.', 2);
     const values = Object.hasOwn(data, group) ? data[group] : undefined;
     return map(key && values && Object.hasOwn(values, key) ? (values[key] ?? '') : '');
   });

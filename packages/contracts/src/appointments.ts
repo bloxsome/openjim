@@ -1,9 +1,5 @@
 import { z } from 'zod';
-
-const id = z.uuid();
-const isoDateTime = z.iso.datetime({ offset: true });
-const minorUnits = z.number().int().min(0).max(100_000_000);
-const Named = z.object({ id, name: z.string() });
+import { NamedRef, id, isoDateTime, localTime, minorUnits } from './primitives.js';
 
 // Types -----------------------------------------------------------------------
 
@@ -155,7 +151,7 @@ export const AppointmentClient = z.object({
 /** An appointment as staff see it. */
 export const Appointment = z.object({
   id,
-  type: Named,
+  type: NamedRef,
   coach: BookableCoach,
   location: Place,
   ...when,
@@ -169,7 +165,7 @@ export const Appointment = z.object({
 export const PersonAppointment = z.object({
   id,
   appointmentId: id,
-  type: Named,
+  type: NamedRef,
   coach: BookableCoach,
   location: Place,
   ...when,
@@ -247,7 +243,6 @@ export const AppointmentOutcomeBody = z.object({
 /** A series is booked as separate appointments for its dates: at most this many, and none more than a year ahead. */
 export const MAX_SERIES_DATES = 52;
 
-const localTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour HH:MM');
 const everyWeeks = z.number().int().min(1).max(4);
 /** A date and time on the clock at the location. */
 const LocalTime = z.object({ date: z.iso.date(), time: localTime });

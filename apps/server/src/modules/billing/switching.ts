@@ -8,20 +8,20 @@ import { invoices, payments, plans, planSwitches, refunds, subscriptions } from 
 import { emit } from '../../events/outbox.js';
 import { badRequest, conflict, HttpError, notFound } from '../../lib/errors.js';
 import { placeInFamily } from '../families/relations.js';
-import { collect, interruptedAttempt, startAttempt, type Attempt } from './charging.js';
+import { collect, declineOf, interruptedAttempt, startAttempt, type Attempt } from './charging.js';
 import { afterHold, agreedHold } from './holds.js';
 import { createInvoice, findTaxRate, linesOf, priced, type InvoiceLineRow, type InvoiceRow, type PaymentRow, type Sale } from './invoices.js';
 import { addInterval, localDaysBetween, periodAround } from './periods.js';
 import {
-  assertMemberMay, assertNotPlannedByStaff, assertNotTooOften, assertOpenToMembers, assertPays, bookingsInTheWay, bookingsNotCovered, creditsToAdd, lockMemberships, type MemberActor,
+  assertMemberMay, assertNotPlannedByStaff, assertNotTooOften, assertOpenToMembers, assertPays, bookingsInTheWay, bookingsNotCovered, creditsToAdd, type MemberActor,
 } from './member-switches.js';
 import { applySwitch, chargingSwitch, creditsAfter, dropScheduledSwitch, nextPlans, type SwitchRow } from './plan-switches.js';
 import { MANUAL_PROVIDER, providerUnavailable, type BillingDeps } from './provider.js';
-import { assertMethod, declined, type PaymentChoice, type PlanRow } from './purchasing.js';
+import { assertMethod, declined, type PlanRow } from './purchasing.js';
 import { refunderOf, requestIdTaken, reserveRefund, sendRefund } from './refunds.js';
 import { getBillingSettings } from './settings.js';
 import { paidWithMethodOf } from './subscription-views.js';
-import { hasEnded, payInvoice, recordManualPayment, type SubscriptionRow } from './subscriptions.js';
+import { hasEnded, lockMemberships, payInvoice, recordManualPayment, type SubscriptionRow } from './subscriptions.js';
 import { share, totalOf } from './tax.js';
 import { creditsFor, gridOf, newGrid, periodFrom, periodSale, renewalTerms, sameInterval, type Grid } from './terms.js';
 
@@ -61,6 +61,8 @@ const invoiced = (sales: Sale[]) => {
   return { amount: parts.reduce((n, p) => n + p.amount, 0), taxAmount: parts.reduce((n, p) => n + p.taxAmount, 0) };
 };
 
+const toLines = (sales: Sale[]) => sales.map((sale) => ({ description: sale.description, ...priced(sale) }));
+
 /** The rate a line was sold at. What is credited gives back that tax, not today's. */
 const rateOf = (line: InvoiceLineRow, orgId: string) =>
   line.taxRateId ? { id: line.taxRateId, orgId, name: line.taxName!, ratePpm: line.taxRatePpm!, inclusive: line.taxInclusive, active: true, createdAt: new Date(0) } : null;
@@ -93,8 +95,10 @@ async function currentPeriod(tx: Tx, sub: SubscriptionRow): Promise<{ invoice: I
   return { invoice: chain[0]?.invoice, began: chain.find((b) => !b.goesOn)?.invoice, switched: chain.length > 1, paidWith: ids.flatMap((id) => made.filter((p) => p.invoiceId === id)) };
 }
 
-/** Days in the whole billing period that began with this invoice, or in the one from now to `end` when there is none. */
-async function wholePeriodDays(tx: Tx, began: InvoiceRow | undefined, plan: PlanRow, { anchor, zone }: Grid, now: Date, end: Date): Promise<number> {
+/** Days in the whole billing period that began with this invoice, or in the one from now to the end of the current period when there is none. */
+async function wholePeriodDays(tx: Tx, sub: SubscriptionRow, began: InvoiceRow | undefined, plan: PlanRow, now: Date): Promise<number> {
+  const { anchor, zone } = gridOf(sub);
+  const end = sub.currentPeriodEnd!;
   const sold = began && soldIn(await linesOf(tx, began.id));
   if (sold && sold.wholeAmount === null) return localDaysBetween(began.periodStart!, began.periodEnd!, zone);
   // Up to the billing day it was only part of one.
@@ -104,37 +108,73 @@ async function wholePeriodDays(tx: Tx, began: InvoiceRow | undefined, plan: Plan
   return localDaysBetween(whole.start, whole.end, zone);
 }
 
-/** Work out a switch in the middle of a period. Throws what stands against it. */
-async function quoteNow(tx: Tx, sub: SubscriptionRow, from: PlanRow, to: PlanRow, now: Date, byMember: boolean): Promise<Quote> {
+/** The period a switch would cut short now, as `currentPeriod` has it. Throws what stands against cutting it. */
+async function periodToCut(tx: Tx, sub: SubscriptionRow, now: Date, byMember: boolean): Promise<Awaited<ReturnType<typeof currentPeriod>>> {
   if (sub.status !== 'active') throw conflict('This membership has an unpaid invoice. Settle it first, or switch at the next renewal');
   if (sub.startedAt > now) throw conflict('This membership has not started yet. Its plan can change at the next renewal');
   if (sub.currentPeriodEnd! <= now) throw conflict('This membership is just being renewed. Try again in a few minutes');
   const hold = await agreedHold(tx, sub.id);
   if (hold && hold.startsAt <= now) throw conflict('This membership is on hold. End the hold first, or switch at the next renewal');
-  const { invoice, began, paidWith, switched } = await currentPeriod(tx, sub);
-  if (byMember && switched) throw conflict('The plan has already changed in the period that is paid for. It can change again at the next renewal, or ask the gym');
-  if (invoice && invoice.status !== 'paid') throw conflict('The current period has not been paid for yet. Settle its invoice first, or switch at the next renewal');
+  const current = await currentPeriod(tx, sub);
+  if (byMember && current.switched) throw conflict('The plan has already changed in the period that is paid for. It can change again at the next renewal, or ask the gym');
+  if (current.invoice && current.invoice.status !== 'paid') throw conflict('The current period has not been paid for yet. Settle its invoice first, or switch at the next renewal');
+  return current;
+}
 
+/** The unused share of what the current period was sold for. */
+interface Credit {
+  /** The line that sold the period, at the rate it was sold at. */
+  sold: InvoiceLineRow | undefined;
+  rate: ReturnType<typeof rateOf>;
+  days: number;
+  ofDays: number;
+  /** As the invoice listed it, before tax if that came on top. */
+  listed: number;
+  /** With tax, and never more than is left of the money. */
+  amount: number;
+}
+
+async function unusedCredit(tx: Tx, sub: SubscriptionRow, invoice: InvoiceRow | undefined, paidWith: PaymentRow[], unused: number): Promise<Credit> {
+  const sold = invoice && soldIn(await linesOf(tx, invoice.id));
+  const ofDays = invoice ? localDaysBetween(invoice.periodStart!, invoice.periodEnd!, sub.billingTimezone) : 0;
+  const rate = sold ? rateOf(sold, sub.orgId) : null;
+  const days = Math.min(unused, ofDays);
+  const listed = sold && ofDays > 0 ? share(sold.unitAmount, days, ofDays) : 0;
+  const held = paidWith.reduce((n, p) => n + p.amount - p.refundedAmount, 0);
+  return { sold, rate, days, ofDays, listed, amount: Math.min(totalOf(listed, rate), held) };
+}
+
+/** The line that takes the credit off the invoice, less what is paid back instead. */
+function creditSale(from: PlanRow, { sold, rate, days, ofDays, listed, amount }: Credit, payBack: number): Sale | undefined {
+  const used = amount - payBack;
+  if (used <= 0) return undefined;
+  const whole = used === totalOf(listed, rate);
+  return {
+    item: { kind: 'plan', planId: from.id },
+    description: `Unused time on ${from.name}, ${days} of ${ofDays} days${payBack ? ', less what is paid back' : ''}`,
+    quantity: 1,
+    // A part of the credit is a sum of money, tax included, whatever the rate says: only so does the invoice come out exactly.
+    unitAmount: whole ? -listed : -used,
+    wholeAmount: sold!.wholeAmount ?? sold!.unitAmount,
+    taxRate: whole || !rate ? rate : { ...rate, inclusive: true },
+  };
+}
+
+/** Work out a switch in the middle of a period. Throws what stands against it. */
+async function quoteNow(tx: Tx, sub: SubscriptionRow, { from, to }: Plans, now: Date, byMember: boolean): Promise<Quote> {
+  const { invoice, began, paidWith } = await periodToCut(tx, sub, now, byMember);
   const zone = sub.billingTimezone;
   const keepsDate = sameInterval(from, to);
   const unused = localDaysBetween(now, sub.currentPeriodEnd!, zone);
   if (keepsDate && unused === 0) throw conflict('This membership renews today. Switch at the renewal');
-
-  // The credit: the unused share of what the current period was sold for, never more than is left of the money.
-  const sold = invoice && soldIn(await linesOf(tx, invoice.id));
-  const soldDays = invoice ? localDaysBetween(invoice.periodStart!, invoice.periodEnd!, zone) : 0;
-  const rate = sold ? rateOf(sold, sub.orgId) : null;
-  const creditDays = Math.min(unused, soldDays);
-  const creditListed = sold && soldDays > 0 ? share(sold.unitAmount, creditDays, soldDays) : 0;
-  const held = paidWith.reduce((n, p) => n + p.amount - p.refundedAmount, 0);
-  const credit = Math.min(totalOf(creditListed, rate), held);
+  const credit = await unusedCredit(tx, sub, invoice, paidWith, unused);
 
   let grid: Grid;
   let period: { start: Date; end: Date; days: number; ofDays: number };
   if (keepsDate) {
     grid = gridOf(sub);
     // What was sold may itself have been part of a period. The new price is for a whole one.
-    const ofDays = await wholePeriodDays(tx, began, to, grid, now, sub.currentPeriodEnd!);
+    const ofDays = await wholePeriodDays(tx, sub, began, to, now);
     period = { start: now, end: sub.currentPeriodEnd!, days: Math.min(unused, ofDays), ofDays };
   } else {
     grid = newGrid(to, now, (await getBillingSettings(tx)).billingDay, zone);
@@ -143,32 +183,19 @@ async function quoteNow(tx: Tx, sub: SubscriptionRow, from: PlanRow, to: PlanRow
   const charge = periodSale(to, to.name, to.priceAmount, await findTaxRate(tx, to.taxRateId), period);
   const { amount: cost } = priced(charge);
 
-  const sales = [charge];
-  const payBack = Math.max(credit - cost, 0);
+  const payBack = Math.max(credit.amount - cost, 0);
   if (byMember && payBack) throw conflict(`${to.name} costs less than the time that is already paid for. Change at the next renewal instead, or ask the gym`);
-  const used = credit - payBack;
-  if (used > 0) {
-    const whole = used === totalOf(creditListed, rate);
-    sales.push({
-      item: { kind: 'plan', planId: from.id },
-      description: `Unused time on ${from.name}, ${creditDays} of ${soldDays} days${payBack ? ', less what is paid back' : ''}`,
-      quantity: 1,
-      // A part of the credit is a sum of money, tax included, whatever the rate says: only so does the invoice come out exactly.
-      unitAmount: whole ? -creditListed : -used,
-      wholeAmount: sold!.wholeAmount ?? sold!.unitAmount,
-      taxRate: whole || !rate ? rate : { ...rate, inclusive: true },
-    });
-  }
+  const credited = creditSale(from, credit, payBack);
+  const sales = credited ? [charge, credited] : [charge];
   const quote = { sales, ...invoiced(sales), payBack, paidWith, period, grid };
   if (!byMember || to.classCredits === null || sub.creditsRemaining === null) return { ...quote, credits: creditsFor(to.classCredits, period) };
-  const unusedPart = { days: creditDays, ofDays: soldDays };
-  const wholeDays = sold?.wholeAmount == null ? soldDays : await wholePeriodDays(tx, began, from, gridOf(sub), now, sub.currentPeriodEnd!);
-  const granted = creditsFor(from.classCredits, { days: soldDays || 1, ofDays: wholeDays || 1 }) ?? 0;
+  const wholeDays = credit.sold?.wholeAmount == null ? credit.ofDays : await wholePeriodDays(tx, sub, began, from, now);
+  const granted = creditsFor(from.classCredits, { days: credit.ofDays || 1, ofDays: wholeDays || 1 }) ?? 0;
   const credits = creditsToAdd({
     left: sub.creditsRemaining,
     // The gym may have changed what the plan includes since the period began.
     granted: Math.max(granted, sub.creditsRemaining),
-    unused: unusedPart,
+    unused: { days: credit.days, ofDays: credit.ofDays },
     next: to.classCredits,
     part: period,
     sameEnd: keepsDate,
@@ -177,7 +204,13 @@ async function quoteNow(tx: Tx, sub: SubscriptionRow, from: PlanRow, to: PlanRow
   return { ...quote, credits };
 }
 
-async function plansOf(tx: Tx, sub: SubscriptionRow, planId: string, byMember: boolean): Promise<{ from: PlanRow; to: PlanRow }> {
+/** The plan a membership is on and the one it is to change to. */
+interface Plans {
+  from: PlanRow;
+  to: PlanRow;
+}
+
+async function plansOf(tx: Tx, sub: SubscriptionRow, planId: string, byMember: boolean): Promise<Plans> {
   const [from] = await tx.select().from(plans).where(eq(plans.id, sub.planId));
   const [to] = await tx.select().from(plans).where(eq(plans.id, planId));
   if (byMember) assertOpenToMembers(to, sub);
@@ -218,13 +251,13 @@ export async function previewSwitch(
   const [sub] = await tx.select().from(subscriptions).where(reachable(subscriptionId, member));
   if (!sub) throw notFound('Subscription not found');
   if (member) await assertMemberMay(tx, member, sub, timing);
-  const { from, to } = await plansOf(tx, sub, planId, !!member);
+  const pair = await plansOf(tx, sub, planId, !!member);
+  const { from, to } = pair;
   await assertSwitchable(tx, sub, from, to);
   const tax = await findTaxRate(tx, to.taxRateId);
   const common = { timing, currency: sub.currency, timezone: sub.billingTimezone };
-  const lines = (sales: Sale[]) => sales.map((sale) => ({ description: sale.description, ...priced(sale) }));
   if (timing === 'now') {
-    const quote = await quoteNow(tx, sub, from, to, now, !!member);
+    const quote = await quoteNow(tx, sub, pair, now, !!member);
     const bookings = member ? await bookingsInTheWay(tx, sub, to, sameInterval(from, to) ? null : quote.period.end, now) : [];
     if (bookings.length && sub.personId !== member!.personId) throw bookingsNotCovered(false, to.name);
     const after = renewalTerms(
@@ -233,7 +266,7 @@ export async function previewSwitch(
     );
     return {
       ...common,
-      lines: lines(quote.sales),
+      lines: toLines(quote.sales),
       amount: quote.amount,
       taxAmount: quote.taxAmount,
       payBackAmount: quote.payBack,
@@ -248,7 +281,7 @@ export async function previewSwitch(
   const terms = await quoteRenewal(tx, sub, from, to);
   return {
     ...common,
-    lines: lines([terms.sale]),
+    lines: toLines([terms.sale]),
     ...invoiced([terms.sale]),
     payBackAmount: 0,
     payBackByHand: false,
@@ -277,7 +310,7 @@ export interface SwitchInput extends z.infer<typeof api.SwitchPlanBody> {
 interface Switched {
   /** The charge still to be made, or to be asked about again. */
   attempt?: Attempt | undefined;
-  declined?: DeclineReason;
+  declined?: DeclineReason | undefined;
   refundIds?: string[];
 }
 
@@ -295,8 +328,15 @@ function allocate(from: PaymentRow[], amount: number): Array<{ payment: PaymentR
 
 type Refunder = { provider: PaymentProvider | undefined; partialRefunds: boolean };
 
-/** Reserve a refund on each of these payments, which came from the membership's own invoices. */
-async function reservePayBack(tx: Tx, change: SwitchRow, paidWith: PaymentRow[], amount: number, refunders: Map<string, Refunder>, byHand = false): Promise<string[]> {
+/** What a switch owes the member, and the payments from the membership's own invoices that it can come out of. */
+interface PayBack {
+  change: SwitchRow;
+  amount: number;
+  paidWith: PaymentRow[];
+}
+
+/** Reserve a refund on each of these payments. */
+async function reservePayBack(tx: Tx, { change, paidWith, amount }: PayBack, refunders: Map<string, Refunder>, byHand = false): Promise<string[]> {
   const ids = paidWith.map((p) => p.id);
   // Read again under the lock every refund takes, so that money refunded a moment ago is not given back twice.
   const locked = ids.length ? await tx.select().from(payments).where(inArray(payments.id, ids)).orderBy(payments.id).for('update') : [];
@@ -322,8 +362,7 @@ async function repeatedSwitch(tx: Tx, input: SwitchInput): Promise<Switched | un
     return { attempt: await interruptedAttempt(tx, invoice!) };
   }
   if (row.status !== 'failed') return {};
-  const [failed] = await tx.select({ reason: payments.failureReason }).from(payments).where(and(eq(payments.invoiceId, row.invoiceId!), eq(payments.status, 'failed')));
-  return { declined: failed!.reason as DeclineReason };
+  return { declined: await declineOf(tx, row.invoiceId!) };
 }
 
 /** Switch a membership to another plan, now or when it renews. A repeated request gets the outcome of the first. */
@@ -345,9 +384,9 @@ export async function switchPlan(deps: BillingDeps, input: SwitchInput): Promise
       await assertMemberMay(tx, input.member, sub, input.timing);
       await assertNotTooOften(tx, sub.personId, now);
     }
-    const { from, to } = await plansOf(tx, sub, input.planId, !!input.member);
-    await assertSwitchable(tx, sub, from, to);
-    return input.timing === 'now' ? switchNow(tx, input, sub, from, to, refunders) : schedule(tx, input, sub, from, to);
+    const pair = await plansOf(tx, sub, input.planId, !!input.member);
+    await assertSwitchable(tx, sub, pair.from, pair.to);
+    return input.timing === 'now' ? switchNow(tx, input, sub, pair, refunders) : schedule(tx, input, sub, pair);
   }).catch(requestIdTaken);
 
   if (switched.declined) throw declined(switched.declined);
@@ -357,7 +396,7 @@ export async function switchPlan(deps: BillingDeps, input: SwitchInput): Promise
     if (result.status === 'failed') throw declined(result.reason);
   }
   // The switch stands. A refund that does not get through now is sent again by the job, and one that is rejected shows as owed.
-  for (const id of switched.refundIds ?? []) await send(deps, orgId, id, refunders).catch(() => undefined);
+  for (const id of switched.refundIds ?? []) await send(deps, orgId, id, refunders).catch(() => {});
 }
 
 const changeRow = (input: SwitchInput, sub: SubscriptionRow, to: PlanRow) => ({
@@ -376,7 +415,7 @@ async function calledOffByStaff(tx: Tx, sub: Pick<SubscriptionRow, 'id' | 'orgId
   if (change?.byMember) await emit(tx, sub.orgId, 'subscription.plan_change_called_off', { subscriptionId: sub.id, personId: sub.personId, planSwitchId: change.id });
 }
 
-async function schedule(tx: Tx, input: SwitchInput, sub: SubscriptionRow, from: PlanRow, to: PlanRow): Promise<Switched> {
+async function schedule(tx: Tx, input: SwitchInput, sub: SubscriptionRow, { from, to }: Plans): Promise<Switched> {
   const { sale, credits } = await quoteRenewal(tx, sub, from, to);
   if (priced(sale).amount !== input.expectedAmount || (input.member && credits !== input.expectedCredits)) throw amountChanged();
   const replaced = await dropScheduledSwitch(tx, sub.id);
@@ -386,11 +425,11 @@ async function schedule(tx: Tx, input: SwitchInput, sub: SubscriptionRow, from: 
   return {};
 }
 
-async function switchNow(tx: Tx, input: SwitchInput, sub: SubscriptionRow, from: PlanRow, to: PlanRow, refunders: Map<string, Refunder>): Promise<Switched> {
-  const { now, payment } = input;
+async function switchNow(tx: Tx, input: SwitchInput, sub: SubscriptionRow, pair: Plans, refunders: Map<string, Refunder>): Promise<Switched> {
+  const { now, member } = input;
+  const { from, to } = pair;
   if ((await nextPlans(tx, [sub.id])).size) throw conflict('This membership already changes its plan at the next renewal. Call that off first');
-  const { member } = input;
-  const quote = await quoteNow(tx, sub, from, to, now, !!member);
+  const quote = await quoteNow(tx, sub, pair, now, !!member);
   if (quote.amount !== input.expectedAmount || quote.payBack !== input.expectedPayBackAmount) throw amountChanged();
   if (member) {
     if ((await bookingsInTheWay(tx, sub, to, sameInterval(from, to) ? null : quote.period.end, now)).length) throw bookingsNotCovered(sub.personId === member.personId, to.name);
@@ -419,15 +458,17 @@ async function switchNow(tx: Tx, input: SwitchInput, sub: SubscriptionRow, from:
     })
     .returning();
 
+  // Nothing to pay needs no choice of how, and ignores one that was made.
+  const payment = invoice.amount > 0 ? input.payment : undefined;
   if (invoice.amount > 0 && !payment) throw badRequest('Choose how the difference is paid');
-  if (invoice.amount > 0 && payment!.type === 'method') {
-    const methodId = await assertMethod(tx, sub.personId, payment!.paymentMethodId, member?.selfId);
+  if (payment?.type === 'method') {
+    const methodId = await assertMethod(tx, sub.personId, payment.paymentMethodId, member?.selfId);
     return { attempt: await startAttempt(tx, invoice, methodId, true) };
   }
   const switched = await applySwitch(tx, sub, change!, quote.period, now);
-  if (invoice.amount > 0) await recordManualPayment(tx, invoice, switched, (payment as Extract<PaymentChoice, { type: 'manual' }>).note, now);
+  if (payment) await recordManualPayment(tx, invoice, switched, payment.note, now);
   else await payInvoice(tx, invoice, switched, now);
-  return { refundIds: quote.payBack ? await reservePayBack(tx, change!, quote.paidWith, quote.payBack, refunders) : [] };
+  return { refundIds: quote.payBack ? await reservePayBack(tx, { change: change!, paidWith: quote.paidWith, amount: quote.payBack }, refunders) : [] };
 }
 
 /** Call off a change planned for the renewal. Members can withdraw their own, also when the gym has stopped letting them make new ones. */
@@ -466,7 +507,7 @@ async function send(deps: BillingDeps, orgId: string, refundId: string, refunder
 }
 
 /** The latest switch of a membership that still owes the member something, and the payments it can come out of. */
-async function owedPayBack(tx: Tx, subscriptionId: string): Promise<{ change: SwitchRow; owed: number; paidWith: PaymentRow[] } | undefined> {
+async function owedPayBack(tx: Tx, subscriptionId: string): Promise<PayBack | undefined> {
   const changes = await tx
     .select()
     .from(planSwitches)
@@ -482,7 +523,7 @@ async function owedPayBack(tx: Tx, subscriptionId: string): Promise<{ change: Sw
       .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
       .where(and(eq(invoices.subscriptionId, subscriptionId), eq(payments.status, 'succeeded'), lte(invoices.periodStart, change.appliedAt!)))
       .orderBy(desc(invoices.periodStart));
-    return { change, owed, paidWith: rows.map((r) => r.payment) };
+    return { change, amount: owed, paidWith: rows.map((r) => r.payment) };
   }
   return undefined;
 }
@@ -497,7 +538,7 @@ export async function payBackAgain(deps: BillingDeps, orgId: string, subscriptio
     const due = await owedPayBack(tx, sub.id);
     if (!due) throw conflict('Nothing is owed for a change of plan');
     if (byHand) for (const p of due.paidWith) refunders.set(p.provider, { provider: undefined, partialRefunds: true });
-    return reservePayBack(tx, due.change, due.paidWith, due.owed, refunders, byHand);
+    return reservePayBack(tx, due, refunders, byHand);
   });
   for (const id of refundIds) await send(deps, orgId, id, refunders);
 }

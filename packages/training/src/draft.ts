@@ -66,9 +66,10 @@ export function startDraft(part: DraftFor, loadUnit: LoadUnit, score?: Score): S
   }
 }
 
+const whole = (text: string) => parseDecimal(text, 0);
+
 /** The typed result, or what to tell the person who typed it. */
 export function readDraft(scoring: Scoring, draft: ScoreDraft): { score: Score; error?: undefined } | { score?: undefined; error: string } {
-  const whole = (text: string) => parseDecimal(text, 0);
   switch (scoring) {
     case 'time': {
       if (draft.capped) {

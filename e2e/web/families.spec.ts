@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { ok, type Gym } from '../support/gym.ts';
 import { chooseOption, expect, expectNoSidewaysScroll, test } from '../support/test.ts';
 import { inDays, inMinutes } from '../support/time.ts';
-import { alert, card, dialog, item, row } from '../support/web.ts';
+import { alert, card, dialog, item, PHONE, row } from '../support/web.ts';
 
 /** Whom the front desk sees when it scans the code on the page. */
 async function whoseCode(page: Page, gym: Gym): Promise<string> {
@@ -90,7 +90,7 @@ test('a guardian signs, buys, books and shows the code for a child on the member
   await gym.addFamily(pat.personId);
 
   const page = await open(pat);
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize(PHONE);
   await page.goto('/member');
   await page.getByLabel('Show and book for').selectOption('Kim Lee');
   await expect(page.getByText('Everything below is about Kim, until you switch back.')).toBeVisible();

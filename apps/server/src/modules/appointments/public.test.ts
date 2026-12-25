@@ -1,15 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startHarness, unique, type Harness } from '../../test/harness.js';
+import { describe, expect, it } from 'vitest';
+import { harnessForFile, unique } from '../../test/harness.js';
 import { appointmentWorld } from '../../test/appointments.js';
 
-let h: Harness;
-let w: ReturnType<typeof appointmentWorld>;
-beforeAll(async () => {
-  h = await startHarness();
-  w = appointmentWorld(h);
-});
-afterAll(() => h.close());
+const h = harnessForFile();
+const w = appointmentWorld(h);
 
 async function openGym(type: object = {}) {
   const g = await w.gym({ name: 'Free intro', priceAmount: 0, public: true, ...type });

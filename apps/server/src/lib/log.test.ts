@@ -1,13 +1,9 @@
 import { sql } from 'drizzle-orm';
-import { afterAll, beforeAll, expect, it } from 'vitest';
-import { registerOwner, startHarness, unique, type Harness } from '../test/harness.js';
+import { expect, it } from 'vitest';
+import { registerOwner, startHarness, unique, harnessForFile } from '../test/harness.js';
 import { serializeError } from './log.js';
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(() => h.close());
+const h = harnessForFile();
 
 it('keeps the values of a failed query out of the log', async () => {
   const owner = await registerOwner(h);

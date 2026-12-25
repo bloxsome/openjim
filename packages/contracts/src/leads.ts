@@ -1,9 +1,7 @@
 import { z } from 'zod';
+import { id, isoDate, NamedRef, page } from './primitives.js';
 
-const id = z.uuid();
-const isoDate = z.iso.date();
 const isoDateTime = z.iso.datetime();
-const NamedRef = z.object({ id, name: z.string() });
 
 // Pipeline --------------------------------------------------------------------
 
@@ -67,8 +65,7 @@ export const ListLeadsQuery = z.object({
   stage: LeadStage.optional(),
   /** Only follow-ups due today or earlier, whatever the stage. */
   due: z.enum(['true']).optional(),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
-  offset: z.coerce.number().int().min(0).default(0),
+  ...page,
 });
 
 export const LeadSummary = z.object({

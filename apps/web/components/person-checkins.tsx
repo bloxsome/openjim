@@ -61,11 +61,11 @@ export function CheckinsTab({ person }: { person: Person }) {
               }
             >
               {checkins.data.map((c) => {
-                const location = byId.get(c.locationId);
+                const place = byId.get(c.locationId);
                 return (
                   <tr key={c.id}>
-                    <Td className="whitespace-nowrap">{formatDateTime(c.checkedInAt, location?.timezone)}</Td>
-                    <Td>{location?.name ?? '—'}</Td>
+                    <Td className="whitespace-nowrap">{formatDateTime(c.checkedInAt, place?.timezone)}</Td>
+                    <Td>{place?.name ?? '—'}</Td>
                     <Td>
                       {c.sessionId ? (
                         <Link href={`/schedule/sessions/${c.sessionId}`} className="text-brand-ink underline">

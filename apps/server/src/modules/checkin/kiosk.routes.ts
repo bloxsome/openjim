@@ -2,6 +2,7 @@ import { api } from '@openjim/contracts';
 import { and, eq } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import type { z } from 'zod';
 import type { AppDeps } from '../../app.js';
 import type { Tx } from '../../db/client.js';
 import { appointments, appointmentTypes, classSessions, locations, orgs, people } from '../../db/schema.js';
@@ -11,7 +12,7 @@ import { checkInToAppointment } from '../appointments/booking.js';
 import { moveMoney, type AfterCommit } from '../appointments/payment.js';
 import { checkInToOpenGym, checkInToSession } from '../attendance.service.js';
 import { identify } from './credentials.js';
-import { currentKioskCode } from './gym-code.js';
+import { currentKioskCode, gymCodeView } from './gym-code.js';
 import { createKioskAuth, findByNameAndPhone, KIOSK_COOKIE, liveVisit, openVisit, type KioskRow } from './kiosks.js';
 import { checkinOptions } from './options.js';
 import { getCheckinSettings } from './settings.js';
@@ -33,32 +34,89 @@ function forPublicScreen(err: unknown): unknown {
   }
 }
 
+// Per device: everything in a gym usually comes from one address.
+const limit = (max: number) => ({
+  rateLimit: {
+    max,
+    timeWindow: '1 minute',
+    keyGenerator: (req: FastifyRequest) => (req.cookies[KIOSK_COOKIE] ? hashToken(req.cookies[KIOSK_COOKIE]) : req.ip),
+  },
+});
+const tags = ['kiosk'];
+
+const status = ({ db, config }: AppDeps, kiosk: KioskRow) =>
+  db.withOrg(kiosk.orgId, async (tx) => {
+    const settings = await getCheckinSettings(tx);
+    const [org] = await tx.select({ name: orgs.name }).from(orgs);
+    const [location] = await tx.select().from(locations).where(eq(locations.id, kiosk.locationId));
+    const asksForCode = settings.appCheckin === 'gym_code' || settings.appCheckin === 'kiosk_code';
+    const code = asksForCode ? await currentKioskCode(tx, kiosk.orgId, kiosk.locationId, new Date()) : null;
+    return {
+      gymName: org!.name,
+      locationName: location!.name,
+      timezone: location!.timezone,
+      lookup: settings.kioskLookup,
+      gymCode: code ? gymCodeView(config, code) : null,
+    };
+  });
+
+async function visitView(tx: Tx, kiosk: KioskRow, visit: { id: string; personId: string }, now: Date) {
+  const settings = await getCheckinSettings(tx);
+  const [person] = await tx.select({ firstName: people.firstName }).from(people).where(eq(people.id, visit.personId));
+  return {
+    visitId: visit.id,
+    firstName: person!.firstName,
+    options: await checkinOptions(tx, visit.personId, kiosk.locationId, settings, now),
+    openGym: settings.kioskOpenGym,
+  };
+}
+
+/** Checks in whoever the visit identified, and says what the screen shows and which money is to move once that is committed. */
+async function checkIn(
+  tx: Tx,
+  kiosk: KioskRow,
+  { visitId, sessionId, appointmentId }: z.infer<typeof api.KioskCheckinBody>,
+  now: Date,
+): Promise<{ answered: z.infer<typeof api.KioskCheckin>; after: AfterCommit }> {
+  const { personId } = await liveVisit(tx, kiosk, visitId, now);
+  const settings = await getCheckinSettings(tx);
+  const ctx = { method: 'kiosk' as const, settings, now };
+  const [person] = await tx.select({ firstName: people.firstName }).from(people).where(eq(people.id, personId));
+  const answer = ({ checkin, created }: Awaited<ReturnType<typeof checkInToSession>>, session?: { name: string; startsAt: Date }) => ({
+    firstName: person!.firstName,
+    className: session?.name ?? null,
+    startsAt: session?.startsAt.toISOString() ?? null,
+    alreadyCheckedIn: !created,
+    seeFrontDesk: created && checkin.problems.length > 0,
+  });
+  if (appointmentId !== null) {
+    const [appointment] = await tx
+      .select({ name: appointmentTypes.name, startsAt: appointments.startsAt })
+      .from(appointments)
+      .innerJoin(appointmentTypes, eq(appointmentTypes.id, appointments.typeId))
+      .where(and(eq(appointments.id, appointmentId), eq(appointments.locationId, kiosk.locationId)));
+    if (!appointment) throw notFound('Appointment not found');
+    const result = await checkInToAppointment(tx, appointmentId, personId, { ...ctx, selfService: true });
+    return { answered: answer(result, appointment), after: result };
+  }
+  if (sessionId === null) {
+    if (!settings.kioskOpenGym) throw new HttpError(403, 'open_gym_off', 'Open gym is not offered here. Choose a class');
+    return { answered: answer(await checkInToOpenGym(tx, kiosk.orgId, personId, kiosk.locationId, ctx)), after: {} };
+  }
+  const [session] = await tx
+    .select({ name: classSessions.name, startsAt: classSessions.startsAt })
+    .from(classSessions)
+    .where(and(eq(classSessions.id, sessionId), eq(classSessions.locationId, kiosk.locationId)));
+  if (!session) throw notFound('Class not found');
+  return { answered: answer(await checkInToSession(tx, sessionId, personId, { ...ctx, selfService: true, walkIn: true }), session), after: {} };
+}
+
 /** What a kiosk may do. It is a device with its own token, not a person: these routes accept nothing else, and nothing else accepts the token. */
 export const kioskRoutes =
   (deps: AppDeps): FastifyPluginAsyncZod =>
   async (app) => {
     const { db, auth, config } = deps;
     const kioskAuth = createKioskAuth(db, config);
-    // Per device: everything in a gym usually comes from one address.
-    const limit = (max: number) => ({
-      rateLimit: {
-        max,
-        timeWindow: '1 minute',
-        keyGenerator: (req: FastifyRequest) => (req.cookies[KIOSK_COOKIE] ? hashToken(req.cookies[KIOSK_COOKIE]) : req.ip),
-      },
-    });
-    const tags = ['kiosk'];
-
-    async function visitView(tx: Tx, kiosk: KioskRow, visit: { id: string; personId: string }, now: Date) {
-      const settings = await getCheckinSettings(tx);
-      const [person] = await tx.select({ firstName: people.firstName }).from(people).where(eq(people.id, visit.personId));
-      return {
-        visitId: visit.id,
-        firstName: person!.firstName,
-        options: await checkinOptions(tx, visit.personId, kiosk.locationId, settings, now),
-        openGym: settings.kioskOpenGym,
-      };
-    }
 
     app.post(
       '/kiosk/pair',
@@ -75,27 +133,11 @@ export const kioskRoutes =
       },
       async (req, reply) => {
         const kiosk = await kioskAuth.pair(req.body.code, reply);
-        const staff = await auth.authenticate(req).catch(() => undefined);
+        const staff = await auth.authenticate(req).catch(() => null);
         if (staff?.via === 'cookie') await auth.destroySession(staff.sessionId, reply);
-        return status(kiosk);
+        return status(deps, kiosk);
       },
     );
-
-    const status = (kiosk: KioskRow) =>
-      db.withOrg(kiosk.orgId, async (tx) => {
-        const settings = await getCheckinSettings(tx);
-        const [org] = await tx.select({ name: orgs.name }).from(orgs);
-        const [location] = await tx.select().from(locations).where(eq(locations.id, kiosk.locationId));
-        const asksForCode = settings.appCheckin === 'gym_code' || settings.appCheckin === 'kiosk_code';
-        const code = asksForCode ? await currentKioskCode(tx, kiosk.orgId, kiosk.locationId, new Date()) : null;
-        return {
-          gymName: org!.name,
-          locationName: location!.name,
-          timezone: location!.timezone,
-          lookup: settings.kioskLookup,
-          gymCode: code ? { code, url: `${config.publicWebUrl}/check-in#${code}` } : null,
-        };
-      });
 
     app.get(
       '/kiosk',
@@ -107,7 +149,7 @@ export const kioskRoutes =
           response: { 200: api.KioskStatus, ...errors },
         },
       },
-      async (req, reply) => status(await kioskAuth.authenticate(req, reply)),
+      async (req, reply) => status(deps, await kioskAuth.authenticate(req, reply)),
     );
 
     app.post(
@@ -172,43 +214,8 @@ export const kioskRoutes =
       async (req, reply) => {
         const kiosk = await kioskAuth.authenticate(req, reply);
         const now = new Date();
-        const { visitId, sessionId, appointmentId } = req.body;
-        let after: AfterCommit = {};
         try {
-          const answered = await db.withOrg(kiosk.orgId, async (tx) => {
-            const { personId } = await liveVisit(tx, kiosk, visitId, now);
-            const settings = await getCheckinSettings(tx);
-            const ctx = { method: 'kiosk' as const, settings, now };
-            const [person] = await tx.select({ firstName: people.firstName }).from(people).where(eq(people.id, personId));
-            const answer = ({ checkin, created }: Awaited<ReturnType<typeof checkInToSession>>, session?: { name: string; startsAt: Date }) => ({
-              firstName: person!.firstName,
-              className: session?.name ?? null,
-              startsAt: session?.startsAt.toISOString() ?? null,
-              alreadyCheckedIn: !created,
-              seeFrontDesk: created && checkin.problems.length > 0,
-            });
-            if (appointmentId !== null) {
-              const [appointment] = await tx
-                .select({ name: appointmentTypes.name, startsAt: appointments.startsAt })
-                .from(appointments)
-                .innerJoin(appointmentTypes, eq(appointmentTypes.id, appointments.typeId))
-                .where(and(eq(appointments.id, appointmentId), eq(appointments.locationId, kiosk.locationId)));
-              if (!appointment) throw notFound('Appointment not found');
-              const result = await checkInToAppointment(tx, appointmentId, personId, { ...ctx, selfService: true });
-              after = result;
-              return answer(result, appointment);
-            }
-            if (sessionId === null) {
-              if (!settings.kioskOpenGym) throw new HttpError(403, 'open_gym_off', 'Open gym is not offered here. Choose a class');
-              return answer(await checkInToOpenGym(tx, kiosk.orgId, personId, kiosk.locationId, ctx));
-            }
-            const [session] = await tx
-              .select({ name: classSessions.name, startsAt: classSessions.startsAt })
-              .from(classSessions)
-              .where(and(eq(classSessions.id, sessionId), eq(classSessions.locationId, kiosk.locationId)));
-            if (!session) throw notFound('Class not found');
-            return answer(await checkInToSession(tx, sessionId, personId, { ...ctx, selfService: true, walkIn: true }), session);
-          });
+          const { answered, after } = await db.withOrg(kiosk.orgId, (tx) => checkIn(tx, kiosk, req.body, now));
           await moveMoney(deps, kiosk.orgId, after, now);
           return answered;
         } catch (err) {

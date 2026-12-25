@@ -11,12 +11,9 @@ const OrgParams = z.object({ orgId: z.uuid() });
 const PersonParams = OrgParams.extend({ personId: z.uuid() });
 const errors = { 400: api.ErrorResponse, 403: api.ErrorResponse, 404: api.ErrorResponse, 409: api.ErrorResponse };
 
-/** Leads for staff. */
-export const leadRoutes =
-  ({ db, auth, config, messenger }: AppDeps): FastifyPluginAsyncZod =>
+const pipelineRoutes =
+  ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
   async (app) => {
-    const trials = { config, messenger };
-
     app.get(
       '/orgs/:orgId/leads',
       {
@@ -117,8 +114,12 @@ export const leadRoutes =
         return reply.code(201).send(lead);
       },
     );
+  };
 
-    // Free trials --------------------------------------------------------------
+const trialRoutes =
+  ({ db, auth, config, messenger }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    const trials = { config, messenger };
 
     app.get(
       '/orgs/:orgId/people/:personId/trial',
@@ -184,9 +185,11 @@ export const leadRoutes =
         return reply.code(201).send(issued);
       },
     );
+  };
 
-    // Settings -----------------------------------------------------------------
-
+const settingsRoutes =
+  ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
     app.get(
       '/orgs/:orgId/lead-settings',
       { schema: { tags: ['leads'], summary: 'The enquiry form and free trials', params: OrgParams, response: { 200: api.LeadSettings, ...errors } } },
@@ -213,4 +216,13 @@ export const leadRoutes =
         return db.withOrg(ctx.orgId, (tx) => updateLeadSettings(tx, ctx.orgId, req.body));
       },
     );
+  };
+
+/** Leads for staff. */
+export const leadRoutes =
+  (deps: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    await app.register(pipelineRoutes(deps));
+    await app.register(trialRoutes(deps));
+    await app.register(settingsRoutes(deps));
   };

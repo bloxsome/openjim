@@ -52,13 +52,13 @@ export async function placeInFamily(tx: Tx, personId: string, lock = false) {
   if (!lock) return place;
   // Only the family is locked, as every change locks it before anything else. Their place is read again under the
   // lock, since waiting for it can mean that they were taken out, or have gone to another family.
-  for (;;) {
-    if (!place) return undefined;
+  while (place) {
     const { familyId } = place;
     await tx.select({ id: families.id }).from(families).where(eq(families.id, familyId)).for('share');
     place = await read();
-    if (place?.familyId === familyId) return place;
+    if (place?.familyId === familyId) break;
   }
+  return place;
 }
 
 /** Whoever pays for the families of these people, by the person paid for. Those who pay for themselves are not in it. */

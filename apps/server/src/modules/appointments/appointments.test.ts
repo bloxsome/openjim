@@ -1,16 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { weekdayOf } from '../../lib/time.js';
-import { addStaff, startHarness, type Harness } from '../../test/harness.js';
+import { addStaff, harnessForFile } from '../../test/harness.js';
 import { appointmentWorld } from '../../test/appointments.js';
 
-let h: Harness;
-let w: ReturnType<typeof appointmentWorld>;
-beforeAll(async () => {
-  h = await startHarness();
-  w = appointmentWorld(h);
-});
-afterAll(() => h.close());
+const h = harnessForFile();
+const w = appointmentWorld(h);
 
 const statusOf = async (bookingId: string) => (await h.db.pool.query('select status from appointment_bookings where id = $1', [bookingId])).rows[0].status;
 

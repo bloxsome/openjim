@@ -43,7 +43,7 @@ export async function getLeadSettings(tx: Tx): Promise<Settings> {
  * A website as browsers name it in an Origin header. What comes out goes into a
  * Content-Security-Policy, so it is one exact site: no path, no wildcard.
  */
-export function toOrigin(address: string): string {
+function toOrigin(address: string): string {
   let origin = '';
   try {
     ({ origin } = new URL(address.includes('://') ? address : `https://${address}`));

@@ -21,9 +21,9 @@ export function formatMoney(minor: number, currency: string): string {
 export function minorToInput(minor: number, currency: string): string {
   const digits = currencyDigits(currency);
   const sign = minor < 0 ? '-' : '';
-  const text = String(Math.abs(Math.trunc(minor)));
-  if (digits === 0) return sign + text;
-  const padded = text.padStart(digits + 1, '0');
+  const whole = String(Math.abs(Math.trunc(minor)));
+  if (digits === 0) return sign + whole;
+  const padded = whole.padStart(digits + 1, '0');
   return `${sign}${padded.slice(0, -digits)}.${padded.slice(-digits)}`;
 }
 
@@ -59,7 +59,7 @@ function known(timeZone: string | undefined): string | undefined {
   }
 }
 
-const fmt = (iso: string | Date, options: Intl.DateTimeFormatOptions, timeZone: string | undefined): string =>
+const fmt = (iso: string | Date, options: Intl.DateTimeFormatOptions, timeZone?: string): string =>
   new Intl.DateTimeFormat(undefined, { ...options, timeZone: known(timeZone) }).format(new Date(iso));
 
 // People read the clock and calendar of the gym, wherever they are, so each of these asks for a zone: that of the class's or
@@ -78,7 +78,7 @@ export const zoneAbbreviation = (iso: string | Date, timeZone: string | undefine
 
 /** " EST", to put after a time, when the browser's own clock or calendar shows another; otherwise nothing. */
 export const zoneNote = (iso: string | Date, timeZone: string | undefined): string =>
-  fmt(iso, DATE_TIME, timeZone) === fmt(iso, DATE_TIME, undefined) ? '' : ` ${zoneAbbreviation(iso, timeZone)}`;
+  fmt(iso, DATE_TIME, timeZone) === fmt(iso, DATE_TIME) ? '' : ` ${zoneAbbreviation(iso, timeZone)}`;
 
 // These name the zone themselves when it is not the browser's.
 
@@ -93,7 +93,7 @@ export const formatTimeRange = (at: { startsAt: string; endsAt: string }, timeZo
 export const formatDayTimeRange = (at: { startsAt: string; endsAt: string }, timeZone: string | undefined) =>
   `${fmt(at.startsAt, DAY_TIME, timeZone)} to ${formatTime(at.endsAt, timeZone)}${zoneNote(at.startsAt, timeZone)}`;
 
-function zonedParts(date: Date, timeZone: string | undefined): Record<string, number> {
+function zonedParts(date: Date, timeZone: string | undefined) {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: known(timeZone),
     hourCycle: 'h23',
@@ -104,9 +104,17 @@ function zonedParts(date: Date, timeZone: string | undefined): Record<string, nu
     minute: '2-digit',
     second: '2-digit',
   }).formatToParts(date);
-  const out: Record<string, number> = {};
-  for (const p of parts) if (p.type !== 'literal') out[p.type] = Number(p.value);
-  return out;
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value);
+  return { year: part('year'), month: part('month'), day: part('day'), hour: part('hour'), minute: part('minute'), second: part('second') };
+}
+
+/** The numbers in "2026-12-23" or "18:30". One that is missing is NaN, as is one that is not a number. */
+const numbers = (value: string, separator: '-' | ':'): number[] => value.split(separator).map(Number);
+
+/** Midnight UTC of a YYYY-MM-DD date, or of the day so many days after it. */
+function utcDay(date: string, days = 0): number {
+  const [y = NaN, m = NaN, d = NaN] = numbers(date, '-');
+  return Date.UTC(y, m - 1, d + days);
 }
 
 const MINUTE_MS = 60_000;
@@ -116,7 +124,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 /** The calendar date (YYYY-MM-DD) an instant falls on in a zone. */
 export function dayKey(iso: string | Date, timeZone: string | undefined): string {
   const p = zonedParts(typeof iso === 'string' ? new Date(iso) : iso, timeZone);
-  return `${p.year}-${pad(p.month!)}-${pad(p.day!)}`;
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
 }
 
 export const todayIn = (timeZone: string | undefined): string => dayKey(new Date(), timeZone);
@@ -124,7 +132,7 @@ export const todayIn = (timeZone: string | undefined): string => dayKey(new Date
 /** Wall-clock HH:MM an instant shows in a zone. */
 export function timeKey(iso: string | Date, timeZone: string | undefined): string {
   const p = zonedParts(typeof iso === 'string' ? new Date(iso) : iso, timeZone);
-  return `${pad(p.hour!)}:${pad(p.minute!)}`;
+  return `${pad(p.hour)}:${pad(p.minute)}`;
 }
 
 /**
@@ -133,19 +141,19 @@ export function timeKey(iso: string | Date, timeZone: string | undefined): strin
  * skip is the moment they skip to.
  */
 export function zonedToInstant(date: string, time: string, timeZone: string): Date {
-  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
-  const [hh, mm] = time.split(':').map(Number) as [number, number];
-  const wall = Date.UTC(y, m - 1, d, hh, mm);
+  const [hh = NaN, mm = NaN] = numbers(time, ':');
+  const wall = utcDay(date) + hh * 60 * MINUTE_MS + mm * MINUTE_MS;
   const offsetAt = (instant: number) => {
     const p = zonedParts(new Date(instant), timeZone);
-    return Date.UTC(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!, p.second!) - instant;
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - instant;
   };
   // A day to either side is past any clock change that could affect this reading.
-  const guesses = [wall - offsetAt(wall - DAY_MS), wall - offsetAt(wall + DAY_MS)].sort((a, b) => a - b) as [number, number];
-  const match = guesses.find((instant) => instant + offsetAt(instant) === wall);
+  const guesses = [wall - offsetAt(wall - DAY_MS), wall - offsetAt(wall + DAY_MS)];
+  let before = Math.min(...guesses);
+  let after = Math.max(...guesses);
+  const match = [before, after].find((instant) => instant + offsetAt(instant) === wall);
   if (match !== undefined) return new Date(match);
   // Skipped: the change lies between the two guesses. Clocks change on a whole minute.
-  let [before, after] = guesses;
   const old = offsetAt(before);
   while (after - before > MINUTE_MS) {
     const middle = before + Math.floor((after - before) / (2 * MINUTE_MS)) * MINUTE_MS;
@@ -157,14 +165,12 @@ export function zonedToInstant(date: string, time: string, timeZone: string): Da
 
 /** Calendar arithmetic on YYYY-MM-DD strings. */
 export function addDays(date: string, days: number): string {
-  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
-  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+  return new Date(utcDay(date, days)).toISOString().slice(0, 10);
 }
 
 /** The Monday on or before a date. */
 export function weekStart(date: string): string {
-  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
-  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  const weekday = new Date(utcDay(date)).getUTCDay();
   return addDays(date, -((weekday + 6) % 7));
 }
 
@@ -184,7 +190,7 @@ export const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] 
 
 /** "18:30" -> "6:30 PM" */
 export function formatLocalTime(hhmm: string): string {
-  const [h, m] = hhmm.split(':').map(Number) as [number, number];
+  const [h = NaN, m = NaN] = numbers(hhmm, ':');
   return fmt(new Date(Date.UTC(2000, 0, 1, h, m)), { hour: 'numeric', minute: '2-digit' }, 'UTC');
 }
 

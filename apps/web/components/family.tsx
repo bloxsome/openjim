@@ -9,8 +9,10 @@ import { useLoad, type Loaded } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Card, ErrorNote, Field, Form, Loading, Modal, Select, type Tone } from '@/app/ui';
 import { methodLabel, useTestLabels } from './billing';
+import { oneOf } from './choice';
 
 type Role = FamilyPerson['role'];
+const ROLE_KEYS = ['guardian', 'adult', 'child'] as const satisfies readonly Role[];
 type NewMember = Body<'/v1/orgs/{orgId}/families/{familyId}/members', 'post'>;
 
 const ROLES: Record<Role, { label: string; tone: Tone; hint: string }> = {
@@ -51,10 +53,8 @@ export const guardiansFor = (family: Family | null | undefined, personId: string
 function RoleSelect({ label, name = 'role', defaultRole, noChild }: { label: string; name?: string; defaultRole: Role; noChild?: boolean }) {
   const [role, setRole] = useState(defaultRole);
   return (
-    <Select label={label} name={name} value={role} onChange={(event) => setRole(event.target.value as Role)} hint={ROLES[role].hint}>
-      {(Object.keys(ROLES) as Role[])
-        .filter((r) => !(noChild && r === 'child'))
-        .map((r) => (
+    <Select label={label} name={name} value={role} onChange={(event) => setRole(oneOf(ROLE_KEYS, event.target.value) ?? role)} hint={ROLES[role].hint}>
+      {ROLE_KEYS.filter((r) => !(noChild && r === 'child')).map((r) => (
           <option key={r} value={r}>
             {ROLES[r].label}
           </option>
@@ -76,7 +76,6 @@ export function FamilyCard({ person, family: loaded, onChanged }: { person: Pers
     onChanged();
   };
   const at = (familyId: string, personId: string) => ({ params: { path: { orgId, familyId, personId } } });
-  const adults = family?.people.filter((p) => p.role !== 'child') ?? [];
 
   return (
     <Card
@@ -139,32 +138,7 @@ export function FamilyCard({ person, family: loaded, onChanged }: { person: Pers
               </li>
             ))}
           </ul>
-          {manage && can('billing.manage') && (
-            <Form
-              key={family.payerId}
-              submit="Save"
-              inline
-              className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"
-              onSubmit={async (form) => {
-                const result = await api.PUT('/v1/orgs/{orgId}/families/{familyId}/payer', {
-                  params: { path: { orgId, familyId: family.id } },
-                  body: { payerId: text(form, 'payerId') ?? null },
-                });
-                const message = failure(result, 'Could not change who pays');
-                if (message) return message;
-                changed();
-              }}
-            >
-              <Select label="Who pays for the family" name="payerId" defaultValue={family.payerId ?? ''}>
-                <option value="">Everyone pays for themselves</option>
-                {adults.map((p) => (
-                  <option key={p.personId} value={p.personId}>
-                    {fullName(p)}
-                  </option>
-                ))}
-              </Select>
-            </Form>
-          )}
+          {manage && can('billing.manage') && <PayerForm key={family.payerId} family={family} onSaved={changed} />}
           <p className="text-xs text-muted">
             The saved payment methods of whoever pays can be used for everyone here. Memberships charged to them move to the usual method of a new payer.
           </p>
@@ -176,7 +150,7 @@ export function FamilyCard({ person, family: loaded, onChanged }: { person: Pers
             submit="Save role"
             onCancel={() => setEditing(undefined)}
             onSubmit={async (form) => {
-              const result = await api.PATCH('/v1/orgs/{orgId}/families/{familyId}/members/{personId}', { ...at(family.id, editing.personId), body: { role: form.get('role') as Role } });
+              const result = await api.PATCH('/v1/orgs/{orgId}/families/{familyId}/members/{personId}', { ...at(family.id, editing.personId), body: { role: oneOf(ROLE_KEYS, form.get('role')) ?? editing.role } });
               const message = failure(result, 'Could not change the role');
               if (message) return message;
               changed();
@@ -211,6 +185,38 @@ export function FamilyCard({ person, family: loaded, onChanged }: { person: Pers
   );
 }
 
+/** Who pays for everybody: one of the adults, or nobody. */
+function PayerForm({ family, onSaved }: { family: Family; onSaved: () => void }) {
+  const { orgId } = useStaff();
+  return (
+    <Form
+      submit="Save"
+      inline
+      className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"
+      onSubmit={async (form) => {
+        const result = await api.PUT('/v1/orgs/{orgId}/families/{familyId}/payer', {
+          params: { path: { orgId, familyId: family.id } },
+          body: { payerId: text(form, 'payerId') ?? null },
+        });
+        const message = failure(result, 'Could not change who pays');
+        if (message) return message;
+        onSaved();
+      }}
+    >
+      <Select label="Who pays for the family" name="payerId" defaultValue={family.payerId ?? ''}>
+        <option value="">Everyone pays for themselves</option>
+        {family.people
+          .filter((p) => p.role !== 'child')
+          .map((p) => (
+            <option key={p.personId} value={p.personId}>
+              {fullName(p)}
+            </option>
+          ))}
+      </Select>
+    </Form>
+  );
+}
+
 function AddForm({
   person,
   starting,
@@ -231,12 +237,12 @@ function AddForm({
       submit={starting ? 'Start family' : 'Add'}
       onCancel={onCancel}
       onSubmit={async (form) => {
-        const role = form.get('role') as Role;
+        const role = oneOf(ROLE_KEYS, form.get('role')) ?? 'adult';
         if (known && !picked) return 'Search for the person and choose them.';
         const member: NewMember = known
           ? { personId: picked!.id, role }
           : { newPerson: { firstName: text(form, 'firstName') ?? '', lastName: text(form, 'lastName') ?? '' }, role };
-        const message = failure(await save(member, form.get('ownRole') as Role), 'Could not save the family');
+        const message = failure(await save(member, oneOf(ROLE_KEYS, form.get('ownRole')) ?? 'guardian'), 'Could not save the family');
         if (message) return message;
         onDone();
       }}

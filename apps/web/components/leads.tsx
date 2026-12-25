@@ -2,19 +2,25 @@
 
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
-import { api, failure, newRequestId, type Lead, type OrgMember, type TimelineEntry, type Trial, type TrialLinkIssued } from '@/lib/api';
+import { api, failure, newRequestId, type Lead, type OrgMember, type Trial, type TrialLinkIssued } from '@/lib/api';
 import { addDays, formatCalendarDate, formatDateTime, formatDayTime, fullName, text, todayIn } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Button, Card, Checkbox, Details, EmptyState, Field, Form, LinkButton, LoadError, Loading, Modal, Notice, Select, Textarea, type Tone } from '@/app/ui';
+import { Badge, Button, Checkbox, EmptyState, Field, Form, LinkButton, LoadError, Loading, Modal, Notice, Select, Textarea, type Tone } from '@/app/ui';
+import { oneOf } from './choice';
 import { InviteLink } from './invites';
-import { channelLabels } from './messages';
 import { Composer } from './person-messages';
 
 export type Stage = NonNullable<Lead['stage']>;
 export const stageLabels: Record<Stage, string> = { new: 'New', contacted: 'Contacted', trial_booked: 'Trial booked', won: 'Won', lost: 'Lost' };
 const stageTones: Record<Stage, Tone> = { new: 'info', contacted: 'neutral', trial_booked: 'warn', won: 'good', lost: 'bad' };
-const stageName = (stage: string) => stageLabels[stage as Stage] ?? stage;
+export const StageBadge = ({ stage }: { stage: Stage }) => <Badge tone={stageTones[stage]}>{stageLabels[stage]}</Badge>;
+export const stageName = (stage: string) => {
+  const labels: Record<string, string | undefined> = stageLabels;
+  return labels[stage] ?? stage;
+};
+/** Won is reached by making the lead a member, so it cannot be chosen. */
+const OPEN_STAGES = ['new', 'contacted', 'trial_booked', 'lost'] as const satisfies readonly Stage[];
 
 const statusOf = (trial: NonNullable<Lead['trial']>) => {
   if (trial.checkedIn) return 'came';
@@ -293,8 +299,9 @@ function EditLead({ lead, onDone, onCancel }: FormProps) {
       submit="Save lead"
       onCancel={onCancel}
       onSubmit={async (form) => {
+        const stage = isLead ? oneOf(OPEN_STAGES, form.get('stage')) : undefined;
         const message = await saveLead(orgId, lead.id, {
-          ...(isLead ? { stage: String(form.get('stage')) as Exclude<Stage, 'won'> } : {}),
+          ...(stage ? { stage } : {}),
           source: text(form, 'source') ?? null,
           ...(form.has('ownerUserId') ? { ownerUserId: text(form, 'ownerUserId') ?? null } : {}),
           followUpOn: text(form, 'followUpOn') ?? null,
@@ -305,7 +312,7 @@ function EditLead({ lead, onDone, onCancel }: FormProps) {
     >
       {isLead && (
         <Select label="Stage" name="stage" defaultValue={lead.stage!} hint="Won is not in the list: use “Make member”.">
-          {(['new', 'contacted', 'trial_booked', 'lost'] as const).map((stage) => (
+          {OPEN_STAGES.map((stage) => (
             <option key={stage} value={stage}>
               {stageLabels[stage]}
             </option>
@@ -367,7 +374,7 @@ export function LeadCard({ lead, today, onChanged, showStage = true }: { lead: L
           </p>
         </div>
         <span className="flex flex-wrap gap-2">
-          {showStage && lead.stage && <Badge tone={stageTones[lead.stage]}>{stageLabels[lead.stage]}</Badge>}
+          {showStage && lead.stage && <StageBadge stage={lead.stage} />}
           {showStage && !lead.stage && <Badge>Not a lead</Badge>}
           {lead.followUpOn && (
             <Badge tone={lead.followUpOn < today ? 'bad' : lead.followUpOn === today ? 'warn' : 'neutral'}>
@@ -405,116 +412,5 @@ export function LeadCard({ lead, today, onChanged, showStage = true }: { lead: L
       </p>
       <LeadActions lead={lead} onChanged={onChanged} />
     </article>
-  );
-}
-
-// Activity on a person's page -------------------------------------------------------
-
-export function ActivityTab({ personId, onChanged }: { personId: string; onChanged: () => void }) {
-  const { orgId, timezone } = useStaff();
-  const path = { orgId, personId };
-  const lead = useLoad<Lead>(() => api.GET('/v1/orgs/{orgId}/people/{personId}/lead', { params: { path } }), [orgId, personId]);
-  const timeline = useLoad<TimelineEntry[]>(() => api.GET('/v1/orgs/{orgId}/people/{personId}/timeline', { params: { path } }), [orgId, personId]);
-  const { data } = lead;
-  const campaign = data?.campaign ? [data.campaign.medium, data.campaign.campaign, data.campaign.term, data.campaign.content].filter(Boolean).join(' · ') : '';
-  return (
-    <div className="space-y-6">
-      <Card title="Follow-up">
-        <LoadError error={lead.error} onRetry={lead.reload} />
-        {!data && !lead.error && <Loading />}
-        {data && (
-          <div className="space-y-4">
-            <Details
-              items={[
-                ['Stage', data.stage ? <Badge tone={stageTones[data.stage]}>{stageLabels[data.stage]}</Badge> : 'Not a lead'],
-                ['Next follow-up', data.followUpOn ? formatCalendarDate(data.followUpOn) : 'None'],
-                ['Owner', data.owner?.name ?? 'Nobody'],
-                ['Source', data.source ?? 'Unknown'],
-                ...(campaign ? [['Campaign', campaign] as [string, string]] : []),
-                ...(data.campaign?.referrer ? [['Came from', data.campaign.referrer] as [string, string]] : []),
-                ...(data.stage === 'lost' && data.lostReason ? [['Lost because', data.lostReason] as [string, string]] : []),
-              ]}
-            />
-            <LeadActions
-              lead={data}
-              onChanged={() => {
-                lead.reload();
-                timeline.reload();
-                onChanged();
-              }}
-            />
-          </div>
-        )}
-      </Card>
-      <Card title="Timeline">
-        <LoadError error={timeline.error} onRetry={timeline.reload} />
-        {!timeline.data && !timeline.error && <Loading />}
-        {timeline.data?.length === 0 && <EmptyState title="Nothing yet">Notes, calls, messages, bookings and visits are listed here.</EmptyState>}
-        {timeline.data && timeline.data.length > 0 && (
-          <ol aria-label="Timeline" className="divide-y divide-border">
-            {timeline.data.map((entry) => (
-              <li key={`${entry.kind}:${entry.id}`} className="py-3 text-sm first:pt-0 last:pb-0">
-                <Entry entry={entry} />
-                <p className="mt-0.5 text-xs text-muted">
-                  {formatDateTime(entry.at, timezone)}
-                  {entry.by && ` · ${entry.by}`}
-                </p>
-              </li>
-            ))}
-          </ol>
-        )}
-      </Card>
-    </div>
-  );
-}
-
-const bookingVerbs: Record<string, string> = { booked: 'Booked', waitlisted: 'Joined the waitlist for', canceled: 'Booked and canceled' };
-
-function Entry({ entry }: { entry: TimelineEntry }) {
-  const { kind, body, enquiry, stage, message, session } = entry;
-  const written = body && <p className="mt-1 break-words whitespace-pre-wrap">{body}</p>;
-  const classLink = session && (
-    <>
-      <Link href={`/schedule/sessions/${session.id}`} className="text-brand-ink underline">
-        {session.name}
-      </Link>
-      , {formatDayTime(session.startsAt, session.timezone)} {session.trial && <Badge tone="info">Free trial</Badge>}
-    </>
-  );
-  if (kind === 'stage' && stage) {
-    return (
-      <p>
-        <span className="font-medium">Stage:</span> {stageName(stage.from)} → {stageName(stage.to)}
-        {stage.reason && ` (${stage.reason})`}
-      </p>
-    );
-  }
-  if (kind === 'converted') return <p className="font-medium">Became a member</p>;
-  if (kind === 'booking') return <p>{bookingVerbs[session?.status ?? 'booked']} {classLink}</p>;
-  if (kind === 'checkin') return <p>{session ? <>Checked in to {classLink}</> : 'Checked in to open gym'}</p>;
-  if (kind === 'message' && message) {
-    return (
-      <p className="break-words">
-        <span className="font-medium">{channelLabels[message.channel]}</span>
-        {message.subject && `: ${message.subject}`} <span className="text-muted">({message.status})</span>
-      </p>
-    );
-  }
-  if (kind === 'enquiry' && enquiry) {
-    return (
-      <>
-        <p className="font-medium">Sent the enquiry form</p>
-        {written}
-        <p className="mt-1 break-words text-muted">
-          Typed in: {[enquiry.name, enquiry.email, enquiry.phone, enquiry.source && `source ${enquiry.source}`, enquiry.marketingOptIn && 'wants news and offers'].filter(Boolean).join(' · ')}
-        </p>
-      </>
-    );
-  }
-  return (
-    <>
-      <p className="font-medium">{kind === 'call' ? 'Call' : 'Note'}</p>
-      {written}
-    </>
   );
 }

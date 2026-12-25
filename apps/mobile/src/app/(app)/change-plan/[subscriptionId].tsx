@@ -2,10 +2,11 @@ import { uuid } from 'expo';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { BookingLines } from '@/components/membership/BookingLines';
 import { Segments } from '@/components/Segments';
 import { Button, Card, Choice, Empty, ErrorNotice, Loading, Muted, Notice, Row, Screen } from '@/components/ui';
-import { toApiError, unwrap, type BillingSettings, type PaymentMethod, type Plan, type Subscription } from '@/lib/api';
-import { dateIn, dayTimeIn, methodLabel, money, planCredits, planLimits, planTax, planTerms } from '@/lib/format';
+import { toApiError, unwrap, type BillingSettings, type Ok, type PaymentMethod, type Plan, type Subscription } from '@/lib/api';
+import { dateIn, methodLabel, money, planCredits, planLimits, planTax, planTerms } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { changeablePlans } from '@/lib/plans';
 import { useSession } from '@/lib/session';
@@ -45,6 +46,8 @@ export default function ChangePlanScreen() {
   }
   return <ChangePlanForm sub={sub} settings={settings} plans={plans} methods={methods} onDone={leave} />;
 }
+
+type Quote = Ok<'/v1/my/orgs/{orgId}/subscriptions/{subscriptionId}/plan-switch-preview', 'get'>;
 
 const timings = [
   { id: 'renewal' as const, name: 'When it renews' },
@@ -136,36 +139,13 @@ function ChangePlanForm({ sub, settings, plans, methods, onDone }: { sub: Subscr
         />
       ) : null}
       <ErrorNotice error={preview.error} />
-      {quote ? (
-        <Card>
-          {quote.lines.map((line) => (
-            <Row key={line.description} label={line.description} value={amount(line.amount)} />
-          ))}
-          <Row label={quote.timing === 'now' ? 'To pay now' : `To pay on ${dateIn(quote.startsAt, quote.timezone)}`} value={amount(quote.amount)} />
-          {quote.taxAmount > 0 ? <Muted>Includes {amount(quote.taxAmount)} tax.</Muted> : null}
-          <Muted>
-            {quote.timing === 'now'
-              ? quote.credits === null
-                ? 'After the change you can book without a limit.'
-                : `${quote.credits} ${quote.credits === 1 ? 'credit is' : 'credits are'} left after the change. What was used in this period counts.`
-              : `${sub.creditsRemaining ? 'Credits that are left can be used until then. ' : ''}${quote.credits === null ? 'From then on you can book without a limit.' : `From then on it comes with ${quote.credits} ${quote.credits === 1 ? 'credit' : 'credits'} a period.`}`}
-          </Muted>
-          <Muted>
-            Renews on {dateIn(quote.periodEnd, quote.timezone)} for {amount(quote.renewalAmount)}.
-          </Muted>
-        </Card>
-      ) : null}
+      {quote ? <QuoteCard quote={quote} sub={sub} /> : null}
       {bookings.length > 0 ? (
         <Card>
           <Text style={styles.label}>
             {plan.name} does not pay for {one ? 'this booking' : 'these bookings'}. Cancel {one ? 'it' : 'them'} first, or change the plan when it renews.
           </Text>
-          {bookings.map((b) => (
-            <Muted key={b.id}>
-              {b.name}, {dayTimeIn(b.startsAt, b.timezone)}
-              {b.waitlisted ? ' (waitlist)' : ''}
-            </Muted>
-          ))}
+          <BookingLines bookings={bookings} />
         </Card>
       ) : null}
       {pays && bookings.length === 0 ? (
@@ -195,6 +175,30 @@ function ChangePlanForm({ sub, settings, plans, methods, onDone }: { sub: Subscr
       />
       {timing === 'renewal' ? <Muted>You can withdraw the change until then.</Muted> : null}
     </Screen>
+  );
+}
+
+/** The exact amounts of a change, and what it does to credits and the renewal. */
+function QuoteCard({ quote, sub }: { quote: Quote; sub: Subscription }) {
+  const amount = (n: number) => money(n, sub.currency);
+  return (
+    <Card>
+      {quote.lines.map((line) => (
+        <Row key={line.description} label={line.description} value={amount(line.amount)} />
+      ))}
+      <Row label={quote.timing === 'now' ? 'To pay now' : `To pay on ${dateIn(quote.startsAt, quote.timezone)}`} value={amount(quote.amount)} />
+      {quote.taxAmount > 0 ? <Muted>Includes {amount(quote.taxAmount)} tax.</Muted> : null}
+      <Muted>
+        {quote.timing === 'now'
+          ? quote.credits === null
+            ? 'After the change you can book without a limit.'
+            : `${quote.credits} ${quote.credits === 1 ? 'credit is' : 'credits are'} left after the change. What was used in this period counts.`
+          : `${sub.creditsRemaining ? 'Credits that are left can be used until then. ' : ''}${quote.credits === null ? 'From then on you can book without a limit.' : `From then on it comes with ${quote.credits} ${quote.credits === 1 ? 'credit' : 'credits'} a period.`}`}
+      </Muted>
+      <Muted>
+        Renews on {dateIn(quote.periodEnd, quote.timezone)} for {amount(quote.renewalAmount)}.
+      </Muted>
+    </Card>
   );
 }
 

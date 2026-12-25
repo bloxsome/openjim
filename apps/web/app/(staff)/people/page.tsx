@@ -9,13 +9,14 @@ import { useDebounced, useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { PersonFields, statusLabels, statusTones } from '@/components/people';
 import { Badge, Button, Card, EmptyState, ErrorNote, Field, Form, Loading, Modal, PageHeader, Select, Table, Td, Th } from '../../ui';
+import { isKeyOf } from '../choice';
+import { Pager } from '../pager';
 
 const PAGE = 50;
 type Status = Person['status'];
 
 export default function PeoplePage() {
   const { orgId, can } = useStaff();
-  const router = useRouter();
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<Status | ''>('');
   const [offset, setOffset] = useState(0);
@@ -57,7 +58,7 @@ export default function PeoplePage() {
             label="Status"
             value={status}
             onChange={(event) => {
-              setStatus(event.target.value as Status | '');
+              setStatus(isKeyOf(statusLabels, event.target.value) ? event.target.value : '');
               setOffset(0);
             }}
           >
@@ -111,51 +112,46 @@ export default function PeoplePage() {
             ))}
           </Table>
         )}
-        {(offset > 0 || rows.length === PAGE) && (
-          <div className="mt-4 flex items-center justify-between gap-2">
-            <Button variant="secondary" small disabled={offset === 0 || people.loading} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
-              Previous
-            </Button>
-            <span className="text-sm text-muted">
-              {rows.length > 0 ? `${offset + 1}–${offset + rows.length}` : ''}
-            </span>
-            <Button variant="secondary" small disabled={rows.length < PAGE || people.loading} onClick={() => setOffset(offset + PAGE)}>
-              Next
-            </Button>
-          </div>
-        )}
+        <Pager offset={offset} rows={rows.length} size={PAGE} busy={people.loading} onOffset={setOffset} />
       </Card>
 
-      {adding && (
-        <Modal title="Add person" onClose={() => setAdding(false)}>
-          <Form
-            submit="Add person"
-            busy="Adding…"
-            onCancel={() => setAdding(false)}
-            onSubmit={async (form) => {
-              const email = text(form, 'email');
-              const phone = text(form, 'phone');
-              const notes = text(form, 'notes');
-              const result = await api.POST('/v1/orgs/{orgId}/people', {
-                params: { path: { orgId } },
-                body: {
-                  firstName: text(form, 'firstName') ?? '',
-                  lastName: text(form, 'lastName') ?? '',
-                  status: String(form.get('status')) as Status,
-                  ...(email ? { email } : {}),
-                  ...(phone ? { phone } : {}),
-                  ...(notes ? { notes } : {}),
-                },
-              });
-              const message = failure(result, 'Could not add the person');
-              if (message) return message;
-              if (result.data) router.push(`/people/${result.data.id}`);
-            }}
-          >
-            <PersonFields />
-          </Form>
-        </Modal>
-      )}
+      {adding && <AddPersonDialog onClose={() => setAdding(false)} />}
     </>
+  );
+}
+
+function AddPersonDialog({ onClose }: { onClose: () => void }) {
+  const { orgId } = useStaff();
+  const router = useRouter();
+  return (
+    <Modal title="Add person" onClose={onClose}>
+      <Form
+        submit="Add person"
+        busy="Adding…"
+        onCancel={onClose}
+        onSubmit={async (form) => {
+          const email = text(form, 'email');
+          const phone = text(form, 'phone');
+          const notes = text(form, 'notes');
+          const chosen = form.get('status');
+          const result = await api.POST('/v1/orgs/{orgId}/people', {
+            params: { path: { orgId } },
+            body: {
+              firstName: text(form, 'firstName') ?? '',
+              lastName: text(form, 'lastName') ?? '',
+              ...(isKeyOf(statusLabels, chosen) ? { status: chosen } : {}),
+              ...(email ? { email } : {}),
+              ...(phone ? { phone } : {}),
+              ...(notes ? { notes } : {}),
+            },
+          });
+          const message = failure(result, 'Could not add the person');
+          if (message) return message;
+          if (result.data) router.push(`/people/${result.data.id}`);
+        }}
+      >
+        <PersonFields />
+      </Form>
+    </Modal>
   );
 }

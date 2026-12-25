@@ -21,7 +21,7 @@ import { agreedHold, holdsAt } from './billing/holds.js';
 import { lockSession, type SessionRow } from './schedule.service.js';
 
 /** Most check-ins one history request returns. */
-export const CHECKIN_HISTORY_LIMIT = 100;
+const CHECKIN_HISTORY_LIMIT = 100;
 
 export type ReservationRow = typeof reservations.$inferSelect;
 export type CheckinRow = typeof checkins.$inferSelect;
@@ -119,11 +119,6 @@ export async function upcomingReservations(tx: Tx, personId: string, now: Date):
 }
 
 // Booking ---------------------------------------------------------------------
-
-export async function assertPerson(tx: Tx, personId: string): Promise<void> {
-  const [person] = await tx.select({ id: people.id }).from(people).where(eq(people.id, personId));
-  if (!person) throw notFound('Person not found');
-}
 
 async function liveReservation(tx: Tx, sessionId: string, personId: string): Promise<ReservationRow | undefined> {
   const [row] = await tx

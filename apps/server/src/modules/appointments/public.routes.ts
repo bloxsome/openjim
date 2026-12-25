@@ -65,6 +65,12 @@ async function assertBelowLimits(tx: Tx, personId: string): Promise<void> {
   if (row!.address >= MAX_PER_ADDRESS) throw notOnline();
 }
 
+async function publicType(tx: Tx, typeId: string): Promise<TypeRow> {
+  const type = await getType(tx, typeId);
+  if (!type.public || !type.active) throw notFound('Appointment type not found');
+  return type;
+}
+
 /** Booking from the gym's link, without an account. What it costs is paid at the gym. */
 export const publicAppointmentRoutes =
   (deps: AppDeps): FastifyPluginAsyncZod =>
@@ -77,11 +83,6 @@ export const publicAppointmentRoutes =
       const [org] = await db.system.select({ id: orgs.id, name: orgs.name }).from(orgs).where(eq(orgs.slug, slug));
       if (!org) throw notFound('Gym not found');
       return org;
-    }
-    async function publicType(tx: Tx, typeId: string): Promise<TypeRow> {
-      const type = await getType(tx, typeId);
-      if (!type.public || !type.active) throw notFound('Appointment type not found');
-      return type;
     }
 
     app.get(
@@ -134,12 +135,12 @@ export const publicAppointmentRoutes =
         const org = await gym(req.params.slug);
         const now = new Date();
         const { requestId, typeId } = req.body;
-        const booking = await db.withOrg(org.id, async (tx) => {
+        const token = await db.withOrg(org.id, async (tx) => {
           const repeated = await repeatedBooking(tx, requestId);
           if (repeated) {
             // Only a booking made here: the id of anyone else's opens nothing.
             if (!repeated.booking.guestToken) throw notOnline();
-            return { token: repeated.booking.guestToken };
+            return repeated.booking.guestToken;
           }
           const type = await publicType(tx, typeId);
           if (type.priceAmount === null) throw notOnline();
@@ -147,16 +148,15 @@ export const publicAppointmentRoutes =
           await tx.select({ id: orgs.id }).from(orgs).for('no key update');
           const personId = await findOrAddLead(tx, org.id, req.body);
           await assertBelowLimits(tx, personId);
-          const token = newSessionToken().token;
           const { booking } = await bookAppointment(
             tx,
-            { requestId, typeId, personId, payment: { type: 'later' }, ...placeOf(req.body), by: { kind: 'client' }, byUserId: null, guestToken: token },
+            { requestId, typeId, personId, payment: { type: 'later' }, ...placeOf(req.body), by: { kind: 'client' }, byUserId: null, guestToken: newSessionToken().token },
             now,
           );
-          return { token: booking.guestToken! };
+          return booking.guestToken!;
         });
-        const view = await db.withOrg(org.id, (tx) => guestAppointment(tx, booking.token, now));
-        return reply.code(201).send({ ...view, token: booking.token });
+        const view = await db.withOrg(org.id, (tx) => guestAppointment(tx, token, now));
+        return reply.code(201).send({ ...view, token });
       },
     );
 

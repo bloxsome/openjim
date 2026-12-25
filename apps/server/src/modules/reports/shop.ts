@@ -1,8 +1,7 @@
 import { SLOW_MOVER } from '@openjim/contracts';
 import { sql } from 'drizzle-orm';
 import { itemName } from '../retail/stock.js';
-import { bucketIndex } from './range.js';
-import { atLocations, column, currenciesOf, CURRENCY, metric, query, sum, type Figure, type ReportContext, type ReportDefinition, type Row } from './report.js';
+import { atLocations, column, currenciesOf, CURRENCY, metric, overTime, query, sum, type Figure, type ReportContext, type ReportDefinition, type Row } from './report.js';
 
 /** What sales, refunds and returns of one product did on one day. Money is without sales tax, except `tax` itself. */
 interface ProductDay {
@@ -164,7 +163,6 @@ export const shopReport: ReportDefinition = {
 
   sections: {
     async over_time(ctx) {
-      const at = bucketIndex(ctx.buckets);
       const money = seesMoney(ctx);
       return {
         title: 'Sales over time',
@@ -174,13 +172,12 @@ export const shopReport: ReportDefinition = {
           column('date', 'From', 'date'), ...(money ? [CURRENCY] : []), metric('units_sold'), metric('units_returned'),
           ...(money ? [metric('shop_sold'), metric('shop_refunded'), metric('shop_net'), metric('margin')] : []),
         ],
-        rows: byCurrency(ctx, await productDays(ctx), (days, currency) => {
-          const own = Map.groupBy(days, (d) => at(d.day));
-          return ctx.buckets.map((bucket, i) => {
-            const { units_sold, units_returned, shop_sold, shop_refunded, shop_net, margin } = totals(own.get(i) ?? []);
-            return { date: bucket.from, units_sold, units_returned, ...allowed(ctx, { shop_sold, shop_refunded, shop_net, margin }, currency) };
-          });
-        }),
+        rows: byCurrency(ctx, await productDays(ctx), (days, currency) =>
+          overTime(ctx, days, (own) => {
+            const { units_sold, units_returned, shop_sold, shop_refunded, shop_net, margin } = totals(own);
+            return { units_sold, units_returned, ...allowed(ctx, { shop_sold, shop_refunded, shop_net, margin }, currency) };
+          }),
+        ),
       };
     },
 
@@ -196,9 +193,9 @@ export const shopReport: ReportDefinition = {
         ],
         rows: byCurrency(ctx, await productDays(ctx), (days, currency) =>
           [...Map.groupBy(days, (d) => d.productId).values()]
-            .map((own) => ({ product: own[0]!.product, ...totals(own) }))
-            .sort((a, b) => (money ? b.shop_net - a.shop_net : 0) || b.units_sold - a.units_sold || a.product.localeCompare(b.product))
-            .map(({ product, units_sold, units_returned, shop_net, shop_discount, shop_refunded, shop_tax }) => ({
+            .map((own) => ({ product: own[0]!.product, sums: totals(own) }))
+            .sort((a, b) => (money ? b.sums.shop_net - a.sums.shop_net : 0) || b.sums.units_sold - a.sums.units_sold || a.product.localeCompare(b.product))
+            .map(({ product, sums: { units_sold, units_returned, shop_net, shop_discount, shop_refunded, shop_tax } }) => ({
               product, units_sold, units_returned, ...allowed(ctx, { shop_net, shop_discount, shop_refunded, shop_tax }, currency),
             })),
         ),
@@ -206,7 +203,7 @@ export const shopReport: ReportDefinition = {
     },
 
     async margins(ctx) {
-      if (!seesMoney(ctx)) return undefined;
+      if (!seesMoney(ctx)) return;
       return {
         title: 'Margin by product',
         note: 'Set the cost of a product under Shop, Products. It counts for sales from then on.',
@@ -214,9 +211,9 @@ export const shopReport: ReportDefinition = {
         columns: [column('product', 'Product'), CURRENCY, metric('margin'), metric('margin_rate'), metric('shop_net'), metric('shop_cost'), metric('units_without_cost')],
         rows: byCurrency(ctx, await productDays(ctx), (days, currency) =>
           [...Map.groupBy(days, (d) => d.productId).values()]
-            .map((own) => ({ product: own[0]!.product, currency: currency!, ...totals(own) }))
-            .sort((a, b) => (b.margin ?? -Infinity) - (a.margin ?? -Infinity) || a.product.localeCompare(b.product))
-            .map(({ product, currency, margin, margin_rate, shop_net, shop_cost, units_without_cost }) => ({ product, currency, margin, margin_rate, shop_net, shop_cost, units_without_cost })),
+            .map((own) => ({ product: own[0]!.product, sums: totals(own) }))
+            .sort((a, b) => (b.sums.margin ?? -Infinity) - (a.sums.margin ?? -Infinity) || a.product.localeCompare(b.product))
+            .map(({ product, sums: { margin, margin_rate, shop_net, shop_cost, units_without_cost } }) => ({ product, currency: currency!, margin, margin_rate, shop_net, shop_cost, units_without_cost })),
         ),
       };
     },

@@ -1,24 +1,18 @@
 import { randomUUID } from 'node:crypto';
-import type { DomainEvent } from '@openjim/contracts';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addStaff, registerOwner, startHarness, unique, type Actor, type Harness } from '../../test/harness.js';
+import { describe, expect, it } from 'vitest';
+import { addStaff, registerOwner, harnessForFile, unique, orgCaller, domainEvents, type Actor } from '../../test/harness.js';
 import { holdCredit, releaseCredit } from '../eligibility.js';
 import { handleTrigger } from './automations.js';
 import { PRESETS } from './presets.js';
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(() => h.close());
+const h = harnessForFile();
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const inFuture = (ms: number) => new Date(Date.now() + ms);
 const JOB = 'messages.automations';
 
-const call = (actor: Actor, method: string, path: string, payload?: object) =>
-  h.app.inject({ method: method as 'GET', url: `/v1/orgs/${actor.orgId}${path}`, headers: actor.headers, ...(payload ? { payload } : {}) });
+const call = orgCaller(h);
 
 async function addPerson(owner: Actor, status = 'lead', fields: object = {}) {
   const res = await call(owner, 'POST', '/people', { firstName: 'Pat', lastName: 'Person', email: `pat-${unique()}@example.com`, status, ...fields });
@@ -87,8 +81,7 @@ describe('steps', () => {
     expect(await subjects(id, person)).toEqual(['Step 1']);
 
     // The same event delivered again, twice at once.
-    const { rows: [row] } = await h.db.pool.query("select * from outbox_events where org_id = $1 and type = 'person.created'", [owner.orgId]);
-    const event = { id: row.id, type: row.type, orgId: owner.orgId, occurredAt: row.occurred_at.toISOString(), payload: row.payload } as DomainEvent;
+    const event = (await domainEvents(h, owner.orgId, 'person.created'))[0]!;
     await Promise.all([handleTrigger(h, event), handleTrigger(h, event)]);
     await h.runJob(JOB, inFuture(47 * HOUR));
     expect(await subjects(id, person)).toEqual(['Step 1']);
@@ -188,8 +181,7 @@ describe('when something fails', () => {
     const owner = await registerOwner(h);
     const [first, second] = [await automation(owner, { type: 'lead_created' }), await automation(owner, { type: 'lead_created' })];
     const person = await addPerson(owner);
-    const { rows: [row] } = await h.db.pool.query("select * from outbox_events where org_id = $1 and type = 'person.created'", [owner.orgId]);
-    const event = { id: row.id, type: row.type, orgId: owner.orgId, occurredAt: row.occurred_at.toISOString(), payload: row.payload } as DomainEvent;
+    const event = (await domainEvents(h, owner.orgId, 'person.created'))[0]!;
     const enqueue = h.messenger.enqueue;
     let calls = 0;
     h.messenger.enqueue = async (tx, orgId, m) => {

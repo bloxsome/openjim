@@ -132,6 +132,9 @@ const OUTCOMES: Array<[FailedRenewal['outcome'], string]> = [
   ['void', 'Membership canceled before it was paid'],
 ];
 const ordinal = (n: number) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`);
+const outcomeLabel = (f: FailedRenewal) => (f.outcome === 'retry' ? `Paid on the ${ordinal(f.attempt)} retry` : OUTCOMES.find(([o]) => o === f.outcome)![1]);
+/** Retries in the order of the attempt that was paid, then the other outcomes in theirs. */
+const outcomeRank = (f: FailedRenewal) => (f.outcome === 'retry' ? f.attempt : 1000 + OUTCOMES.findIndex(([o]) => o === f.outcome));
 
 const AGES: Array<[label: string, from: number, to: number]> = [
   ['Up to 7 days', 0, 7],
@@ -272,16 +275,14 @@ export const revenueReport: ReportDefinition = {
 
     async recovery(ctx) {
       const failed = await failedRenewals(ctx);
-      const label = (f: FailedRenewal) => (f.outcome === 'retry' ? `Paid on the ${ordinal(f.attempt)} retry` : OUTCOMES.find(([o]) => o === f.outcome)![1]);
-      const rank = (f: FailedRenewal) => (f.outcome === 'retry' ? f.attempt : 1000 + OUTCOMES.findIndex(([o]) => o === f.outcome));
       return {
         title: 'Failed renewals and what became of them',
         note: 'Renewals whose first charge failed in the period, as they stand now. Retries by staff or by a member who changed card count like the automatic ones.',
         chart: { type: 'bars', y: ['count'] },
         columns: [column('outcome', 'Outcome'), CURRENCY, column('count', 'Renewals', 'count'), column('share', 'Share', 'percent'), column('amount', 'Amount', 'money')],
         rows: failed
-          .toSorted((a, b) => a.currency.localeCompare(b.currency) || rank(a) - rank(b))
-          .map((f) => ({ outcome: label(f), currency: f.currency, count: f.count, share: f.count / sum(failed.filter((o) => o.currency === f.currency), (o) => o.count), amount: f.amount })),
+          .toSorted((a, b) => a.currency.localeCompare(b.currency) || outcomeRank(a) - outcomeRank(b))
+          .map((f) => ({ outcome: outcomeLabel(f), currency: f.currency, count: f.count, share: f.count / sum(failed.filter((o) => o.currency === f.currency), (o) => o.count), amount: f.amount })),
       };
     },
 

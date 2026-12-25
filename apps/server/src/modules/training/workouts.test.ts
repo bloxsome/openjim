@@ -1,16 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { addDays, localDate, weekdayOf } from '../../lib/time.js';
-import { addMemberWithAccount, addStaff, registerOwner, startHarness, type Actor, type Harness } from '../../test/harness.js';
-import { caller, eventsOf, time, trainingGym, type TrainingGym, type Workout } from '../../test/training.js';
+import { addMemberWithAccount, addStaff, registerOwner, harnessForFile, eventsOf, caller, type Actor } from '../../test/harness.js';
+import { time, trainingGym, type TrainingGym, type Workout } from '../../test/training.js';
 
-let h: Harness;
-let call: ReturnType<typeof caller>;
-beforeAll(async () => {
-  h = await startHarness();
-  call = caller(h);
-});
-afterAll(() => h.close());
+const h = harnessForFile();
+const call = caller(h);
 
 const week = (g: TrainingGym, actor: Actor, base = g.at) => call(actor, 'GET', `${base}/workouts?from=${g.day(-7)}&to=${g.day(14)}`);
 

@@ -114,6 +114,50 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
     );
   }
 
+  return (
+    <StaffContext.Provider value={staff}>
+      <Frame
+        staff={staff}
+        menuOpen={menuOpen}
+        onMenu={setMenuOpen}
+        searching={searching}
+        onSearch={setSearching}
+        onOrg={(id) => {
+          window.localStorage.setItem(ORG_STORAGE_KEY, id);
+          setOrgId(id);
+          router.push('/');
+        }}
+        onSignOut={() => void signOut()}
+      >
+        {children}
+      </Frame>
+    </StaffContext.Provider>
+  );
+}
+
+/** The navigation, search and the account corner around a page: beside it on a wide screen, in the bar at the bottom on a phone. */
+function Frame({
+  staff,
+  menuOpen,
+  onMenu,
+  searching,
+  onSearch,
+  onOrg,
+  onSignOut,
+  children,
+}: {
+  staff: Staff;
+  menuOpen: boolean;
+  onMenu: (open: boolean) => void;
+  searching: boolean;
+  onSearch: (open: boolean) => void;
+  onOrg: (orgId: string) => void;
+  onSignOut: () => void;
+  children: ReactNode;
+}) {
+  const { me } = staff;
+  const pathname = usePathname();
+
   const viewer = { can: staff.can, coach: staff.membership.coach };
   const groups = groupsFor(viewer);
 
@@ -128,11 +172,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
           <select
             className="mt-1 block w-full rounded-md border border-border bg-surface px-2 py-1.5 text-sm text-text"
             value={staff.orgId}
-            onChange={(event) => {
-              window.localStorage.setItem(ORG_STORAGE_KEY, event.target.value);
-              setOrgId(event.target.value);
-              router.push('/');
-            }}
+            onChange={(event) => onOrg(event.target.value)}
           >
             {me.memberships.map((m) => (
               <option key={m.org.id} value={m.org.id}>
@@ -151,7 +191,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
           My membership
         </Link>
       )}
-      <button type="button" onClick={() => void signOut()} className="text-muted underline hover:text-text">
+      <button type="button" onClick={onSignOut} className="text-muted underline hover:text-text">
         Sign out
       </button>
       <p className="text-xs">
@@ -161,7 +201,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
   );
 
   return (
-    <StaffContext.Provider value={staff}>
+    <>
       <a
         href="#main-content"
         className="sr-only rounded-lg bg-text text-sm font-semibold text-surface focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-3 focus:py-2 focus:outline-2 focus:outline-offset-2 focus:outline-brand-ink"
@@ -172,13 +212,13 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
         {/* Phone: the gym and search on top; the areas are in the bar at the bottom. */}
         <header className={`sticky top-0 z-30 flex items-center gap-1 border-b border-border bg-surface py-1.5 pr-2 pl-4 ${roomy ? '' : 'md:hidden'}`}>
           <span className="min-w-0 flex-1 truncate font-semibold">{staff.org.name}</span>
-          <SearchButton compact onClick={() => setSearching(true)} />
+          <SearchButton compact onClick={() => onSearch(true)} />
           {roomy && (
             <button
               type="button"
               aria-haspopup="dialog"
               aria-expanded={menuOpen}
-              onClick={() => setMenuOpen(true)}
+              onClick={() => onMenu(true)}
               className="min-h-11 rounded-lg border border-border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
             >
               Menu
@@ -191,7 +231,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
             <p className="text-xs font-medium tracking-wide text-muted uppercase">OpenJim</p>
             <p className="mt-1 font-semibold break-words">{staff.org.name}</p>
           </div>
-          <SearchButton onClick={() => setSearching(true)} />
+          <SearchButton onClick={() => onSearch(true)} />
           <GroupedNav label="Main" groups={groups} pathname={pathname} />
           <div className="border-t border-border px-2.5 pt-3">{account}</div>
         </aside>
@@ -203,7 +243,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
           className={`min-w-0 flex-1 px-4 outline-none ${roomy ? 'py-4' : 'pt-6 pb-24 sm:px-8 sm:pt-8 md:pb-8'}`}
         >
           <div className={`mx-auto ${roomy ? 'max-w-7xl' : 'max-w-5xl'}`}>
-            {me.emailVerified === false && <ConfirmEmailNotice email={me.user.email} onConfirmed={() => void loadMe()} />}
+            {me.emailVerified === false && <ConfirmEmailNotice email={me.user.email} onConfirmed={() => void staff.reloadMe()} />}
             {children}
           </div>
         </main>
@@ -211,18 +251,18 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
 
       {!roomy && (
         <div className="md:hidden">
-          <BottomBar areas={shortcutsFor(groups)} pathname={pathname} moreOpen={menuOpen} onMore={() => setMenuOpen(true)} />
+          <BottomBar areas={shortcutsFor(groups)} pathname={pathname} moreOpen={menuOpen} onMore={() => onMenu(true)} />
         </div>
       )}
       {menuOpen && (
-        <Modal title="All areas" onClose={() => setMenuOpen(false)}>
+        <Modal title="All areas" onClose={() => onMenu(false)}>
           <GroupedNav label="All areas" groups={groups} pathname={pathname} tiles />
           <div className="mt-3 border-t border-border pt-4">{account}</div>
         </Modal>
       )}
       {searching && (
-        <CommandBar destinations={destinationsFor(viewer)} orgId={staff.orgId} searchPeople={staff.can('people.read')} onClose={() => setSearching(false)} />
+        <CommandBar destinations={destinationsFor(viewer)} orgId={staff.orgId} searchPeople={staff.can('people.read')} onClose={() => onSearch(false)} />
       )}
-    </StaffContext.Provider>
+    </>
   );
 }

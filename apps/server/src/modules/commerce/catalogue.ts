@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { CommerceRefusedError, type OutsideItem } from '@openjim/provider-kit';
+import type { api } from '@openjim/contracts';
+import { CommerceRefusedError, type OutsideItem, type OutsideVariant } from '@openjim/provider-kit';
 import { and, asc, eq, inArray, notInArray } from 'drizzle-orm';
+import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
 import { commerceLinks, commerceVariants, orgs, products, productVariants } from '../../db/schema.js';
 import { HttpError } from '../../lib/errors.js';
 import { isUniqueViolation, violatedConstraint } from '../../lib/pg.js';
 import { createProduct, listProducts, updateProduct, whoHasCode } from '../retail/catalogue.js';
+import { variantName } from '../retail/stock.js';
 import { holdSettings, type Sync } from './connection.js';
 import { Findings, note } from './log.js';
 import {
@@ -32,6 +35,7 @@ interface Agreed {
 }
 
 type Agree = Extract<Step, { do: 'agree' }>;
+type ProductFields = z.infer<typeof api.UpdateProductBody>;
 
 const toLink = ({ id, state, productId, externalId, name }: typeof commerceLinks.$inferSelect): Link => ({ id, state, productId, externalId, name });
 
@@ -132,6 +136,13 @@ async function takeOver(sync: Sync, step: Agree, findings: Findings): Promise<vo
   }
 }
 
+type Fields = Awaited<ReturnType<typeof fieldsOf>>;
+/** A product here that follows an item, and how it is under lock. */
+interface Own {
+  product: LocalProduct;
+  before: Fields;
+}
+
 async function takeOverIn(tx: Tx, { provider, connection }: Sync, { link, item, product, by }: Agree): Promise<void> {
   const { orgId } = connection;
   await holdSettings(tx, connection);
@@ -143,48 +154,9 @@ async function takeOverIn(tx: Tx, { provider, connection }: Sync, { link, item, 
 
   // Read again under lock: someone may be changing its tax or category right now.
   if (product) await tx.select({ id: products.id }).from(products).where(eq(products.id, product.id)).for('update');
-  const before = product && (await fieldsOf(tx, product.id));
+  const own = product && { product, before: await fieldsOf(tx, product.id) };
   const known = row ? await tx.select().from(commerceVariants).where(eq(commerceVariants.linkId, row.id)) : [];
-  const pairs = pairVariants(before?.variants ?? [], sold, new Map(known.map((k) => [k.externalId, k.variantId])));
-
-  const ownVariants = new Map(before?.variants.map((v) => [v.id, v]));
-  const [sibling] = before?.variants ?? [];
-  const variants = sold.map((v) => {
-    const variantId = pairs.get(v.id);
-    const own = variantId ? ownVariants.get(variantId) : undefined;
-    const priceAmount = v.price && v.price !== 'varies' ? v.price.amount : 0;
-    // Taxes, costs and warnings are OpenJim's own. A new variant is taxed like the ones it joins.
-    const kept = { taxRateId: own?.taxRateId ?? (own ? null : (sibling?.taxRateId ?? null)), costAmount: own?.costAmount ?? null, lowStockThreshold: own?.lowStockThreshold ?? null };
-    return { ...(variantId ? { id: variantId } : {}), ...optionsOf(v.name, own), sku: v.sku, barcode: v.barcode, priceAmount, ...kept };
-  });
-
-  let productId = product?.id;
-  let changes: string[] = [];
-  if (!active || !variants.length) {
-    // Put away there: only that is taken over, because the rest may be anything by now.
-    if (before?.active) {
-      await updateProduct(tx, orgId, productId!, { ...before, active: false });
-      changes = ['no longer on sale'];
-    }
-  } else {
-    const wanted = {
-      ...(before ?? { categoryId: null, allowOversell: false }),
-      name,
-      description: item!.description,
-      trackStock: isCounted(item!),
-      active: true,
-      variants,
-    };
-    if (!productId) productId = await createProduct(tx, orgId, wanted);
-    else {
-      const face = (f: typeof wanted): Face => faceOfProduct({ ...f, id: productId!, currency: '', variants: f.variants.map((v, i) => ({ ...v, id: v.id ?? `new-${i}` })) });
-      const [old, next] = [face(before!), face(wanted)];
-      if (!sameFace(old, next)) {
-        await updateProduct(tx, orgId, productId, wanted);
-        changes = differences(old, next, product!.currency);
-      }
-    }
-  }
+  const { productId, changes } = await follow(tx, orgId, item!, variantsOf(sold, own?.before.variants ?? [], new Map(known.map((k) => [k.externalId, k.variantId]))), own);
 
   const about = { productId, externalId: id };
   const there = provider.displayName;
@@ -193,10 +165,51 @@ async function takeOverIn(tx: Tx, { provider, connection }: Sync, { link, item, 
     .values({ ...(row ? { id: row.id } : {}), orgId, state: 'linked', productId: productId!, externalId: id, name })
     .onConflictDoUpdate({ target: commerceLinks.id, set: { state: 'linked', productId: productId!, name } })
     .returning();
-  if (active && variants.length) await linkVariants(tx, orgId, linked!.id, sold.map((v) => v.id), await activeVariantIds(tx, productId!));
+  if (active && sold.length) await linkVariants(tx, orgId, linked!.id, sold.map((v) => v.id), await activeVariantIds(tx, productId!));
   if (!product) await note(tx, orgId, 'catalogue', `Added ${name} from ${there}.`, about);
   else if (!row || row.state !== 'linked') await note(tx, orgId, 'catalogue', `Linked ${product.name} with ${name} in ${there}${by ? `, which has the same ${by === 'reference' ? 'mark' : by}` : ''}.`, about);
   if (changes.length) await note(tx, orgId, 'catalogue', `Changed ${product!.name} to how it is in ${there}: ${changes.join(', ')}.`, about);
+}
+
+/** The variants an item is sold in, as the form for a product sends them. `known` maps outside ids to variants linked earlier. */
+function variantsOf(sold: OutsideVariant[], before: Fields['variants'], known: Map<string, string>): ProductFields['variants'] {
+  const pairs = pairVariants(before, sold, known);
+  const ownVariants = new Map(before.map((v) => [v.id, v]));
+  const [sibling] = before;
+  return sold.map((v) => {
+    const variantId = pairs.get(v.id);
+    const own = variantId ? ownVariants.get(variantId) : undefined;
+    const priceAmount = v.price && v.price !== 'varies' ? v.price.amount : 0;
+    // Taxes, costs and warnings are OpenJim's own. A new variant is taxed like the ones it joins.
+    const kept = { taxRateId: own?.taxRateId ?? (own ? null : (sibling?.taxRateId ?? null)), costAmount: own?.costAmount ?? null, lowStockThreshold: own?.lowStockThreshold ?? null };
+    return { ...(variantId ? { id: variantId } : {}), ...optionsOf(v.name, own), sku: v.sku, barcode: v.barcode, priceAmount, ...kept };
+  });
+}
+
+/** Make the product here what the item is, or add it. Returns its id, and in words what was changed about one that was here already. */
+async function follow(tx: Tx, orgId: string, item: OutsideItem, variants: ProductFields['variants'], own: Own | undefined): Promise<{ productId: string | undefined; changes: string[] }> {
+  const productId = own?.product.id;
+  if (!item.active || !variants.length) {
+    // Put away there: only that is taken over, because the rest may be anything by now.
+    if (!own?.before.active) return { productId, changes: [] };
+    await updateProduct(tx, orgId, own.product.id, { ...own.before, active: false });
+    return { productId, changes: ['no longer on sale'] };
+  }
+  const wanted = {
+    ...(own?.before ?? { categoryId: null, allowOversell: false }),
+    name: item.name,
+    description: item.description,
+    trackStock: isCounted(item),
+    active: true,
+    variants,
+  };
+  if (!own) return { productId: await createProduct(tx, orgId, wanted), changes: [] };
+  const { product } = own;
+  const face = (f: ProductFields): Face => faceOfProduct({ ...f, id: product.id, currency: '', variants: f.variants.map((v, i) => ({ ...v, id: v.id ?? `new-${i}` })) });
+  const [old, next] = [face(own.before), face(wanted)];
+  if (sameFace(old, next)) return { productId, changes: [] };
+  await updateProduct(tx, orgId, product.id, wanted);
+  return { productId, changes: differences(old, next, product.currency) };
 }
 
 /** In the order they were saved in, which is the order they were given in. */
@@ -215,7 +228,7 @@ async function addVariants(tx: Tx, orgId: string, linkId: string, pairs: { exter
   const fresh = pairs.filter((p) => !isKnown(p));
   if (!fresh.length) return;
   await tx.delete(commerceVariants).where(and(eq(commerceVariants.linkId, linkId), inArray(commerceVariants.variantId, fresh.map((p) => p.variantId))));
-  await tx.insert(commerceVariants).values(fresh.map((p) => ({ orgId, linkId, ...p })));
+  await tx.insert(commerceVariants).values(fresh.map(({ externalId, variantId }) => ({ orgId, linkId, externalId, variantId })));
 }
 
 // The other side follows -----------------------------------------------------------
@@ -230,7 +243,7 @@ async function write(sync: Sync, step: Agree, findings: Findings): Promise<void>
   const ready = await db.withOrg(orgId, async (tx) => {
     await holdSettings(tx, connection);
     const [row] = await tx.select().from(commerceLinks).where(eq(commerceLinks.productId, product.id));
-    if (row?.state === 'excluded' || row?.id !== step.link?.id) return undefined;
+    if (row?.state === 'excluded' || row?.id !== step.link?.id) return;
     if (row) {
       const known = await tx.select().from(commerceVariants).where(eq(commerceVariants.linkId, row.id));
       const gone = known.filter((k) => !product.variants.some((v) => v.id === k.variantId)).map((k) => k.variantId);
@@ -259,7 +272,7 @@ async function write(sync: Sync, step: Agree, findings: Findings): Promise<void>
   const input = (v: LocalVariant, active: boolean) => ({
     ...(externalOf.has(v.id) ? { id: externalOf.get(v.id)! } : {}),
     reference: v.id,
-    name: [v.size, v.color].filter(Boolean).join(', ') || null,
+    name: variantName(v),
     sku: v.sku,
     barcode: v.barcode,
     price: { amount: v.priceAmount, currency: product.currency },

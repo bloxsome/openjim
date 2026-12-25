@@ -17,12 +17,14 @@ const monthStart = (date: string) => `${date.slice(0, 7)}-01`;
 const daysInMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
 export const monthEnd = (date: string) => `${date.slice(0, 7)}-${daysInMonth(Number(date.slice(0, 4)), Number(date.slice(5, 7)))}`;
 
+/** Months since year 0, so that months of different years can be subtracted. */
+const monthIndex = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
+
 /** The same day of another month, or that month's last day if it is shorter. */
 export function addMonths(date: string, months: number): string {
-  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
-  const index = year * 12 + month - 1 + months;
+  const index = monthIndex(date) - 1 + months;
   const [y, m] = [Math.floor(index / 12), (index % 12) + 1];
-  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(Math.min(day, daysInMonth(y, m))).padStart(2, '0')}`;
+  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(Math.min(Number(date.slice(8, 10)), daysInMonth(y, m))).padStart(2, '0')}`;
 }
 
 const lengthOf = ({ from, to }: DateRange) => daysBetween(from, to) + 1;
@@ -66,8 +68,7 @@ export function resolveRange(query: { period?: ReportPeriod | undefined; from?: 
  */
 export function previousRange(range: DateRange): DateRange {
   if (range.from !== monthStart(range.from)) return { from: addDays(range.from, -lengthOf(range)), to: addDays(range.from, -1) };
-  const index = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
-  const months = index(range.to) - index(range.from) + 1;
+  const months = monthIndex(range.to) - monthIndex(range.from) + 1;
   const to = addMonths(range.to, -months);
   return { from: addMonths(range.from, -months), to: range.to === monthEnd(range.to) ? monthEnd(to) : to };
 }

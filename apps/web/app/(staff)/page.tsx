@@ -9,52 +9,16 @@ import { Definitions, FigureTile, PeriodNote } from '@/components/reports';
 import { dayKey, formatDate, formatDateRange, formatDayTime, formatTime, fullName, todayIn, zoneNote } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
+import { isKeyOf } from './choice';
 import { Badge, Card, EmptyState, ErrorNote, LinkButton, LoadError, Loading, Notice, PageHeader, Select, Table, Td, Th } from '../ui';
 
 const PEOPLE_PAGE = 200;
 const INVOICE_PAGE = 500;
 
 export default function DashboardPage() {
-  const { org, orgId, me, can, timezone } = useStaff();
-  const path = { orgId };
-
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path } }), [orgId]);
-
-  // A day and a half either side of now covers "today" in every time zone.
-  const range = useMemo(() => {
-    const now = Date.now();
-    return { from: new Date(now - 36 * 3_600_000).toISOString(), to: new Date(now + 36 * 3_600_000).toISOString() };
-  }, []);
-  const sessions = useLoad<ClassSession[]>(() => api.GET('/v1/orgs/{orgId}/class-sessions', { params: { path, query: range } }), [orgId, range]);
-
-  const showBilling = can('billing.read');
-  const openInvoices = useLoad<Invoice[]>(
-    showBilling ? () => api.GET('/v1/orgs/{orgId}/invoices', { params: { path, query: { status: 'open', limit: INVOICE_PAGE } } }) : null,
-    [orgId, showBilling],
-  );
-
-  const showPeople = can('people.read');
-  const people = useLoad<Person[]>(
-    showPeople ? () => api.GET('/v1/orgs/{orgId}/people', { params: { path, query: { limit: PEOPLE_PAGE } } }) : null,
-    [orgId, showPeople],
-  );
-
-  const leads = useLoad<LeadSummary>(
-    showPeople ? () => api.GET('/v1/orgs/{orgId}/leads/summary', { params: { path } }) : null,
-    [orgId, showPeople],
-  );
-
+  const { org, orgId, me, can } = useStaff();
+  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path: { orgId } } }), [orgId]);
   const places = useMemo(() => new Map((locations.data ?? []).map((l) => [l.id, l])), [locations.data]);
-  const today = (sessions.data ?? []).filter((s) => dayKey(s.startsAt, s.timezone) === todayIn(s.timezone));
-
-  const recent = useMemo(
-    () => [...(people.data ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5),
-    [people.data],
-  );
-
-  const open = openInvoices.data ?? [];
-  const failed = open.filter((i) => i.attemptCount > 0);
-  const count = (n: number) => (open.length >= INVOICE_PAGE ? `${n}+` : String(n));
 
   return (
     <>
@@ -69,121 +33,156 @@ export default function DashboardPage() {
         {Object.values(REPORTS).some((r) => can(r.permission)) && <MainFigures orgId={orgId} />}
         {can('schedule.manage') && <CoachGaps places={places} />}
         {can('coach.manage') && <PendingTimeOff />}
-        {showPeople && leads.data && (leads.data.stages.new > 0 || leads.data.due > 0) && (
-          <Card title="Leads" actions={<LinkButton href="/leads" small>All leads</LinkButton>}>
-            <ul className="grid grid-cols-2 gap-4">
-              <li>
-                <Link href="/leads?show=new" className="block text-sm text-brand-ink underline">
-                  New leads
-                </Link>
-                <span className="text-3xl font-semibold">{leads.data.stages.new}</span>
-              </li>
-              <li>
-                <Link href="/leads?show=due" className="block text-sm text-brand-ink underline">
-                  Follow-ups due
-                </Link>
-                <span className={`text-3xl font-semibold ${leads.data.due > 0 ? 'text-danger' : ''}`}>{leads.data.due}</span>
-              </li>
-            </ul>
-          </Card>
-        )}
-
-        <Card title="Today’s classes" actions={<LinkButton href="/schedule" small>Open schedule</LinkButton>}>
-          <ErrorNote>{sessions.error ?? locations.error}</ErrorNote>
-          {!sessions.data && !sessions.error && <Loading />}
-          {sessions.data && today.length === 0 && (
-            <p className="text-sm text-muted">No classes are scheduled for today. Add classes from the Schedule page.</p>
-          )}
-          {today.length > 0 && (
-            <Table
-              caption="Classes today"
-              head={
-                <>
-                  <Th>Time</Th>
-                  <Th>Class</Th>
-                  <Th>Location</Th>
-                  <Th>Coach</Th>
-                  <Th>Booked</Th>
-                  <Th>Waitlist</Th>
-                </>
-              }
-            >
-              {today.map((s) => {
-                const location = places.get(s.locationId);
-                return (
-                  <tr key={s.id}>
-                    <Td className="whitespace-nowrap">
-                      {formatTime(s.startsAt, s.timezone)}
-                      <span className="text-xs text-muted">{zoneNote(s.startsAt, s.timezone)}</span>
-                    </Td>
-                    <Td>
-                      <Link href={`/schedule/sessions/${s.id}`} className="font-medium text-brand-ink underline">
-                        {s.name}
-                      </Link>{' '}
-                      {s.status === 'canceled' && <Badge tone="bad">Canceled</Badge>}
-                    </Td>
-                    <Td>{location?.name ?? '—'}</Td>
-                    <Td>
-                      <CoachState session={s} />
-                    </Td>
-                    <Td>
-                      {s.bookedCount} / {s.capacity}
-                    </Td>
-                    <Td>{s.waitlistCount}</Td>
-                  </tr>
-                );
-              })}
-            </Table>
-          )}
-        </Card>
-
+        {can('people.read') && <LeadsToAnswer />}
+        <TodaysClasses places={places} locationsError={locations.error} />
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {showBilling && (
-            <Card title="Invoices to collect" actions={<LinkButton href="/billing?status=open" small>Open billing</LinkButton>}>
-              <ErrorNote>{openInvoices.error}</ErrorNote>
-              {!openInvoices.data && !openInvoices.error && <Loading />}
-              {openInvoices.data && (
-                <dl className="grid grid-cols-2 gap-4">
-                  <div>
-                    <dt className="text-sm text-muted">Open invoices</dt>
-                    <dd className="text-3xl font-semibold">{count(open.length)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-sm text-muted">Past due (a charge has failed)</dt>
-                    <dd className={`text-3xl font-semibold ${failed.length > 0 ? 'text-danger' : ''}`}>{count(failed.length)}</dd>
-                  </div>
-                </dl>
-              )}
-            </Card>
-          )}
-
-          {showPeople && (
-            <Card title="Recent sign-ups" actions={<LinkButton href="/people" small>All people</LinkButton>}>
-              <ErrorNote>{people.error}</ErrorNote>
-              {!people.data && !people.error && <Loading />}
-              {people.data && recent.length === 0 && (
-                <p className="text-sm text-muted">Nobody yet. Add a person from the People page, or share your join link from Settings.</p>
-              )}
-              {recent.length > 0 && (
-                <ul className="divide-y divide-border">
-                  {recent.map((p) => (
-                    <li key={p.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                      <Link href={`/people/${p.id}`} className="min-w-0 truncate font-medium text-brand-ink underline">
-                        {fullName(p)}
-                      </Link>
-                      <span className="shrink-0 text-muted">{formatDate(p.createdAt, timezone)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {people.data && people.data.length >= PEOPLE_PAGE && (
-                <p className="mt-3 text-xs text-muted">Taken from the first {PEOPLE_PAGE} profiles by name; newer ones beyond that are not shown here.</p>
-              )}
-            </Card>
-          )}
+          {can('billing.read') && <InvoicesToCollect />}
+          {can('people.read') && <RecentSignUps />}
         </div>
       </div>
     </>
+  );
+}
+
+/** New leads and follow-ups that are due. Absent while there are neither. */
+function LeadsToAnswer() {
+  const { orgId } = useStaff();
+  const leads = useLoad<LeadSummary>(() => api.GET('/v1/orgs/{orgId}/leads/summary', { params: { path: { orgId } } }), [orgId]);
+  if (!leads.data || (leads.data.stages.new === 0 && leads.data.due === 0)) return null;
+  return (
+    <Card title="Leads" actions={<LinkButton href="/leads" small>All leads</LinkButton>}>
+      <ul className="grid grid-cols-2 gap-4">
+        <li>
+          <Link href="/leads?show=new" className="block text-sm text-brand-ink underline">
+            New leads
+          </Link>
+          <span className="text-3xl font-semibold">{leads.data.stages.new}</span>
+        </li>
+        <li>
+          <Link href="/leads?show=due" className="block text-sm text-brand-ink underline">
+            Follow-ups due
+          </Link>
+          <span className={`text-3xl font-semibold ${leads.data.due > 0 ? 'text-danger' : ''}`}>{leads.data.due}</span>
+        </li>
+      </ul>
+    </Card>
+  );
+}
+
+function TodaysClasses({ places, locationsError }: { places: Map<string, Location>; locationsError: string | undefined }) {
+  const { orgId } = useStaff();
+  // A day and a half either side of now covers "today" in every time zone.
+  const range = useMemo(() => {
+    const now = Date.now();
+    return { from: new Date(now - 36 * 3_600_000).toISOString(), to: new Date(now + 36 * 3_600_000).toISOString() };
+  }, []);
+  const sessions = useLoad<ClassSession[]>(() => api.GET('/v1/orgs/{orgId}/class-sessions', { params: { path: { orgId }, query: range } }), [orgId, range]);
+  const today = (sessions.data ?? []).filter((s) => dayKey(s.startsAt, s.timezone) === todayIn(s.timezone));
+  return (
+    <Card title="Today’s classes" actions={<LinkButton href="/schedule" small>Open schedule</LinkButton>}>
+      <ErrorNote>{sessions.error ?? locationsError}</ErrorNote>
+      {!sessions.data && !sessions.error && <Loading />}
+      {sessions.data && today.length === 0 && (
+        <p className="text-sm text-muted">No classes are scheduled for today. Add classes from the Schedule page.</p>
+      )}
+      {today.length > 0 && (
+        <Table
+          caption="Classes today"
+          head={
+            <>
+              <Th>Time</Th>
+              <Th>Class</Th>
+              <Th>Location</Th>
+              <Th>Coach</Th>
+              <Th>Booked</Th>
+              <Th>Waitlist</Th>
+            </>
+          }
+        >
+          {today.map((s) => {
+            const location = places.get(s.locationId);
+            return (
+              <tr key={s.id}>
+                <Td className="whitespace-nowrap">
+                  {formatTime(s.startsAt, s.timezone)}
+                  <span className="text-xs text-muted">{zoneNote(s.startsAt, s.timezone)}</span>
+                </Td>
+                <Td>
+                  <Link href={`/schedule/sessions/${s.id}`} className="font-medium text-brand-ink underline">
+                    {s.name}
+                  </Link>{' '}
+                  {s.status === 'canceled' && <Badge tone="bad">Canceled</Badge>}
+                </Td>
+                <Td>{location?.name ?? '—'}</Td>
+                <Td>
+                  <CoachState session={s} />
+                </Td>
+                <Td>
+                  {s.bookedCount} / {s.capacity}
+                </Td>
+                <Td>{s.waitlistCount}</Td>
+              </tr>
+            );
+          })}
+        </Table>
+      )}
+    </Card>
+  );
+}
+
+function InvoicesToCollect() {
+  const { orgId } = useStaff();
+  const openInvoices = useLoad<Invoice[]>(() => api.GET('/v1/orgs/{orgId}/invoices', { params: { path: { orgId }, query: { status: 'open', limit: INVOICE_PAGE } } }), [orgId]);
+  const open = openInvoices.data ?? [];
+  const failed = open.filter((i) => i.attemptCount > 0);
+  const count = (n: number) => (open.length >= INVOICE_PAGE ? `${n}+` : String(n));
+  return (
+    <Card title="Invoices to collect" actions={<LinkButton href="/billing?status=open" small>Open billing</LinkButton>}>
+      <ErrorNote>{openInvoices.error}</ErrorNote>
+      {!openInvoices.data && !openInvoices.error && <Loading />}
+      {openInvoices.data && (
+        <dl className="grid grid-cols-2 gap-4">
+          <div>
+            <dt className="text-sm text-muted">Open invoices</dt>
+            <dd className="text-3xl font-semibold">{count(open.length)}</dd>
+          </div>
+          <div>
+            <dt className="text-sm text-muted">Past due (a charge has failed)</dt>
+            <dd className={`text-3xl font-semibold ${failed.length > 0 ? 'text-danger' : ''}`}>{count(failed.length)}</dd>
+          </div>
+        </dl>
+      )}
+    </Card>
+  );
+}
+
+function RecentSignUps() {
+  const { orgId, timezone } = useStaff();
+  const people = useLoad<Person[]>(() => api.GET('/v1/orgs/{orgId}/people', { params: { path: { orgId }, query: { limit: PEOPLE_PAGE } } }), [orgId]);
+  const recent = useMemo(() => [...(people.data ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5), [people.data]);
+  return (
+    <Card title="Recent sign-ups" actions={<LinkButton href="/people" small>All people</LinkButton>}>
+      <ErrorNote>{people.error}</ErrorNote>
+      {!people.data && !people.error && <Loading />}
+      {people.data && recent.length === 0 && (
+        <p className="text-sm text-muted">Nobody yet. Add a person from the People page, or share your join link from Settings.</p>
+      )}
+      {recent.length > 0 && (
+        <ul className="divide-y divide-border">
+          {recent.map((p) => (
+            <li key={p.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+              <Link href={`/people/${p.id}`} className="min-w-0 truncate font-medium text-brand-ink underline">
+                {fullName(p)}
+              </Link>
+              <span className="shrink-0 text-muted">{formatDate(p.createdAt, timezone)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {people.data && people.data.length >= PEOPLE_PAGE && (
+        <p className="mt-3 text-xs text-muted">Taken from the first {PEOPLE_PAGE} profiles by name; newer ones beyond that are not shown here.</p>
+      )}
+    </Card>
   );
 }
 
@@ -253,7 +252,7 @@ function MainFigures({ orgId }: { orgId: string }) {
           How the gym is doing
         </h2>
         <div className="w-44">
-          <Select label="Period" value={period} onChange={(e) => setPeriod(e.target.value as ReportPeriod)}>
+          <Select label="Period" value={period} onChange={(e) => isKeyOf(REPORT_PERIODS, e.target.value) && setPeriod(e.target.value)}>
             {Object.entries(REPORT_PERIODS).map(([key, label]) => (
               <option key={key} value={key}>
                 {label}
@@ -272,7 +271,7 @@ function MainFigures({ orgId }: { orgId: string }) {
               <FigureTile key={`${tile.metric} ${tile.currency}`} tile={tile} href={`/reports/${tile.report}?period=${period}`} explain={false} />
             ))}
           </dl>
-          <Definitions columns={data.tiles.map((t) => ({ key: t.metric, ...t }))} />
+          <Definitions columns={data.tiles.map((t) => ({ key: t.metric, label: t.label, definition: t.definition }))} />
         </div>
       )}
     </section>

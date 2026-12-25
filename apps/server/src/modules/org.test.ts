@@ -1,19 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addMemberWithAccount, addStaff, registerOwner, startHarness, type Actor, type Harness } from '../test/harness.js';
+import { describe, expect, it } from 'vitest';
+import { addMemberWithAccount, addStaff, registerOwner, harnessForFile, eventsOf, orgCaller, type Actor } from '../test/harness.js';
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(() => h.close());
+const h = harnessForFile();
 
-const call = (actor: Actor, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, payload?: object) =>
-  h.app.inject({ method, url: `/v1/orgs/${actor.orgId}${path}`, headers: actor.headers, ...(payload ? { payload } : {}) });
+const call = orgCaller(h);
 
 type Role = { id: string; name: string; permissions: string[] };
 const rolesOf = async (actor: Actor) => Object.fromEntries(((await call(actor, 'GET', '/roles')).json() as Role[]).map((r) => [r.name, r]));
-const eventsOf = async (orgId: string, type: string) =>
-  (await h.db.pool.query('select payload from outbox_events where org_id = $1 and type = $2 order by occurred_at', [orgId, type])).rows.map((r) => r.payload);
 
 describe('gym details', () => {
   it('renames the gym, for those allowed to', async () => {
@@ -22,7 +15,7 @@ describe('gym details', () => {
     expect((await call(coach, 'PATCH', '', { name: 'Mine now' })).statusCode).toBe(403);
     expect((await call(owner, 'PATCH', '', { name: 'Steel Works' })).json()).toMatchObject({ name: 'Steel Works', slug: owner.slug });
     expect((await call(coach, 'GET', '')).json().name).toBe('Steel Works');
-    expect(await eventsOf(owner.orgId, 'org.updated')).toEqual([{ orgId: owner.orgId, name: 'Steel Works' }]);
+    expect(await eventsOf(h, owner.orgId, 'org.updated')).toEqual([{ orgId: owner.orgId, name: 'Steel Works' }]);
   });
 
   it('changes only what was sent of a location, and only its own', async () => {
@@ -31,7 +24,7 @@ describe('gym details', () => {
     expect((await call(owner, 'PATCH', `/locations/${id}`, { timezone: 'America/Denver' })).json()).toMatchObject({ name: 'Main', timezone: 'America/Denver' });
     expect((await call(owner, 'PATCH', `/locations/${id}`, { name: 'North' })).json()).toMatchObject({ name: 'North', timezone: 'America/Denver' });
     expect((await call(other, 'PATCH', `/locations/${id}`, { name: 'Taken' })).statusCode).toBe(404);
-    expect(await eventsOf(owner.orgId, 'location.updated')).toHaveLength(2);
+    expect(await eventsOf(h, owner.orgId, 'location.updated')).toHaveLength(2);
   });
 });
 
@@ -74,7 +67,7 @@ describe('changing someone’s role', () => {
     expect((await change(sam, sam.userId, 'Admin')).statusCode).toBe(403);
     expect((await change(owner, sam.userId, 'Admin')).json()).toMatchObject({ user: { id: sam.userId, name: 'Sam Staff' }, roleId: roles.Admin!.id });
     expect((await call(sam, 'POST', '/locations', { name: 'X', timezone: 'UTC' })).statusCode).toBe(201);
-    expect(await eventsOf(owner.orgId, 'member.role_changed')).toEqual([{ userId: sam.userId, roleId: roles.Admin!.id }]);
+    expect(await eventsOf(h, owner.orgId, 'member.role_changed')).toEqual([{ userId: sam.userId, roleId: roles.Admin!.id }]);
     // An admin may manage people, but not the owner.
     const demoted = await change(sam, owner.userId, 'Coach');
     expect(demoted.statusCode).toBe(403);
@@ -163,7 +156,7 @@ describe('taking someone off the staff', () => {
     expect((await call(sam, 'GET', '')).statusCode).toBe(404);
     expect((await h.app.inject({ url: '/v1/me', headers: sam.headers })).json().memberships).toEqual([]);
     expect((await call(owner, 'DELETE', `/members/${sam.userId}`)).statusCode).toBe(404);
-    expect(await eventsOf(owner.orgId, 'member.removed')).toEqual([{ userId: sam.userId }]);
+    expect(await eventsOf(h, owner.orgId, 'member.removed')).toEqual([{ userId: sam.userId }]);
 
     const session = async (id: string) => (await call(owner, 'GET', `/class-sessions/${id}`)).json();
     expect((await session(planned.id)).coachIssues).toMatchObject([{ userId: sam.userId, kind: 'inactive' }]);

@@ -2,7 +2,7 @@ import { newEmail } from '../support/gym.ts';
 import { linkSentTo } from '../support/outbox.ts';
 import { expect, expectNoSidewaysScroll, test } from '../support/test.ts';
 import { nextTime, wallClock } from '../support/time.ts';
-import { item } from '../support/web.ts';
+import { item, PHONE } from '../support/web.ts';
 
 const NEW_YORK = 'America/New_York';
 const TOKYO = 'Asia/Tokyo';
@@ -21,7 +21,7 @@ test('a browser in Tokyo shows members, guests and staff a New York gym’s clas
   await gym.book(session.id, mia.personId);
 
   const member = await open(mia, TOKYO);
-  await member.setViewportSize({ width: 390, height: 844 });
+  await member.setViewportSize(PHONE);
   await member.goto('/member');
   await expect(member.getByRole('list', { name: 'My upcoming classes' })).toContainText(new RegExp(`${day}, 6:30 PM E[SD]T`));
   await expect(member.getByRole('list', { name: 'Classes to book' })).toContainText(new RegExp(`${day}, 6:30 PM E[SD]T`));

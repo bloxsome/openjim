@@ -6,7 +6,7 @@ import { emit } from '../../events/outbox.js';
 import { idFrom } from '../../lib/crypto.js';
 import { conflict } from '../../lib/errors.js';
 import type { InvoiceRow, PaymentRow } from './invoices.js';
-import { applySwitch, chargingSwitch, failSwitch } from './plan-switches.js';
+import { applySwitch, chargingSwitch, failSwitch, type SwitchRow } from './plan-switches.js';
 import { releaseSale } from '../retail/stock.js';
 import { account, findProvider, type BillingDeps } from './provider.js';
 import { activateSubscription, emitRenewed, endSubscription, hasEnded, isFirstInvoice, lockInvoice, payInvoice, type SubscriptionRow } from './subscriptions.js';
@@ -68,6 +68,8 @@ export const DECLINE_MESSAGES: Record<DeclineReason, string> = {
   amount_refused: 'The payment provider does not accept this amount for this payment method. Nothing was charged. Pay another way',
   unknown: 'The payment failed',
 };
+
+const isDeclineReason = (reason: string): reason is DeclineReason => Object.hasOwn(DECLINE_MESSAGES, reason);
 
 /** A charge that has been written down and is ready to be sent to the provider. */
 export interface Attempt {
@@ -134,6 +136,17 @@ export async function interruptedAttempt(tx: Tx, invoice: InvoiceRow): Promise<A
     .from(payments)
     .where(and(eq(payments.invoiceId, invoice.id), eq(payments.status, 'pending'), isNull(payments.providerPaymentId)));
   return payment && toAttempt(payment, invoice);
+}
+
+/** Why a charge of this invoice was declined, if one was. */
+export async function declineOf(tx: Tx, invoiceId: string): Promise<DeclineReason | undefined> {
+  const [failed] = await tx
+    .select({ reason: payments.failureReason })
+    .from(payments)
+    .where(and(eq(payments.invoiceId, invoiceId), eq(payments.status, 'failed')));
+  if (!failed?.reason) return undefined;
+  // The column is text. What `applyPaymentOutcome` wrote there is a reason; anything else is a failure all the same.
+  return isDeclineReason(failed.reason) ? failed.reason : 'unknown';
 }
 
 /** Whether a charge of this invoice was accepted and its money is still on its way. */
@@ -215,6 +228,17 @@ export async function collect(deps: BillingDeps, attempt: Attempt, now: Date): P
   return result;
 }
 
+/** A payment that waits for its outcome, with its invoice and membership locked. */
+interface PendingCharge {
+  payment: PaymentRow;
+  invoice: InvoiceRow;
+  sub: SubscriptionRow | undefined;
+  /** The provider's first word on this payment; a webhook may bring it before the direct answer is recorded. */
+  firstReport: boolean;
+  /** The change of plan this invoice pays for, if it is one. */
+  switching: SwitchRow | undefined;
+}
+
 /**
  * Record the outcome of a charge, from the provider's direct answer ('charge')
  * or from its webhook. Safe to call any number of times with the same outcome:
@@ -230,40 +254,41 @@ export async function applyPaymentOutcome(tx: Tx, paymentId: string, outcome: Ch
   if (!locked || !payment) return;
   const lateFromReader = payment.status === 'failed' && payment.tender === 'reader' && outcome.status === 'succeeded';
   if (payment.status !== 'pending' && !lateFromReader) return;
-  // The provider's first word on this payment; a webhook may bring it before the direct answer is recorded.
   const firstReport = payment.providerPaymentId === null;
   if (via === 'charge' && !firstReport) return;
   const { invoice, sub } = locked;
-  const open = invoice.status === 'open';
   const change = sub && (await chargingSwitch(tx, sub.id));
-  const switching = change?.invoiceId === invoice.id ? change : undefined;
-  const renewal = sub !== undefined && !isFirstInvoice(invoice, sub) && !switching;
+  const charge = { payment, invoice, sub, firstReport, switching: change?.invoiceId === invoice.id ? change : undefined };
+  if (outcome.status === 'failed') await chargeFailed(tx, charge, outcome, now);
+  else await chargeAccepted(tx, charge, outcome, now);
+}
 
-  if (outcome.status === 'failed') {
-    await tx
-      .update(payments)
-      .set({ status: 'failed', failureReason: outcome.reason, providerPaymentId: payment.providerPaymentId ?? outcome.providerPaymentId ?? null })
-      .where(eq(payments.id, payment.id));
-    if (!open) return;
-    if (switching) {
-      // Nothing was switched, so nothing is owed.
-      await announceFailure(tx, invoice, outcome.reason, false, now);
-      await tx.update(invoices).set({ status: 'void', nextAttemptAt: null }).where(eq(invoices.id, invoice.id));
-      await failSwitch(tx, switching.id);
-    } else if (payment.methodChangedBy) {
-      // Somebody tried another card. The schedule goes on as if they had not.
-      await emitFailure(tx, invoice, outcome.reason, invoice.nextAttemptAt !== null);
-    } else if (sub) await failInvoice(tx, invoice, sub, outcome.reason, now);
-    // At a card reader the buyer waits for the outcome. A bank debit that is accepted lets them walk out with the goods.
-    else await failSaleInvoice(tx, invoice, outcome.reason, invoice.attemptCount > 1 || (!firstReport && payment.tender !== 'reader'), now);
-    return;
-  }
+async function chargeFailed(tx: Tx, { payment, invoice, sub, firstReport, switching }: PendingCharge, outcome: Extract<ChargeResult, { status: 'failed' }>, now: Date): Promise<void> {
+  await tx
+    .update(payments)
+    .set({ status: 'failed', failureReason: outcome.reason, providerPaymentId: payment.providerPaymentId ?? outcome.providerPaymentId ?? null })
+    .where(eq(payments.id, payment.id));
+  if (invoice.status !== 'open') return;
+  if (switching) {
+    // Nothing was switched, so nothing is owed.
+    await announceFailure(tx, invoice, outcome.reason, false, now);
+    await tx.update(invoices).set({ status: 'void', nextAttemptAt: null }).where(eq(invoices.id, invoice.id));
+    await failSwitch(tx, switching.id);
+  } else if (payment.methodChangedBy) {
+    // Somebody tried another card. The schedule goes on as if they had not.
+    await emitFailure(tx, invoice, outcome.reason, invoice.nextAttemptAt !== null);
+  } else if (sub) await failInvoice(tx, invoice, sub, outcome.reason, now);
+  // At a card reader the buyer waits for the outcome. A bank debit that is accepted lets them walk out with the goods.
+  else await failSaleInvoice(tx, invoice, outcome.reason, invoice.attemptCount > 1 || (!firstReport && payment.tender !== 'reader'), now);
+}
 
+/** The provider took the money, or a bank debit that is still settling. */
+async function chargeAccepted(tx: Tx, { payment, invoice, sub, firstReport, switching }: PendingCharge, outcome: Exclude<ChargeResult, { status: 'failed' }>, now: Date): Promise<void> {
   await tx.update(payments).set({ status: outcome.status, providerPaymentId: outcome.providerPaymentId, failureReason: null }).where(eq(payments.id, payment.id));
-  if (!open) {
+  if (invoice.status !== 'open') {
     if (outcome.status === 'succeeded') {
       const { id: invoiceId, orgId, personId } = invoice;
-      await emit(tx, orgId, 'payment.unexpected', { paymentId, invoiceId, personId, amount: payment.amount, currency: payment.currency });
+      await emit(tx, orgId, 'payment.unexpected', { paymentId: payment.id, invoiceId, personId, amount: payment.amount, currency: payment.currency });
     }
     return;
   }
@@ -273,6 +298,7 @@ export async function applyPaymentOutcome(tx: Tx, paymentId: string, outcome: Ch
     if (outcome.status === 'succeeded') await payInvoice(tx, invoice, switched, now);
     return;
   }
+  const renewal = sub !== undefined && !isFirstInvoice(invoice, sub);
   // A renewal counts as renewed once its first charge is accepted; later attempts are recoveries.
   if (renewal && firstReport && invoice.attemptCount === 1 && sub.status === 'active') await emitRenewed(tx, sub);
   if (outcome.status === 'succeeded') {

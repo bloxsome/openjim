@@ -123,52 +123,16 @@ export default function BookingsScreen() {
           );
         }
         const { r } = item;
-        const started = now >= new Date(r.session.startsAt).getTime();
-        const canCheckIn = rules !== undefined && mayCheckIn(r, r.session, rules, now);
         return (
-          <Card key={r.id}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${r.session.name}, ${dayTimeIn(r.session.startsAt, r.session.timezone)}`}
-              accessibilityHint="Opens the class"
-              onPress={() => router.push({ pathname: '/class/[sessionId]', params: { sessionId: r.sessionId } })}
-              style={({ pressed }) => [styles.summary, pressed && styles.pressed]}
-            >
-              <View style={styles.summaryText}>
-                <Text style={styles.name}>{r.session.name}</Text>
-                <Text style={styles.muted}>{whenIn(r.session, r.session.timezone)}</Text>
-                {r.session.coaches.length > 0 ? <Text style={styles.muted}>{withCoaches(r.session)}</Text> : null}
-              </View>
-              <Badge label={myStateLabel(r)} tone={r.checkedIn ? 'success' : r.status === 'waitlisted' ? 'neutral' : 'brand'} />
-            </Pressable>
-            {canCheckIn || (!started && !r.checkedIn) ? (
-              <View style={styles.actions}>
-                {canCheckIn ? (
-                  <Button
-                    label="Check in"
-                    busyLabel="Checking in…"
-                    accessibilityLabel={`Check in to ${r.session.name}`}
-                    busy={busy === `checkin:${r.id}`}
-                    disabled={busy !== null}
-                    onPress={() => checkIn(r.id, r.session.name, { sessionId: r.sessionId })}
-                    style={styles.action}
-                  />
-                ) : null}
-                {!started && !r.checkedIn ? (
-                  <Button
-                    label={r.status === 'waitlisted' ? 'Leave waitlist' : 'Cancel'}
-                    busyLabel="Canceling…"
-                    accessibilityLabel={`${r.status === 'waitlisted' ? 'Leave waitlist for' : 'Cancel booking for'} ${r.session.name}`}
-                    variant="danger"
-                    busy={busy === `cancel:${r.id}`}
-                    disabled={busy !== null}
-                    onPress={() => void cancel(r)}
-                    style={styles.action}
-                  />
-                ) : null}
-              </View>
-            ) : null}
-          </Card>
+          <ReservationCard
+            key={r.id}
+            reservation={r}
+            busy={busy}
+            canCheckIn={rules !== undefined && mayCheckIn(r, r.session, rules, now)}
+            canCancel={!(now >= new Date(r.session.startsAt).getTime()) && !r.checkedIn}
+            onCheckIn={() => checkIn(r.id, r.session.name, { sessionId: r.sessionId })}
+            onCancel={() => void cancel(r)}
+          />
         );
       })}
 
@@ -187,6 +151,66 @@ export default function BookingsScreen() {
         </Card>
       ) : null}
     </Screen>
+  );
+}
+
+interface ReservationCardProps {
+  reservation: MyReservation;
+  /** The action in flight on the screen, if any. */
+  busy: string | null;
+  canCheckIn: boolean;
+  canCancel: boolean;
+  onCheckIn: () => void;
+  onCancel: () => void;
+}
+
+/** A class I have booked or wait for, with what I can do about it. */
+function ReservationCard({ reservation: r, busy, canCheckIn, canCancel, onCheckIn, onCancel }: ReservationCardProps) {
+  const router = useRouter();
+  return (
+    <Card>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${r.session.name}, ${dayTimeIn(r.session.startsAt, r.session.timezone)}`}
+        accessibilityHint="Opens the class"
+        onPress={() => router.push({ pathname: '/class/[sessionId]', params: { sessionId: r.sessionId } })}
+        style={({ pressed }) => [styles.summary, pressed && styles.pressed]}
+      >
+        <View style={styles.summaryText}>
+          <Text style={styles.name}>{r.session.name}</Text>
+          <Text style={styles.muted}>{whenIn(r.session, r.session.timezone)}</Text>
+          {r.session.coaches.length > 0 ? <Text style={styles.muted}>{withCoaches(r.session)}</Text> : null}
+        </View>
+        <Badge label={myStateLabel(r)} tone={r.checkedIn ? 'success' : r.status === 'waitlisted' ? 'neutral' : 'brand'} />
+      </Pressable>
+      {canCheckIn || canCancel ? (
+        <View style={styles.actions}>
+          {canCheckIn ? (
+            <Button
+              label="Check in"
+              busyLabel="Checking in…"
+              accessibilityLabel={`Check in to ${r.session.name}`}
+              busy={busy === `checkin:${r.id}`}
+              disabled={busy !== null}
+              onPress={onCheckIn}
+              style={styles.action}
+            />
+          ) : null}
+          {canCancel ? (
+            <Button
+              label={r.status === 'waitlisted' ? 'Leave waitlist' : 'Cancel'}
+              busyLabel="Canceling…"
+              accessibilityLabel={`${r.status === 'waitlisted' ? 'Leave waitlist for' : 'Cancel booking for'} ${r.session.name}`}
+              variant="danger"
+              busy={busy === `cancel:${r.id}`}
+              disabled={busy !== null}
+              onPress={onCancel}
+              style={styles.action}
+            />
+          ) : null}
+        </View>
+      ) : null}
+    </Card>
   );
 }
 

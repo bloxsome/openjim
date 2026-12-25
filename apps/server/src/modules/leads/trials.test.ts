@@ -1,20 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { DomainEvent } from '@openjim/contracts';
+import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../../config.js';
 import { DATABASE_URL } from '../../test/databases.js';
 import { systemMessages } from '../messaging/system-messages.js';
-import { addMemberWithAccount, startHarness, type Harness } from '../../test/harness.js';
+import { addMemberWithAccount, harnessForFile, domainEvents } from '../../test/harness.js';
 import { leadKit } from '../../test/leads.js';
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(async () => {
-  await h.close();
-});
-const { ok, call, publicPost, gym, newEmail, enquire, peopleOf, eventsOf, messagesOf, addSession, addLead, trialToken, addStaff } = leadKit(() => h);
+const h = harnessForFile();
+const { ok, call, publicPost, gym, newEmail, enquire, peopleOf, eventsOf, messagesOf, addSession, addLead, trialToken, addStaff } = leadKit(h);
 
 const ONE_CLASS = { classes: 1, days: 14, classTypeIds: null };
 const lookup = async (token: string) => (await publicPost('/trial/lookup', { token })).json();
@@ -109,8 +102,7 @@ describe('booking a free trial through the link', () => {
     expect(sms.body_text).toMatch(/is canceled\.$/);
 
     // The event comes again after the trial has been spent on another class.
-    const { rows } = await h.db.pool.query("select * from outbox_events where org_id = $1 and type = 'class_session.canceled'", [g.orgId]);
-    const event = { id: rows[0].id, type: rows[0].type, orgId: g.orgId, occurredAt: rows[0].occurred_at.toISOString(), payload: rows[0].payload } as DomainEvent;
+    const event = (await domainEvents(h, g.orgId, 'class_session.canceled'))[0]!;
     const config = loadConfig({ NODE_ENV: 'test', DATABASE_URL });
     await systemMessages({ db: h.db, config, messenger: h.messenger, log: { info: () => undefined, error: () => undefined } }).handle(event);
     expect(await messagesOf(g, 'booking.class_canceled')).toHaveLength(2);

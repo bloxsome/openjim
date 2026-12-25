@@ -29,7 +29,7 @@ export async function migrate(databaseUrl: string, log: (msg: string) => void = 
         await client.query('commit');
       } catch (err) {
         await client.query('rollback');
-        throw new Error(`Migration ${file} failed: ${(err as Error).message}`, { cause: err });
+        throw new Error(`Migration ${file} failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
       }
       applied.push(file);
       log(`applied ${file}`);
