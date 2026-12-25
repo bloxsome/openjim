@@ -1,5 +1,5 @@
 # Build from the repository root:  docker build -f apps/server/Dockerfile .
-FROM node:22-slim AS build
+FROM node:26-slim AS build
 RUN corepack enable
 WORKDIR /repo
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
@@ -13,7 +13,7 @@ RUN pnpm install --frozen-lockfile --filter "@openjim/server..."
 RUN pnpm --filter "@openjim/server..." build
 RUN pnpm --filter @openjim/server deploy --prod --legacy /out
 
-FROM node:22-slim
+FROM node:26-slim
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /out/node_modules node_modules
