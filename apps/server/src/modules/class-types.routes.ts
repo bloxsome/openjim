@@ -52,9 +52,9 @@ export const classTypeRoutes =
         const type = await uniquely(
           NAME_TAKEN,
           db.withOrg(ctx.orgId, async (tx) => {
-            const [type] = await tx.insert(classTypes).values({ orgId: ctx.orgId, name: req.body.name }).returning();
-            await emit(tx, ctx.orgId, 'class_type.created', { classTypeId: type!.id, name: type!.name });
-            return type!;
+            const [created] = await tx.insert(classTypes).values({ orgId: ctx.orgId, name: req.body.name }).returning();
+            await emit(tx, ctx.orgId, 'class_type.created', { classTypeId: created!.id, name: created!.name });
+            return created!;
           }),
         );
         return reply.code(201).send(toClassType(type));
@@ -81,9 +81,9 @@ export const classTypeRoutes =
             const [current] = await tx.select().from(classTypes).where(eq(classTypes.id, req.params.classTypeId)).for('update');
             if (!current) throw notFound('Class type not found');
             const changes = { name: req.body.name ?? current.name, active: req.body.active ?? current.active };
-            const [type] = await tx.update(classTypes).set(changes).where(eq(classTypes.id, current.id)).returning();
-            await emit(tx, ctx.orgId, 'class_type.updated', { classTypeId: type!.id, name: type!.name, active: type!.active });
-            return type!;
+            const [updated] = await tx.update(classTypes).set(changes).where(eq(classTypes.id, current.id)).returning();
+            await emit(tx, ctx.orgId, 'class_type.updated', { classTypeId: updated!.id, name: updated!.name, active: updated!.active });
+            return updated!;
           }),
         );
         return toClassType(type);

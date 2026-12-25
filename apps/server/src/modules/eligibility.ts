@@ -283,7 +283,8 @@ export async function outlook(tx: Tx, personId: string, visits: Visit[], lock = 
  */
 export async function stillPays(tx: Tx, personId: string, paidBy: { subscriptionId: string; creditHeld: boolean }, visit: Visit): Promise<boolean> {
   const held = (await heldPlans(tx, personId, true)).filter((h) => h.subscriptionId === paidBy.subscriptionId);
-  return 'entitlement' in decide(held.map((h) => (paidBy.creditHeld ? { ...h, creditsRemaining: 1 } : h)), visit);
+  if (paidBy.creditHeld) for (const h of held) h.creditsRemaining = 1;
+  return 'entitlement' in decide(held, visit);
 }
 
 /** Take one credit from an entitlement findEntitlement has just returned in this transaction. */

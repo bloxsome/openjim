@@ -46,6 +46,9 @@ export async function orgsOf(tx: Tx | Db, userId: string): Promise<string[]> {
   return rows.map((r) => r.org_id);
 }
 
+/** How often one address may call a route that takes a password or a token. */
+export const authLimit = (config: Config) => ({ rateLimit: { max: config.authRateLimitPerMinute, timeWindow: '1 minute' } });
+
 export const hasSystemSender = (config: Config) => Boolean(config.systemSender.emailProvider && config.systemSender.emailFrom);
 
 /** Make a link's secret, replacing any earlier one for the same purpose. */

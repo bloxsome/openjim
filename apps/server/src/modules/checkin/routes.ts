@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { AppDeps } from '../../app.js';
 import { kiosks, locations, people } from '../../db/schema.js';
 import { notFound } from '../../lib/errors.js';
-import { assertPerson } from '../attendance.service.js';
+import { requirePerson } from '../billing/person.js';
 import { assertStillGuardian } from '../families/relations.js';
 import { assertLocation } from '../schedule.service.js';
 import { addCredential, deviceCredential, identify, listCredentials, revokeCredential, toCredential } from './credentials.js';
@@ -177,7 +177,7 @@ function credentialRoutes(app: App, { db, auth }: AppDeps): void {
     async (req) => {
       const ctx = await auth.orgContext(req, req.params.orgId, 'attendance.manage');
       const rows = await db.withOrg(ctx.orgId, async (tx) => {
-        await assertPerson(tx, req.params.personId);
+        await requirePerson(tx, req.params.personId);
         return listCredentials(tx, req.params.personId, new Date());
       });
       return rows.map(toCredential);
@@ -200,7 +200,7 @@ function credentialRoutes(app: App, { db, auth }: AppDeps): void {
     async (req, reply) => {
       const ctx = await auth.orgContext(req, req.params.orgId, 'attendance.manage');
       const { row, generated } = await db.withOrg(ctx.orgId, async (tx) => {
-        await assertPerson(tx, req.params.personId);
+        await requirePerson(tx, req.params.personId);
         return addCredential(tx, { orgId: ctx.orgId, personId: req.params.personId, userId: ctx.user.id }, req.body);
       });
       return reply.code(201).send({ ...toCredential(row), value: generated });
@@ -264,7 +264,7 @@ function frontDeskRoutes(app: App, { db, auth }: AppDeps): void {
     async (req) => {
       const ctx = await auth.orgContext(req, req.params.orgId, 'attendance.manage');
       return db.withOrg(ctx.orgId, async (tx) => {
-        await assertPerson(tx, req.params.personId);
+        await requirePerson(tx, req.params.personId);
         return checkinOptions(tx, req.params.personId, req.query.locationId, await getCheckinSettings(tx), new Date());
       });
     },

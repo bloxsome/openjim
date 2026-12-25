@@ -1,5 +1,6 @@
 import type { CredentialField } from '@openjim/provider-kit';
 import { and, eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import type { Database } from '../db/client.js';
 import { paymentProviderCredentials } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
@@ -10,7 +11,7 @@ import { createSecretBox, type SecretBox } from '../lib/secrets.js';
  * with an explicit organization filter: the tenant database role has no access
  * to this table, so no request handler can reach it by accident.
  */
-export interface ConnectableProvider {
+interface ConnectableProvider {
   readonly id: string;
   readonly displayName: string;
   readonly credentialFields?: readonly CredentialField[];
@@ -30,16 +31,19 @@ export interface CredentialStore {
   connect(orgId: string, provider: ConnectableProvider, given: Record<string, string> | undefined, gym?: { currency: string }): Promise<void>;
 }
 
+const Credentials = z.record(z.string(), z.string());
+
+const where = (orgId: string, provider: string) =>
+  and(eq(paymentProviderCredentials.orgId, orgId), eq(paymentProviderCredentials.provider, provider));
+
 export function createCredentialStore(db: Database, secretsKey: string | undefined): CredentialStore {
   const box: SecretBox | undefined = secretsKey ? createSecretBox(secretsKey) : undefined;
-  const where = (orgId: string, provider: string) =>
-    and(eq(paymentProviderCredentials.orgId, orgId), eq(paymentProviderCredentials.provider, provider));
   const store: CredentialStore = {
     available: box !== undefined,
     async get(orgId, provider) {
-      if (!box) return undefined;
+      if (!box) return;
       const [row] = await db.system.select().from(paymentProviderCredentials).where(where(orgId, provider));
-      return row ? (JSON.parse(box.open(row.sealed)) as Record<string, string>) : undefined;
+      return row && Credentials.parse(JSON.parse(box.open(row.sealed)));
     },
     async has(orgId, provider) {
       const [row] = await db.system.select({ orgId: paymentProviderCredentials.orgId }).from(paymentProviderCredentials).where(where(orgId, provider));

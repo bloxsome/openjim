@@ -6,7 +6,7 @@ import type { OrgContext } from '../../auth.js';
 import type { Database, Tx } from '../../db/client.js';
 import { forbidden } from '../../lib/errors.js';
 import { uniquely } from '../../lib/pg.js';
-import { assertPerson } from '../attendance.service.js';
+import { requirePerson } from '../billing/person.js';
 import { getCheckinSettings } from '../checkin/settings.js';
 import { assertSelfOr } from '../coaching/coaches.routes.js';
 import { bookAppointment, cancelAppointment, cancelBooking, moveAppointment, rescheduleBooking, setOutcome } from './booking.js';
@@ -436,7 +436,7 @@ function clientRoutes(app: App, { db, auth }: AppDeps): void {
     async (req) => {
       const ctx = await auth.orgContext(req, req.params.orgId, 'people.read');
       return db.withOrg(ctx.orgId, async (tx) => {
-        await assertPerson(tx, req.params.personId);
+        await requirePerson(tx, req.params.personId);
         return personAppointments(tx, req.params.personId);
       });
     },

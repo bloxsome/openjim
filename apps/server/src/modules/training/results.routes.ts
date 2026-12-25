@@ -5,7 +5,7 @@ import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { AppDeps } from '../../app.js';
 import { movements, results } from '../../db/schema.js';
-import { assertPerson } from '../attendance.service.js';
+import { requirePerson } from '../billing/person.js';
 import { benchmarkHistory, movementHistory, personalRecords } from './records.service.js';
 import {
   addLift,
@@ -303,7 +303,7 @@ function logRoutes(app: App, { db, auth }: AppDeps): void {
       params: PersonParams,
       who: async (req: FastifyRequest, params: { orgId: string; personId: string }) => {
         const { orgId } = await auth.orgContext(req, params.orgId, 'result.manage');
-        await db.withOrg(orgId, (tx) => assertPerson(tx, params.personId));
+        await db.withOrg(orgId, (tx) => requirePerson(tx, params.personId));
         return { orgId, personId: params.personId };
       },
     },

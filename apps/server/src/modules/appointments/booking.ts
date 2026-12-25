@@ -7,7 +7,6 @@ import { formatDay } from '../../lib/format.js';
 import { isUniqueViolation } from '../../lib/pg.js';
 import {
   admit,
-  assertPerson,
   checkinOpensAt,
   coverFor,
   insertCheckin,
@@ -18,6 +17,7 @@ import {
   type CheckinRow,
   type Uncovered,
 } from '../attendance.service.js';
+import { requirePerson } from '../billing/person.js';
 import { lockCoaches } from '../coaching/assignments.js';
 import { missingRequiredDocuments, stillPays } from '../eligibility.js';
 import { assertLocation } from '../schedule.service.js';
@@ -98,7 +98,7 @@ export async function bookAppointment(tx: Tx, input: NewBooking, now: Date): Pro
   if (earlier) return earlier;
   const type = await getType(tx, input.typeId);
   if (!type.active) throw conflict(`${type.name} is no longer offered`);
-  await assertPerson(tx, input.personId);
+  await requirePerson(tx, input.personId);
   const mayOverride = input.by.kind === 'staff' && input.by.override;
   if (!mayOverride && !input.guestToken) {
     const missing = await missingRequiredDocuments(tx, input.personId);

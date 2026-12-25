@@ -9,7 +9,8 @@ import { badRequest, conflict, HttpError, notFound } from '../../lib/errors.js';
 import { formatClock, formatDay } from '../../lib/format.js';
 import { isUniqueViolation } from '../../lib/pg.js';
 import { addDays, daysBetween, localDate, localTime, zonedTimeToUtc } from '../../lib/time.js';
-import { assertPerson, refusals, spendEntitlement } from '../attendance.service.js';
+import { refusals, spendEntitlement } from '../attendance.service.js';
+import { requirePerson } from '../billing/person.js';
 import type { BillingDeps } from '../billing/provider.js';
 import { lockCoaches } from '../coaching/assignments.js';
 import { missingRequiredDocuments, outlook, type Outlook } from '../eligibility.js';
@@ -165,7 +166,7 @@ export interface SeriesFor extends Where {
 async function bookable(tx: Tx, input: SeriesFor): Promise<TypeRow> {
   const type = await getType(tx, input.typeId);
   if (!type.active) throw conflict(`${type.name} is no longer offered`);
-  await assertPerson(tx, input.personId);
+  await requirePerson(tx, input.personId);
   await assertPayable(tx, type, input.personId, input.payment);
   return type;
 }

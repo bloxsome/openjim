@@ -2,7 +2,7 @@ import { api } from '@openjim/contracts';
 import { z } from 'zod';
 import type { AppDeps } from '../../app.js';
 import type { OrgContext } from '../../auth.js';
-import { assertPerson } from '../attendance.service.js';
+import { requirePerson } from '../billing/person.js';
 import { addNote, changeNote, listNotes, removeNote } from './notes.js';
 import type { App } from './staff.routes.js';
 
@@ -37,7 +37,7 @@ export function clientNoteRoutes(app: App, { db, auth }: AppDeps): void {
     async (req, reply) => {
       const ctx = await auth.orgContext(req, req.params.orgId, 'people.read');
       const note = await db.withOrg(ctx.orgId, async (tx) => {
-        await assertPerson(tx, req.params.personId);
+        await requirePerson(tx, req.params.personId);
         return addNote(tx, authorOf(ctx), req.params.personId, req.body);
       });
       return reply.code(201).send(note);
