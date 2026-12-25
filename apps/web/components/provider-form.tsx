@@ -106,7 +106,7 @@ export function ProviderForm<P extends AnyProvider>({
       )}
       {children?.({ id: choice, blocked })}
       {saved && (
-        <p role="status" className="text-sm text-green-800">
+        <p role="status" className="text-sm text-success">
           {savedText}
         </p>
       )}

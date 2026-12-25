@@ -126,7 +126,7 @@ function MyClasses({ locations }: { locations: Location[] }) {
                   <li key={c.id}>
                     <Link href={`/coaching/classes/${c.id}`} className={`flex items-start justify-between gap-3 py-3 text-sm hover:bg-background ${canceled ? 'text-muted' : ''}`}>
                       <span className="min-w-0">
-                        <span className={`font-medium ${canceled ? 'line-through' : 'text-brand underline'}`}>{c.name}</span> {canceled && <Badge tone="bad">Canceled</Badge>}{' '}
+                        <span className={`font-medium ${canceled ? 'line-through' : 'text-brand-ink underline'}`}>{c.name}</span> {canceled && <Badge tone="bad">Canceled</Badge>}{' '}
                         {c.role === 'assistant' && <Badge>Assisting</Badge>} {c.cover && <Badge tone="info">Looking for cover</Badge>}
                         <span className="block">{formatTimeRange(c, c.timezone)}</span>
                         <span className="block text-muted">
@@ -159,7 +159,7 @@ function MyAppointment({ appointment: a, onOpen }: { appointment: Appointment; o
     <li>
       <button type="button" onClick={onOpen} className="flex w-full items-start justify-between gap-3 py-3 text-left text-sm hover:bg-background">
         <span className="min-w-0">
-          <span className="font-medium text-brand underline">{clients.map((c) => fullName(c.person)).join(', ')}</span> <Badge tone="info">Appointment</Badge>{' '}
+          <span className="font-medium text-brand-ink underline">{clients.map((c) => fullName(c.person)).join(', ')}</span> <Badge tone="info">Appointment</Badge>{' '}
           {a.issues.length > 0 && <Badge tone="bad">Needs moving</Badge>}
           <span className="block">{formatTimeRange(a, a.location.timezone)}</span>
           <span className="block text-muted">
@@ -263,7 +263,7 @@ function Cover({ asked, mine, error, loading, reload }: { asked: CoverRequest[];
 }
 
 function CoverProgress({ cover: c }: { cover: CoverRequest }) {
-  if (c.status === 'filled') return <p className="text-green-800">{c.acceptedBy?.name} is taking it.</p>;
+  if (c.status === 'filled') return <p className="text-success">{c.acceptedBy?.name} is taking it.</p>;
   if (c.status !== 'open') return <p className="text-muted">You keep this class, or it no longer needs cover.</p>;
   const waiting = c.asked.filter((a) => !a.answer).length;
   return (

@@ -248,7 +248,7 @@ function TodaysWorkout({ orgId }: { orgId: string }) {
       <ul className="space-y-3">
         {workouts.data.map((w) => (
           <li key={w.id}>
-            <Link href="/member/workouts" className="font-medium text-brand underline">
+            <Link href="/member/workouts" className="font-medium text-brand-ink underline">
               {w.title}
             </Link>
             <span className="block text-sm text-muted">{[w.program.name, ...w.parts.map((p) => p.title)].join(' · ')}</span>

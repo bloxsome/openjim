@@ -43,7 +43,7 @@ export function ChartBox({
       aria-label={label}
       // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- see above
       tabIndex={0}
-      className="relative touch-pan-y rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand"
+      className="relative touch-pan-y rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand-ink"
       style={{ height }}
       onPointerMove={(event) => point(event.clientX)}
       onPointerDown={(event) => point(event.clientX)}
@@ -81,7 +81,7 @@ export function ValueAxis({
 }) {
   return ticks.map((t, i) => (
     <g key={t}>
-      <line x1={from} x2={to} y1={y(t)} y2={y(t)} className={zero && t === 0 ? 'stroke-slate-400' : 'stroke-border'} />
+      <line x1={from} x2={to} y1={y(t)} y2={y(t)} className={zero && t === 0 ? 'stroke-border-strong' : 'stroke-border'} />
       <text x={from - 8} y={y(t) + 4} textAnchor="end" className="fill-muted text-xs tabular-nums">
         {labels[i]}
       </text>

@@ -82,7 +82,7 @@ export function TemplateEditor({
   return (
     <>
       <p className="mb-3 text-sm">
-        <Link href="/messages/templates" className="text-brand underline">
+        <Link href="/messages/templates" className="text-brand-ink underline">
           ← Templates
         </Link>
       </p>
@@ -115,7 +115,7 @@ export function TemplateEditor({
                 )}
                 <MessageFields channel={channel} subject={subject} body={body} fields={fields} onSubject={setSubject} onBody={setBody} />
                 {saved && !dirty && (
-                  <p role="status" className="text-sm text-green-800">
+                  <p role="status" className="text-sm text-success">
                     {saved}
                   </p>
                 )}
@@ -324,7 +324,7 @@ function MergeFields({ fields, onInsert }: { fields: string[]; onInsert: (field:
             type="button"
             title={`{{${field}}}`}
             onClick={() => onInsert(field)}
-            className="rounded-md border border-border bg-background px-2 py-1 text-xs font-medium hover:border-brand focus-visible:outline-2 focus-visible:outline-brand"
+            className="rounded-md border border-border bg-background px-2 py-1 text-xs font-medium hover:border-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink"
           >
             {infoOf(field)?.label ?? field}
           </button>

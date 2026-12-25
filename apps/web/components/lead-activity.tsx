@@ -74,7 +74,7 @@ function Entry({ entry }: { entry: TimelineEntry }) {
   const written = body && <p className="mt-1 break-words whitespace-pre-wrap">{body}</p>;
   const classLink = session && (
     <>
-      <Link href={`/schedule/sessions/${session.id}`} className="text-brand underline">
+      <Link href={`/schedule/sessions/${session.id}`} className="text-brand-ink underline">
         {session.name}
       </Link>
       , {formatDayTime(session.startsAt, session.timezone)} {session.trial && <Badge tone="info">Free trial</Badge>}

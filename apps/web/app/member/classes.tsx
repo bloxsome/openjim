@@ -114,7 +114,7 @@ export function BookAClass({
                     <span className="mt-1 block">
                       {s.access.refusal.message}{' '}
                       {s.access.refusal.plans.length > 0 && (
-                        <a href="#buy-a-plan" className="text-brand underline">
+                        <a href="#buy-a-plan" className="text-brand-ink underline">
                           See plans
                         </a>
                       )}
@@ -158,7 +158,7 @@ function With({ coaches, profiles }: { coaches: ClassCoach[]; profiles: PublicCo
           <Fragment key={c.userId}>
             {i > 0 && ' and '}
             {profile ? (
-              <button type="button" className="text-brand underline" onClick={() => setOpen(profile)}>
+              <button type="button" className="text-brand-ink underline" onClick={() => setOpen(profile)}>
                 {c.name}
               </button>
             ) : (

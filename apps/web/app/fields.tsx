@@ -4,7 +4,7 @@ import { useId, useState, type ComponentProps, type InputHTMLAttributes, type Re
 import { OFFLINE } from '@/lib/api';
 
 const control =
-  'mt-1 block w-full rounded-md border border-border bg-surface px-3 py-2 text-base font-normal text-text outline-none focus:border-brand focus:ring-2 focus:ring-brand/30 disabled:bg-background disabled:text-muted [&[readonly]]:bg-background [&[readonly]]:text-muted';
+  'mt-1 block w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-base font-normal text-text outline-none focus:border-brand-ink focus:ring-2 focus:ring-brand-ink/30 disabled:bg-background disabled:text-muted [&[readonly]]:bg-background [&[readonly]]:text-muted';
 
 function Hint({ id, children }: { id: string; children?: ReactNode }) {
   if (!children) return null;
@@ -134,11 +134,11 @@ export function Switch({
         aria-describedby={describedBy}
         disabled={disabled || pending !== undefined}
         onClick={() => void flip()}
-        className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60 ${
-          on ? 'bg-brand' : 'bg-slate-400'
+        className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:cursor-not-allowed disabled:opacity-60 ${
+          on ? 'bg-brand' : 'bg-border-strong'
         }`}
       >
-        <span className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white transition-transform ${on ? 'translate-x-4' : ''}`} />
+        <span className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full transition-transform ${on ? 'translate-x-4 bg-brand-text' : 'bg-surface'}`} />
       </button>
       <div className="min-w-0">
         {hideLabel ? (

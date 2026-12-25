@@ -97,7 +97,7 @@ export function BroadcastComposer() {
   return (
     <>
       <p className="mb-3 text-sm">
-        <Link href="/messages/broadcasts" className="text-brand underline">
+        <Link href="/messages/broadcasts" className="text-brand-ink underline">
           ← Broadcasts
         </Link>
       </p>

@@ -17,14 +17,14 @@ export default function PosterPage() {
   return (
     <main className="mx-auto max-w-2xl px-6 py-8 text-center print:max-w-none print:py-0">
       <div className="mb-8 flex items-center justify-between print:hidden">
-        <Link href="/settings" className="text-sm text-brand underline">
+        <Link href="/settings" className="text-sm text-brand-ink underline">
           ← Settings
         </Link>
         <Button onClick={() => window.print()}>Print</Button>
       </div>
       <LoadError error={code.error ?? org.error ?? locations.error} onRetry={code.reload} />
       {code.data && org.data && locations.data ? (
-        <article className="space-y-6 rounded-xl border border-border bg-white p-6 sm:p-10 print:border-0">
+        <article data-theme="light" className="space-y-6 rounded-xl border border-border bg-surface p-6 sm:p-10 print:border-0">
           <p className="text-xl text-muted">
             {org.data.name} · {locations.data.find((l) => l.id === locationId)?.name}
           </p>

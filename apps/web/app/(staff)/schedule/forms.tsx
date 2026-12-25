@@ -70,7 +70,7 @@ export function SeriesEditForm({ series, onCancel, onDone }: { series: ClassSeri
         hint="Untick to deactivate: the class stops appearing on the schedule."
       />
       {(pausing || shortening) && (
-        <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900">
+        <div className="space-y-2 rounded-md border border-warning/30 bg-warning-soft p-3 text-warning">
           <p className="text-sm">
             {pausing
               ? 'Deactivating cancels every upcoming session of this class.'

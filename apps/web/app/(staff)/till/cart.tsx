@@ -259,7 +259,7 @@ function NotSure({ error, busy, onCheck }: { error: string | undefined; busy: bo
       </Button>
       <p className="text-sm text-muted">
         If this goes on, look for it in{' '}
-        <Link href="/shop" className="text-brand underline">
+        <Link href="/shop" className="text-brand-ink underline">
           today’s sales
         </Link>
         .
@@ -370,7 +370,7 @@ function PayButton({ main = false, disabled, onClick, children }: { main?: boole
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`block w-full rounded-md px-4 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`block w-full rounded-md px-4 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:cursor-not-allowed disabled:opacity-50 ${
         main ? 'bg-brand py-4 text-lg text-brand-text hover:opacity-90' : 'border border-border bg-surface py-2.5 text-sm hover:bg-background'
       }`}
     >

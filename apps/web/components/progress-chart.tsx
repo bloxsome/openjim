@@ -43,9 +43,9 @@ export function ProgressChart({ chart, title }: { chart: Chart; title: string })
               </text>
             ))}
             {active !== undefined && <line x1={x(Math.min(active, last))} x2={x(Math.min(active, last))} y1={TOP} y2={HEIGHT - BOTTOM} className="stroke-muted" />}
-            <polyline points={points.map((p, i) => `${x(i)},${y(p.value)}`).join(' ')} fill="none" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" className="stroke-brand" />
+            <polyline points={points.map((p, i) => `${x(i)},${y(p.value)}`).join(' ')} fill="none" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" className="stroke-brand-ink" />
             {points.map((p, i) => (
-              <circle key={i} cx={x(i)} cy={y(p.value)} r={i === active ? 6 : 4.5} strokeWidth={2} className="fill-brand stroke-surface" />
+              <circle key={i} cx={x(i)} cy={y(p.value)} r={i === active ? 6 : 4.5} strokeWidth={2} className="fill-brand-ink stroke-surface" />
             ))}
             {active === undefined && (
               <text x={x(last)} y={y(points[last]!.value) + (falling ? 20 : -12)} textAnchor={points.length === 1 ? 'middle' : 'end'} className="fill-text text-xs font-semibold">

@@ -81,7 +81,7 @@ export default function StockHistoryPage() {
                 <Td>{m.variantName ? `${m.productName} (${m.variantName})` : m.productName}</Td>
                 <Td>
                   {m.saleId ? (
-                    <Link href={`/shop/sales/${m.saleId}`} className="text-brand underline">
+                    <Link href={`/shop/sales/${m.saleId}`} className="text-brand-ink underline">
                       {KINDS[m.kind]}
                     </Link>
                   ) : (

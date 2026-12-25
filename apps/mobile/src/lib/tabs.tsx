@@ -13,7 +13,7 @@ export function useTabOptions() {
   return {
     headerStyle: { backgroundColor: theme.color.surface },
     headerTintColor: theme.color.text,
-    tabBarActiveTintColor: theme.color.brand,
+    tabBarActiveTintColor: theme.color.brandInk,
     tabBarInactiveTintColor: theme.color.textMuted,
     // A little taller than the default so label descenders are not clipped.
     tabBarStyle: { backgroundColor: theme.color.surface, borderTopColor: theme.color.border, height: 58 + insets.bottom, paddingTop: 4 },

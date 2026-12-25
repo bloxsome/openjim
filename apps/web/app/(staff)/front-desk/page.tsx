@@ -78,7 +78,7 @@ export default function FrontDeskPage() {
           </div>
           {camera && (
             <div className="mt-4 max-w-sm">
-              <CameraReader facing="environment" active={!scanning} onRead={(value) => void scan(value)} frame="aspect-video rounded-lg bg-slate-900" />
+              <CameraReader facing="environment" active={!scanning} onRead={(value) => void scan(value)} frame="aspect-video rounded-lg bg-black" />
             </div>
           )}
         </Card>
@@ -161,7 +161,7 @@ function PersonCheckin({ person, location, onClose }: { person: Found; location:
               <li key={o.sessionId ?? o.appointmentId} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                 <span>
                   {o.sessionId ? (
-                    <Link href={`/schedule/sessions/${o.sessionId}`} className="font-medium text-brand underline">
+                    <Link href={`/schedule/sessions/${o.sessionId}`} className="font-medium text-brand-ink underline">
                       {o.name}
                     </Link>
                   ) : (

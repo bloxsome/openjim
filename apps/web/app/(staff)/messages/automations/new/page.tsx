@@ -13,7 +13,7 @@ export default function NewAutomationPage() {
   return (
     <div className="space-y-6">
       <p className="text-sm">
-        <Link href="/messages/automations" className="text-brand underline">
+        <Link href="/messages/automations" className="text-brand-ink underline">
           ← Automations
         </Link>
       </p>

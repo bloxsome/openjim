@@ -68,7 +68,7 @@ export function CheckinsTab({ person }: { person: Person }) {
                     <Td>{place?.name ?? '—'}</Td>
                     <Td>
                       {c.sessionId ? (
-                        <Link href={`/schedule/sessions/${c.sessionId}`} className="text-brand underline">
+                        <Link href={`/schedule/sessions/${c.sessionId}`} className="text-brand-ink underline">
                           Class
                         </Link>
                       ) : c.appointmentId ? (

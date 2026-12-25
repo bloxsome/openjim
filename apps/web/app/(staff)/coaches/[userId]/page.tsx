@@ -21,7 +21,7 @@ export default function CoachPage() {
   return (
     <>
       <p className="mb-2 text-sm">
-        <Link href="/coaches" className="text-brand underline">
+        <Link href="/coaches" className="text-brand-ink underline">
           ← Coaches
         </Link>
       </p>

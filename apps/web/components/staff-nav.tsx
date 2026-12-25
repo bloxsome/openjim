@@ -51,7 +51,7 @@ export function NavIcon({ name, size = 18 }: { name: keyof typeof ICONS; size?: 
   );
 }
 
-const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink';
 const GROUP_LABEL = 'px-2.5 text-xs font-semibold tracking-wide text-muted uppercase';
 
 function AreaLink({ area, pathname, tile = false }: { area: Area; pathname: string; tile?: boolean }) {
@@ -61,7 +61,7 @@ function AreaLink({ area, pathname, tile = false }: { area: Area; pathname: stri
       href={area.href}
       aria-current={active ? 'page' : undefined}
       className={`flex items-center gap-2.5 rounded-lg px-2.5 text-sm ${FOCUS} ${tile ? 'min-h-11' : 'min-h-8'} ${
-        active ? 'bg-brand/10 font-semibold text-brand' : `font-medium text-text ${tile ? 'bg-background' : 'hover:bg-background'}`
+        active ? 'bg-brand-soft font-semibold text-brand-ink' : `font-medium text-text ${tile ? 'bg-background' : 'hover:bg-background'}`
       }`}
     >
       <NavIcon name={area.icon} />
@@ -115,7 +115,7 @@ export function BottomBar({ areas, pathname, moreOpen, onMore }: { areas: Area[]
             key={area.href}
             href={area.href}
             aria-current={active ? 'page' : undefined}
-            className={`${cell} ${active ? 'font-semibold text-brand' : 'font-medium text-muted'}`}
+            className={`${cell} ${active ? 'font-semibold text-brand-ink' : 'font-medium text-muted'}`}
           >
             <NavIcon name={area.icon} size={22} />
             <span className="max-w-full truncate px-0.5">{area.label}</span>
@@ -127,7 +127,7 @@ export function BottomBar({ areas, pathname, moreOpen, onMore }: { areas: Area[]
         aria-haspopup="dialog"
         aria-expanded={moreOpen}
         onClick={onMore}
-        className={`${cell} ${elsewhere || moreOpen ? 'font-semibold text-brand' : 'font-medium text-muted'}`}
+        className={`${cell} ${elsewhere || moreOpen ? 'font-semibold text-brand-ink' : 'font-medium text-muted'}`}
       >
         <NavIcon name="more" size={22} />
         More
@@ -148,16 +148,18 @@ export function SearchButton({ onClick, compact = false }: { onClick: () => void
     );
   }
   return (
+    // Named by what it shows, shortcut included: a name that left the shortcut out would not match the words on the button.
     <button
       type="button"
-      aria-label="Search or jump to"
       aria-keyshortcuts="Control+K Meta+K"
       onClick={onClick}
       className={`flex min-h-10 w-full items-center gap-2 rounded-lg border border-border bg-background px-2.5 text-sm text-muted hover:text-text ${FOCUS}`}
     >
       <NavIcon name="search" size={16} />
       <span className="min-w-0 flex-1 truncate text-left">Search or jump to</span>
-      <kbd className="rounded-md border border-border bg-surface px-1.5 py-0.5 font-sans text-xs font-semibold">{onApple() ? '⌘K' : 'Ctrl K'}</kbd>
+      <kbd className="rounded-md border border-border bg-surface px-1.5 py-0.5 font-sans text-xs font-semibold">
+        {onApple() ? '⌘K' : 'Ctrl K'}
+      </kbd>
     </button>
   );
 }
@@ -265,7 +267,7 @@ export function CommandBar({
   return (
     // The dimmed page closes the dialog for a pointer; the keyboard has Escape.
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/50 p-3 sm:p-4 sm:pt-[12vh]" onClick={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-overlay p-3 sm:p-4 sm:pt-[12vh]" onClick={(event) => event.target === event.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-label="Search or jump to" className="flex max-h-[80vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-xl">
         <div className="flex items-center gap-3 border-b border-border px-4 text-muted">
           <NavIcon name="search" size={20} />
@@ -310,7 +312,7 @@ export function CommandBar({
                   onClick={() => open(result)}
                   onPointerMove={() => setActive(results.indexOf(result))}
                   className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm ${
-                    result === current ? 'bg-brand/10 font-semibold text-brand' : 'font-medium text-text'
+                    result === current ? 'bg-brand-soft font-semibold text-brand-ink' : 'font-medium text-text'
                   }`}
                 >
                   <NavIcon name={result.icon} />

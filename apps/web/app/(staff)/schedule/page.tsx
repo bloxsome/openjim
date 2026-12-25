@@ -215,7 +215,7 @@ function DayClasses({ day, sessions, isToday, places }: { day: string; sessions:
                 <span className="text-xs text-muted">{zoneNote(s.startsAt, zone)}</span>
               </Td>
               <Td>
-                <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${s.status === 'canceled' ? 'line-through' : 'text-brand'}`}>
+                <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${s.status === 'canceled' ? 'line-through' : 'text-brand-ink'}`}>
                   {s.name}
                 </Link>{' '}
                 {s.status === 'canceled' && <Badge tone="bad">Canceled</Badge>}

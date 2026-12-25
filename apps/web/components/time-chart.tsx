@@ -11,7 +11,7 @@ const RIGHT = 12;
 const LABEL_WIDTH = 72;
 const MAX_BAR = 24;
 /** In this order, checked to be told apart with color-blindness. Each also has its name in the legend, the tooltip and the table. */
-const COLORS = ['var(--color-brand)', '#f47230', '#00b894', '#f2a600', '#ee7fac'];
+const COLORS = ['var(--color-brand-ink)', '#f47230', '#00b894', '#f2a600', '#ee7fac'];
 
 interface Bar {
   color: string;
@@ -187,7 +187,7 @@ export function TimeChart({
               (chart.type === 'line' ? (
                 <line x1={middle(shown)} x2={middle(shown)} y1={TOP} y2={HEIGHT - BOTTOM} className="stroke-muted" />
               ) : (
-                <rect x={left + shown * slot} y={TOP} width={slot} height={HEIGHT - TOP - BOTTOM} className="fill-slate-100" />
+                <rect x={left + shown * slot} y={TOP} width={slot} height={HEIGHT - TOP - BOTTOM} className="fill-sunken" />
               ))}
             {chart.type === 'line' ? (
               <Lines rows={rows} series={series} shown={shown} scale={scale} />

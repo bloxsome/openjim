@@ -133,7 +133,7 @@ export function AutomationRuns({ automation }: { automation: Automation }) {
             <tr key={run.id}>
               <Td>
                 {can('people.read') ? (
-                  <Link href={`/people/${run.personId}`} className="text-brand underline">
+                  <Link href={`/people/${run.personId}`} className="text-brand-ink underline">
                     {run.personName}
                   </Link>
                 ) : (

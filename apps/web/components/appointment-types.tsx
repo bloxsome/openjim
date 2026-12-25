@@ -70,7 +70,7 @@ export function AppointmentTypesCard({ types, coaches, locations }: { types: Loa
           </ul>
         )}
         {waiting.length > 0 && list.length > 0 && (
-          <p className="mt-4 text-sm text-amber-900">
+          <p className="mt-4 text-sm text-warning">
             Members cannot book {waiting.map((c) => c.name).join(', ')} until {waiting.length === 1 ? 'they have' : 'each has'} given weekly hours. Staff can.
           </p>
         )}

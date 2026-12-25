@@ -154,14 +154,14 @@ function BillingSettingsForm({ settings, onSaved }: { settings: BillingSettings;
       {changes !== 'off' && open && (
         <p className="text-sm text-muted" data-testid="open-plans">
           {open.length ? `Members can change to: ${open.map((p) => p.name).join(', ')}.` : 'Members cannot change to any plan yet.'} Choose which on the{' '}
-          <Link href="/plans" className="text-brand underline">
+          <Link href="/plans" className="text-brand-ink underline">
             Plans page
           </Link>
           , under “Edit”.
         </p>
       )}
       {saved && (
-        <p role="status" className="text-sm text-green-800">
+        <p role="status" className="text-sm text-success">
           Rules saved.
         </p>
       )}

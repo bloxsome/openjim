@@ -147,7 +147,7 @@ export function AutomationEditor({ automation, onSaved, onDirty }: { automation?
           {templates.data && own.length === 0 && (
             <Notice>
               Automations send your gym’s own templates, and there are none yet.{' '}
-              <Link href="/messages/templates/new" target="_blank" className="text-brand underline">
+              <Link href="/messages/templates/new" target="_blank" className="text-brand-ink underline">
                 Write a template
               </Link>{' '}
               and come back here to choose it.
@@ -189,7 +189,7 @@ export function AutomationEditor({ automation, onSaved, onDirty }: { automation?
         </div>
       </Card>
       {saved && !dirty && (
-        <p role="status" className="text-sm text-green-800">
+        <p role="status" className="text-sm text-success">
           Automation saved.
         </p>
       )}
@@ -281,7 +281,7 @@ function StepFields({
         {template && (
           <>
             {template.category === 'marketing' && <Badge tone="info">Marketing</Badge>}
-            <Link href={`/messages/templates/${template.id}`} target="_blank" className="text-brand underline">
+            <Link href={`/messages/templates/${template.id}`} target="_blank" className="text-brand-ink underline">
               Edit template
             </Link>
           </>

@@ -162,7 +162,7 @@ function TypeChoice({ types, chosen, onChoose }: { types: MyAppointmentType[]; c
             type="button"
             aria-pressed={t.id === chosen?.id}
             onClick={() => onChoose(t)}
-            className={`flex h-full w-full flex-col items-start rounded-lg border p-3 text-left text-sm focus-visible:outline-2 focus-visible:outline-brand ${t.id === chosen?.id ? 'border-brand ring-1 ring-brand' : 'border-border hover:border-brand'}`}
+            className={`flex h-full w-full flex-col items-start rounded-lg border p-3 text-left text-sm focus-visible:outline-2 focus-visible:outline-brand-ink ${t.id === chosen?.id ? 'border-brand-ink ring-1 ring-brand-ink' : 'border-border hover:border-brand-ink'}`}
           >
             <span className="block font-medium">{t.name}</span>
             <span className="block text-muted">
@@ -249,7 +249,7 @@ export function BookAppointment({ types, onBooked }: { types: Loaded<MyAppointme
       {!types.data && !types.error && <Loading />}
       {types.data?.length === 0 && <p className="text-sm text-muted">This gym has no appointments to book online. Ask at the front desk.</p>}
       {booked && (
-        <p role="status" className="mb-4 rounded-md border border-success/30 bg-success/5 px-3 py-2 text-sm text-green-800">
+        <p role="status" className="mb-4 rounded-md border border-success/30 bg-success-soft px-3 py-2 text-sm text-success">
           Booked: {booked.type.name} with {booked.coach.name}, {appointmentWhen(booked)}.
         </p>
       )}
@@ -300,7 +300,7 @@ export function BookAppointment({ types, onBooked }: { types: Loaded<MyAppointme
           {type.totalAmount === null && !covered ? (
             <p className="text-sm">
               {type.uncovered}{' '}
-              <Link href="/member#buy-a-plan" className="text-brand underline">
+              <Link href="/member#buy-a-plan" className="text-brand-ink underline">
                 See plans
               </Link>
             </p>

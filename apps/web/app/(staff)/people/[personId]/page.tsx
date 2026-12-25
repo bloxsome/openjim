@@ -66,7 +66,7 @@ export default function PersonPage() {
   return (
     <>
       <p className="mb-2 text-sm">
-        <Link href="/people" className="text-brand underline">
+        <Link href="/people" className="text-brand-ink underline">
           ← People
         </Link>
       </p>
@@ -206,7 +206,7 @@ function ProfileTab({ person, onSaved }: { person: Person; onSaved: () => void }
       >
         <PersonFields person={person} />
         {saved && (
-          <p role="status" className="text-sm text-green-800">
+          <p role="status" className="text-sm text-success">
             Profile saved.
           </p>
         )}
@@ -245,7 +245,7 @@ function InvoicesTab({ personId }: { personId: string }) {
             <tr key={invoice.id}>
               <Td className="whitespace-nowrap">{formatDate(invoice.createdAt, timezone)}</Td>
               <Td>
-                <Link href={`/billing/${invoice.id}`} className="text-brand underline">
+                <Link href={`/billing/${invoice.id}`} className="text-brand-ink underline">
                   {invoice.description}
                 </Link>
                 {invoice.personId !== personId && <span className="block text-xs text-muted">For {invoice.personName}</span>}

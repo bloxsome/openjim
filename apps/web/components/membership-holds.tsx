@@ -342,7 +342,7 @@ export function HoldsCard() {
               return (
                 <tr key={h.id}>
                   <Td>
-                    <Link href={`/people/${h.person.id}?tab=memberships`} className="font-medium text-brand underline">
+                    <Link href={`/people/${h.person.id}?tab=memberships`} className="font-medium text-brand-ink underline">
                       {h.person.firstName} {h.person.lastName}
                     </Link>
                   </Td>

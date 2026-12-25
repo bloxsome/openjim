@@ -47,7 +47,7 @@ export function LeadSettingsCard() {
   };
   const confirmation = (part: typeof saved, words: string) =>
     saved === part && (
-      <p role="status" className="text-sm text-green-800">
+      <p role="status" className="text-sm text-success">
         {words}
       </p>
     );
@@ -83,7 +83,7 @@ export function LeadSettingsCard() {
               )}
               <p className="text-sm text-muted">
                 Leads get a reply by email. You can change it under{' '}
-                <Link href="/messages" className="text-brand underline">
+                <Link href="/messages" className="text-brand-ink underline">
                   Messages
                 </Link>
                 , and set up automatic follow-ups there.

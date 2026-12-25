@@ -77,7 +77,7 @@ export function RecordsView({ of, source }: { of: string; source: RecordsSource 
           <ul className="divide-y divide-border">
             {data.movements.map(({ movement, oneRepMax }) => (
               <li key={movement.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                <button type="button" onClick={() => setOpen({ kind: 'movement', id: movement.id })} className="min-w-0 text-left font-medium break-words text-brand underline">
+                <button type="button" onClick={() => setOpen({ kind: 'movement', id: movement.id })} className="min-w-0 text-left font-medium break-words text-brand-ink underline">
                   {movement.name}
                 </button>
                 <span className="shrink-0 text-right">
@@ -96,7 +96,7 @@ export function RecordsView({ of, source }: { of: string; source: RecordsSource 
           <ul className="divide-y divide-border">
             {data.benchmarks.map(({ benchmark, best, attempts }) => (
               <li key={benchmark.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                <button type="button" onClick={() => setOpen({ kind: 'benchmark', id: benchmark.id })} className="min-w-0 text-left font-medium break-words text-brand underline">
+                <button type="button" onClick={() => setOpen({ kind: 'benchmark', id: benchmark.id })} className="min-w-0 text-left font-medium break-words text-brand-ink underline">
                   {benchmark.name}
                 </button>
                 <span className="shrink-0 text-right">

@@ -271,7 +271,7 @@ function PaymentMethodsCard({
       )}
       {payer && (
         <p className="mb-4 text-sm text-muted">
-          <Link href={`/people/${payer.personId}?tab=memberships`} className="text-brand underline">
+          <Link href={`/people/${payer.personId}?tab=memberships`} className="text-brand-ink underline">
             {fullName(payer)}
           </Link>{' '}
           pays for the family. Their saved methods can be used for {person.firstName} too.

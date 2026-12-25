@@ -316,14 +316,14 @@ function Affected({ timeOff: t, link = false }: { timeOff: TimeOff; link?: boole
       {t.classes.length > 0 && <AffectedClasses timeOff={t} link={link} />}
       {t.appointments.length > 0 && (
         <div>
-          <p className="text-amber-900">
+          <p className="text-warning">
             {t.appointments.length === 1 ? 'One appointment' : `${t.appointments.length} appointments`} in that time {t.status === 'approved' ? 'still' : 'would'}{' '}
             {t.appointments.length === 1 && t.status === 'approved' ? 'has' : 'have'} to be moved or canceled:
           </p>
           <ul className="mt-1 max-h-40 space-y-0.5 overflow-y-auto">
             {t.appointments.map((a) => (
               <li key={a.appointmentId}>
-                <a href={`/appointments?open=${a.appointmentId}`} className="text-brand underline">
+                <a href={`/appointments?open=${a.appointmentId}`} className="text-brand-ink underline">
                   {a.name}
                 </a>
                 , {formatDayTime(a.startsAt, a.timezone)}
@@ -339,14 +339,14 @@ function Affected({ timeOff: t, link = false }: { timeOff: TimeOff; link?: boole
 function AffectedClasses({ timeOff: t, link }: { timeOff: TimeOff; link: boolean }) {
   return (
     <div>
-      <p className="text-amber-900">
+      <p className="text-warning">
         {t.classes.length === 1 ? 'One class' : `${t.classes.length} classes`} in that time {t.status === 'approved' ? 'still need someone else' : 'would need someone else'}:
       </p>
       <ul className="mt-1 max-h-40 space-y-0.5 overflow-y-auto">
         {t.classes.map((c) => (
           <li key={c.sessionId}>
             {link ? (
-              <a href={`/schedule/sessions/${c.sessionId}`} className="text-brand underline">
+              <a href={`/schedule/sessions/${c.sessionId}`} className="text-brand-ink underline">
                 {c.name}
               </a>
             ) : (

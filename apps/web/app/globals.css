@@ -1,22 +1,76 @@
 @import 'tailwindcss';
 
-/* Color values come from @openjim/ui tokens, injected as --oj-* variables in layout.tsx. */
+/* Every value comes from the @openjim/ui tokens, injected as --oj-* variables in layout.tsx, in light and in dark. */
 @theme inline {
   --color-brand: var(--oj-brand);
   --color-brand-text: var(--oj-brand-text);
+  --color-brand-ink: var(--oj-brand-ink);
+  --color-brand-soft: var(--oj-brand-soft);
   --color-background: var(--oj-background);
   --color-surface: var(--oj-surface);
+  --color-sunken: var(--oj-surface-sunken);
   --color-border: var(--oj-border);
+  --color-border-strong: var(--oj-border-strong);
   --color-text: var(--oj-text);
   --color-muted: var(--oj-text-muted);
+  --color-overlay: var(--oj-overlay);
   --color-danger: var(--oj-danger);
+  --color-danger-soft: var(--oj-danger-soft);
   --color-success: var(--oj-success);
+  --color-success-soft: var(--oj-success-soft);
+  --color-warning: var(--oj-warning);
+  --color-warning-soft: var(--oj-warning-soft);
+  --color-info: var(--oj-info);
+  --color-info-soft: var(--oj-info-soft);
+
+  --radius-sm: var(--oj-radius-sm);
+  --radius-md: var(--oj-radius-md);
+  --radius-lg: var(--oj-radius-lg);
+  --radius-xl: var(--oj-radius-xl);
+
+  --shadow-sm: var(--oj-shadow-sm);
+  --shadow-md: var(--oj-shadow-md);
+  --shadow-lg: var(--oj-shadow-lg);
+
+  --font-sans: var(--oj-font-sans);
+  --font-mono: var(--oj-font-mono);
+  --text-xs: var(--oj-font-size-xs);
+  --text-xs--line-height: var(--oj-line-height-xs);
+  --text-sm: var(--oj-font-size-sm);
+  --text-sm--line-height: var(--oj-line-height-sm);
+  --text-base: var(--oj-font-size-md);
+  --text-base--line-height: var(--oj-line-height-md);
+  --text-lg: var(--oj-font-size-lg);
+  --text-lg--line-height: var(--oj-line-height-lg);
+  --text-2xl: var(--oj-font-size-xl);
+  --text-2xl--line-height: var(--oj-line-height-xl);
+
+  --default-transition-duration: var(--oj-duration-fast);
+  --default-transition-timing-function: var(--oj-ease-standard);
+  --ease-in: var(--oj-ease-exit);
+  --ease-out: var(--oj-ease-enter);
+  --ease-in-out: var(--oj-ease-standard);
 }
 
 body {
   background: var(--oj-background);
   color: var(--oj-text);
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--oj-font-sans);
+}
+
+/* A scheme fixed for part of a page (data-theme) brings its text color with it. */
+[data-theme] {
+  color: var(--oj-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
 
 /* Tables on a phone: one stacked block per row, each value under its column heading. */

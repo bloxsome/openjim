@@ -55,7 +55,7 @@ export default function WaiversPage() {
               <tr key={doc.id}>
                 <Td>
                   {manage ? (
-                    <Link href={`/waivers/${doc.id}`} className="font-medium text-brand underline">
+                    <Link href={`/waivers/${doc.id}`} className="font-medium text-brand-ink underline">
                       {doc.name}
                     </Link>
                   ) : (

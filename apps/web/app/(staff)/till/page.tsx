@@ -206,7 +206,7 @@ function Items({ title, items, blocked, onAdd }: { title: string; items: TillIte
               type="button"
               disabled={blocked || gone}
               onClick={() => onAdd(item)}
-              className="flex min-h-24 flex-col justify-between rounded-lg border border-border bg-surface p-3 text-left hover:border-brand focus-visible:outline-2 focus-visible:outline-brand active:bg-brand/10 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex min-h-24 flex-col justify-between rounded-lg border border-border bg-surface p-3 text-left hover:border-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink active:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-50"
             >
               <span>
                 <span className="block text-sm font-medium break-words">{item.productName}</span>

@@ -23,8 +23,8 @@ export function SectionNav({ label, sections, current }: { label: string; sectio
           key={section.href}
           href={section.href}
           aria-current={section === current ? 'page' : undefined}
-          className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand ${
-            section === current ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-text'
+          className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-ink ${
+            section === current ? 'border-brand-ink text-brand-ink' : 'border-transparent text-muted hover:text-text'
           }`}
         >
           {section.label}

@@ -53,13 +53,13 @@ function LeadsToAnswer() {
     <Card title="Leads" actions={<LinkButton href="/leads" small>All leads</LinkButton>}>
       <ul className="grid grid-cols-2 gap-4">
         <li>
-          <Link href="/leads?show=new" className="block text-sm text-brand underline">
+          <Link href="/leads?show=new" className="block text-sm text-brand-ink underline">
             New leads
           </Link>
           <span className="text-3xl font-semibold">{leads.data.stages.new}</span>
         </li>
         <li>
-          <Link href="/leads?show=due" className="block text-sm text-brand underline">
+          <Link href="/leads?show=due" className="block text-sm text-brand-ink underline">
             Follow-ups due
           </Link>
           <span className={`text-3xl font-semibold ${leads.data.due > 0 ? 'text-danger' : ''}`}>{leads.data.due}</span>
@@ -108,7 +108,7 @@ function TodaysClasses({ places, locationsError }: { places: Map<string, Locatio
                   <span className="text-xs text-muted">{zoneNote(s.startsAt, s.timezone)}</span>
                 </Td>
                 <Td>
-                  <Link href={`/schedule/sessions/${s.id}`} className="font-medium text-brand underline">
+                  <Link href={`/schedule/sessions/${s.id}`} className="font-medium text-brand-ink underline">
                     {s.name}
                   </Link>{' '}
                   {s.status === 'canceled' && <Badge tone="bad">Canceled</Badge>}
@@ -171,7 +171,7 @@ function RecentSignUps() {
         <ul className="divide-y divide-border">
           {recent.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-              <Link href={`/people/${p.id}`} className="min-w-0 truncate font-medium text-brand underline">
+              <Link href={`/people/${p.id}`} className="min-w-0 truncate font-medium text-brand-ink underline">
                 {fullName(p)}
               </Link>
               <span className="shrink-0 text-muted">{formatDate(p.createdAt, timezone)}</span>
@@ -203,7 +203,7 @@ function CoachGaps({ places }: { places: Map<string, Location> }) {
         {gaps.slice(0, GAPS_SHOWN).map((s) => (
           <li key={s.id} className="grid gap-1 py-2 sm:grid-cols-2 sm:gap-4">
             <span>
-              <Link href={`/schedule/sessions/${s.id}`} className="font-medium text-brand underline">
+              <Link href={`/schedule/sessions/${s.id}`} className="font-medium text-brand-ink underline">
                 {s.name}
               </Link>
               <span className="block text-muted">

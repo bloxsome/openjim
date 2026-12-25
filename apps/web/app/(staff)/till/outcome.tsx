@@ -104,7 +104,7 @@ export function Outcome({
       <Button onClick={onNew}>New sale</Button>
       {sale.status === 'paid' && sale.amount > 0 && <ReceiptForm saleId={sale.id} email={customer?.email} />}
       <p className="text-sm">
-        <Link href={`/shop/sales/${sale.id}`} className="text-brand underline">
+        <Link href={`/shop/sales/${sale.id}`} className="text-brand-ink underline">
           Open the sale
         </Link>
       </p>

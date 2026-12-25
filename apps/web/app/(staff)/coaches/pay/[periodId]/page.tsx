@@ -29,7 +29,7 @@ export default function PayPeriodPage() {
   return (
     <>
       <p className="mb-2 text-sm">
-        <Link href="/coaches?tab=pay" className="text-brand underline">
+        <Link href="/coaches?tab=pay" className="text-brand-ink underline">
           ← Pay periods
         </Link>
       </p>
@@ -217,7 +217,7 @@ function OneByOne({ report: { period, totals, lines, corrections } }: { report: 
         {shown.map((l) => (
           <tr key={l.sessionId + l.userId}>
             <Td>
-              <Link href={l.role === 'appointment' ? `/appointments?open=${l.sessionId}` : `/schedule/sessions/${l.sessionId}`} className="font-medium text-brand underline">
+              <Link href={l.role === 'appointment' ? `/appointments?open=${l.sessionId}` : `/schedule/sessions/${l.sessionId}`} className="font-medium text-brand-ink underline">
                 {l.className}
               </Link>
               <span className="block text-xs text-muted">

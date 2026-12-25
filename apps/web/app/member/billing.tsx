@@ -271,7 +271,7 @@ function BuyForm({
       </div>
       <StartDay plan={plan} charge={charge} value={startsOn} onChange={setStartsOn} />
       {bought && (
-        <p role="status" className="text-sm text-green-800">
+        <p role="status" className="text-sm text-success">
           You bought {bought}.
         </p>
       )}
@@ -291,7 +291,7 @@ export function Invoices({ invoices, onOpen }: { invoices: Loaded<Invoice[]>; on
           {invoices.data.map((invoice) => (
             <li key={invoice.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span>
-                <button type="button" onClick={() => onOpen(invoice)} className="text-left font-medium text-brand underline">
+                <button type="button" onClick={() => onOpen(invoice)} className="text-left font-medium text-brand-ink underline">
                   {invoice.description}
                 </button>
                 <span className="block text-xs text-muted">

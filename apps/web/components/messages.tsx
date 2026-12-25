@@ -141,7 +141,7 @@ function EmailFrame({ html, title }: { html: string; title: string }) {
 }
 
 function SmsBubble({ text }: { text: string }) {
-  return <p className="max-w-sm rounded-2xl rounded-bl-sm bg-slate-100 px-4 py-2.5 text-sm break-words whitespace-pre-wrap">{text}</p>;
+  return <p className="max-w-sm rounded-2xl rounded-bl-sm bg-sunken px-4 py-2.5 text-sm break-words whitespace-pre-wrap">{text}</p>;
 }
 
 export type MessageText = { channel: Channel; category: Message['category']; subject: string; body: string };
@@ -278,7 +278,7 @@ export function MessageLog({
               <Td>
                 {!personId &&
                   (m.personId && can('people.read') ? (
-                    <Link href={`/people/${m.personId}`} className="text-brand underline">
+                    <Link href={`/people/${m.personId}`} className="text-brand-ink underline">
                       {m.recipientName ?? 'View person'}
                     </Link>
                   ) : (
@@ -287,7 +287,7 @@ export function MessageLog({
                 <span className={`block max-w-[15rem] break-all ${personId ? '' : 'text-xs text-muted'}`}>{m.recipient || 'No address'}</span>
               </Td>
               <Td className="max-w-xs">
-                <button type="button" onClick={() => setOpen(m)} className="text-left font-medium break-words text-brand underline">
+                <button type="button" onClick={() => setOpen(m)} className="text-left font-medium break-words text-brand-ink underline">
                   {m.subject || m.excerpt || 'Text message'}
                 </button>
               </Td>

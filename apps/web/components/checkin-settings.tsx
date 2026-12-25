@@ -127,7 +127,7 @@ function RulesForm({ settings, onSaved }: { settings: CheckinSettings; onSaved: 
         <Checkbox name="kioskOpenGym" defaultChecked={settings.kioskOpenGym} label="Kiosks offer open gym" hint="A visit that is not for a class. It uses one credit if the membership counts them." />
       </div>
       {saved && (
-        <p role="status" className="text-sm text-green-800">
+        <p role="status" className="text-sm text-success">
           Rules saved.
         </p>
       )}
