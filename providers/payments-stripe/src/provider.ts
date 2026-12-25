@@ -503,23 +503,7 @@ export class StripePaymentProvider implements PaymentProvider {
         }
       }
       refund ??= await stripe.refunds.create(params, { idempotencyKey: key });
-      const amount = money(refund.amount, refund.currency);
-      switch (refund.status) {
-        case 'succeeded':
-          return { status: 'succeeded', providerRefundId: refund.id, amount };
-        case 'pending':
-        // requires_action: Stripe is waiting for the customer to supply
-        // details for a method without native refunds. The outcome arrives
-        // later as a webhook, like any pending refund.
-        case 'requires_action':
-          return { status: 'pending', providerRefundId: refund.id, amount };
-        case 'failed':
-          return { status: 'failed', message: refund.failure_reason ? `Stripe could not complete the refund (${refund.failure_reason})` : 'Stripe could not complete the refund' };
-        case 'canceled':
-          return { status: 'failed', message: 'The refund was canceled' };
-        default:
-          throw new Error(`Stripe returned refund ${refund.id} in an unexpected state`);
-      }
+      return refundResult(refund);
     } catch (err) {
       // Stripe turned the request down for good (already refunded, more than
       // the remaining amount, unknown payment, not yet settled). Anything
@@ -529,6 +513,16 @@ export class StripePaymentProvider implements PaymentProvider {
       }
       throw err;
     }
+  }
+
+  async chargeState(account: ProviderAccountRef, providerPaymentId: string): Promise<ChargeResult> {
+    const stripe = await this.clientFor(account.orgId);
+    return this.chargeResult(stripe, await stripe.paymentIntents.retrieve(providerPaymentId));
+  }
+
+  async refundState(account: ProviderAccountRef, providerRefundId: string): Promise<RefundResult> {
+    const stripe = await this.clientFor(account.orgId);
+    return refundResult(await stripe.refunds.retrieve(providerRefundId));
   }
 
   async createCheckout(account: ProviderAccountRef, input: CheckoutInput): Promise<CheckoutSession> {
@@ -720,6 +714,26 @@ async function knownCustomer<T>({ providerCustomerId }: ProviderCustomerRef, req
   } catch (err) {
     if (isInvalidRequest(err) && err.code === 'resource_missing' && err.param === 'customer') throw new UnknownCustomerError(providerCustomerId);
     throw err;
+  }
+}
+
+function refundResult(refund: Stripe.Refund): RefundResult {
+  const amount = money(refund.amount, refund.currency);
+  switch (refund.status) {
+    case 'succeeded':
+      return { status: 'succeeded', providerRefundId: refund.id, amount };
+    case 'pending':
+    // requires_action: Stripe is waiting for the customer to supply
+    // details for a method without native refunds. The outcome arrives
+    // later as a webhook, like any pending refund.
+    case 'requires_action':
+      return { status: 'pending', providerRefundId: refund.id, amount };
+    case 'failed':
+      return { status: 'failed', message: refund.failure_reason ? `Stripe could not complete the refund (${refund.failure_reason})` : 'Stripe could not complete the refund' };
+    case 'canceled':
+      return { status: 'failed', message: 'The refund was canceled' };
+    default:
+      throw new Error(`Stripe returned refund ${refund.id} in an unexpected state`);
   }
 }
 

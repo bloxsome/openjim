@@ -210,18 +210,19 @@ export class SquarePaymentProvider extends SquareAccounts implements PaymentProv
       if (err.isRefusal && !err.has('IDEMPOTENCY_KEY_REUSED')) return { status: 'failed', message: 'Square refused the refund' };
       throw err;
     }
-    if (!refund?.id || !refund.amount_money) throw new Error('Square did not return the refund it created');
-    switch (refund.status) {
-      case 'COMPLETED':
-      case 'PENDING':
-        return { status: refund.status === 'COMPLETED' ? 'succeeded' : 'pending', providerRefundId: refund.id, amount: toMoney(refund.amount_money) };
-      case 'REJECTED':
-        return { status: 'failed', message: 'Square rejected the refund' };
-      case 'FAILED':
-        return { status: 'failed', message: 'Square could not complete the refund' };
-      default:
-        throw new Error(`Square returned refund ${refund.id} in an unexpected state`);
-    }
+    return refundResult(refund);
+  }
+
+  async chargeState(account: ProviderAccountRef, providerPaymentId: string): Promise<ChargeResult> {
+    const { client } = await this.connect(account);
+    const { payment } = await client.request<{ payment?: SquarePayment }>('GET', `/v2/payments/${encodeURIComponent(providerPaymentId)}`);
+    return chargeResult(payment);
+  }
+
+  async refundState(account: ProviderAccountRef, providerRefundId: string): Promise<RefundResult> {
+    const { client } = await this.connect(account);
+    const { refund } = await client.request<{ refund?: SquareRefund }>('GET', `/v2/refunds/${encodeURIComponent(providerRefundId)}`);
+    return refundResult(refund);
   }
 
   async createCheckout(account: ProviderAccountRef, input: CheckoutInput): Promise<CheckoutSession> {
@@ -286,5 +287,20 @@ function chargeResult(payment: SquarePayment | undefined): ChargeResult {
       return { status: 'failed', providerPaymentId, ...(mapDecline(payment.card_details?.errors ?? []) ?? { reason: 'unknown', retryable: false }) };
     default:
       throw new Error(`Square returned payment ${providerPaymentId} in an unexpected state`);
+  }
+}
+
+function refundResult(refund: SquareRefund | undefined): RefundResult {
+  if (!refund?.id || !refund.amount_money) throw new Error('Square did not return the refund');
+  switch (refund.status) {
+    case 'COMPLETED':
+    case 'PENDING':
+      return { status: refund.status === 'COMPLETED' ? 'succeeded' : 'pending', providerRefundId: refund.id, amount: toMoney(refund.amount_money) };
+    case 'REJECTED':
+      return { status: 'failed', message: 'Square rejected the refund' };
+    case 'FAILED':
+      return { status: 'failed', message: 'Square could not complete the refund' };
+    default:
+      throw new Error(`Square returned refund ${refund.id} in an unexpected state`);
   }
 }

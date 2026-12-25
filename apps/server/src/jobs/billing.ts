@@ -3,7 +3,7 @@ import { invoices, membershipHolds, plans, subscriptions } from '../db/schema.js
 import { collect, isSettling, methodToCharge, startAttempt, type Attempt } from '../modules/billing/charging.js';
 import { cancelHeldBookings, holdsDue, passHold } from '../modules/billing/holds.service.js';
 import type { BillingDeps } from '../modules/billing/provider.js';
-import { reconcile } from '../modules/billing/reconcile.js';
+import { askAboutPending, reconcile } from '../modules/billing/reconcile.js';
 import { renew } from '../modules/billing/renewals.js';
 import { endSubscription, lockInvoice } from '../modules/billing/subscriptions.js';
 import type { JobDeps, ScheduledJob } from './index.js';
@@ -106,6 +106,13 @@ export const billingJobs: ScheduledJob[] = [
         .from(invoices)
         .where(and(eq(invoices.status, 'open'), isNotNull(invoices.nextAttemptAt), lte(invoices.nextAttemptAt, now)));
       await forEachDue(deps, 'billing.retries', due, (i) => retry(deps, i.orgId, i.id, now));
+    },
+  },
+  {
+    name: 'billing.pending',
+    cron: '40 */6 * * *',
+    async run(deps, now) {
+      await askAboutPending(deps, now, (err, what) => deps.log.error({ err, job: 'billing.pending', ...what }, 'could not ask the payment provider how this ended'));
     },
   },
   {

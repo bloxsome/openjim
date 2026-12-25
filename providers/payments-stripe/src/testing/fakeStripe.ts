@@ -323,6 +323,10 @@ export class FakeStripe {
     if (path === '/v1/refunds' && method === 'GET') {
       return this.page(path, query, [...account.refunds.values()].filter((r) => !query.payment_intent || r.payment_intent === query.payment_intent));
     }
+    if ((match = /^\/v1\/refunds\/([^/]+)$/.exec(path)) && method === 'GET') {
+      const refund = account.refunds.get(match[1]!);
+      return refund ? { status: 200, body: refund } : missing('refund', match[1]!);
+    }
     if ((match = /^\/v1\/payment_intents\/([^/]+)$/.exec(path)) && method === 'GET') {
       const stored = account.intents.get(match[1]!);
       return stored ? { status: 200, body: stored.object } : missing('intent', match[1]!);
