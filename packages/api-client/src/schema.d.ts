@@ -4,6 +4,44 @@
  */
 
 export interface paths {
+    "/v1/auth/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a new gym can be set up on this server */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            open: boolean;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/register": {
         parameters: {
             query?: never;
@@ -13,7 +51,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create an account and its first organization */
+        /**
+         * Create an account and its first organization
+         * @description Refused once there is a gym, unless the server is open for registration.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -83,6 +124,20 @@ export interface paths {
                                 personId: string;
                                 timezone: string;
                             }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                            };
                         };
                     };
                 };
@@ -895,7 +950,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update a location */
+        /**
+         * Update a location
+         * @description With another time zone, upcoming recurring classes keep their local date and time, with their bookings. Single classes and appointments stay at the moment they were entered for, and so does a class that people have checked in to or whose new time has passed. Refused with `coach_booked` (409) when a class would move onto an appointment of its coach.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -1196,7 +1254,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Rename a role or change its permissions */
+        /**
+         * Rename a role or change its permissions
+         * @description Only by someone who holds every permission the role has now, and every one it is to have.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -1367,7 +1428,7 @@ export interface paths {
         post?: never;
         /**
          * Take someone off the staff
-         * @description They lose access to this gym at once, and invites they sent stop working. What they did stays, as do their account and their own membership. A coach’s upcoming classes stay on the schedule, marked as needing a coach; so do their appointments, until someone moves or cancels them. Their leads have no owner.
+         * @description Only by someone who holds every permission the person has. They lose access to this gym at once, and invites they sent stop working. What they did stays, as do their account and their own membership. A coach’s upcoming classes stay on the schedule, marked as needing a coach; so do their appointments, until someone moves or cancels them. Their leads have no owner.
          */
         delete: {
             parameters: {
@@ -1436,7 +1497,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Change a person's role */
+        /**
+         * Change a person's role
+         * @description Only by someone who holds every permission the person has now, and every one the new role grants.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -10265,7 +10329,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Change the payment method a subscription is charged to */
+        /**
+         * Change the payment method a subscription is charged to
+         * @description An overdue invoice is charged to it at once. If that fails, the retry schedule goes on from where it was.
+         */
         put: {
             parameters: {
                 query?: never;
@@ -10422,7 +10489,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Change the payment method my membership is charged to */
+        /**
+         * Change the payment method my membership is charged to
+         * @description An overdue invoice is charged to it at once. If that fails, the retry schedule goes on from where it was. While one is overdue, this can be done five times a day.
+         */
         put: {
             parameters: {
                 query?: never;
@@ -10538,6 +10608,20 @@ export interface paths {
                 };
                 /** @description Default Response */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -42452,7 +42536,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Choose whose account sends email or texts */
+        /**
+         * Choose whose account sends email or texts
+         * @description Only an owner can change the email account.
+         */
         put: {
             parameters: {
                 query?: never;

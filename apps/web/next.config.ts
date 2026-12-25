@@ -23,6 +23,7 @@ const nextConfig: NextConfig = {
         source,
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
       })),
+      { source: '/:path*', headers: [{ key: 'X-Content-Type-Options', value: 'nosniff' }] },
       // No other site may show the app in a frame, where it could trick people into clicking. The one
       // exception is a gym's enquiry form, for which proxy.ts replaces the policy with the websites the gym has listed.
       { source: '/:path*', headers: [{ key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }] },

@@ -1,4 +1,5 @@
 import type { MergeField } from '@openjim/contracts';
+import { misplacedField } from './render.js';
 
 /**
  * Messages OpenJim sends on its own. The texts here are defaults: a gym can
@@ -41,6 +42,12 @@ const SERIES_FIELDS: MergeField[] = ['appointment.type', 'appointment.dates', 'a
 const CLIENT_SERIES_FIELDS: MergeField[] = ['appointment.type', 'appointment.dates', 'appointment.client', 'link.url'];
 const CLIENT_FIELDS: MergeField[] = ['appointment.type', 'appointment.when', 'appointment.location', 'appointment.client', 'link.url'];
 const INVOICE_FIELDS: MergeField[] = ['invoice.description', 'invoice.amount', 'invoice.tax', 'invoice.date'];
+
+/**
+ * Meant for the recipient alone: a link can let whoever has it in, and not every role may see the figures. They stand on their own in
+ * a text, never in a subject, which the message log shows, or in the address of another site.
+ */
+export const PRIVATE_FIELDS: MergeField[] = ['link.url', 'summary.figures'];
 
 const TEMPLATES: SystemTemplate[] = [
   // Accounts
@@ -387,3 +394,9 @@ const TEMPLATES: SystemTemplate[] = [
 ];
 
 export const SYSTEM_TEMPLATES: ReadonlyMap<string, SystemTemplate> = new Map(TEMPLATES.map((t) => [t.key, t]));
+
+/** A built-in message as a gym words it. A stored text that breaks the rule for private fields is not used. */
+export function wordingOf(t: SystemTemplate, row: { subject: string | null; body: string } | undefined): { subject: string | null; body: string } {
+  const own = { subject: row?.subject ?? t.subject ?? null, body: row?.body ?? t.body };
+  return row && misplacedField(own.subject, own.body, PRIVATE_FIELDS) ? { subject: t.subject ?? null, body: t.body } : own;
+}

@@ -33,15 +33,17 @@ export function useDeskLocation(locations: Location[] | undefined): [Location | 
 export function LocationSelect({
   locations,
   value,
+  disabled = false,
   onChange,
 }: {
   locations: Location[];
   value: string;
+  disabled?: boolean;
   onChange: (id: string) => void;
 }) {
   const zone = locations.find((l) => l.id === value)?.timezone;
   return (
-    <Select label="Location" value={value} onChange={(event) => onChange(event.target.value)} hint={zone ? `Times are in ${zone}` : undefined}>
+    <Select label="Location" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} hint={zone ? `Times are in ${zone}` : undefined}>
       {locations.map((l) => (
         <option key={l.id} value={l.id}>
           {l.name}

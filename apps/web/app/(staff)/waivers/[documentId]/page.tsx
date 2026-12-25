@@ -8,7 +8,7 @@ import { usePersonNames } from '@/components/people';
 import { formatDateTime, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Card, Checkbox, EmptyState, ErrorNote, Field, Form, LinkButton, Loading, Notice, PageHeader, Table, Td, Textarea, Th } from '../../../ui';
+import { Badge, Card, Checkbox, EmptyState, ErrorNote, Field, Form, LinkButton, LoadError, Loading, Notice, PageHeader, Table, Td, Textarea, Th } from '../../../ui';
 
 export default function WaiverPage() {
   const { documentId } = useParams<{ documentId: string }>();
@@ -22,7 +22,7 @@ export default function WaiverPage() {
   );
   const names = usePersonNames((signatures.data ?? []).map((s) => s.personId));
 
-  if (documents.error) return <ErrorNote>{documents.error}</ErrorNote>;
+  if (!documents.data && documents.error) return <ErrorNote>{documents.error}</ErrorNote>;
   if (!documents.data) return <Loading />;
   const doc = documents.data.find((d) => d.id === documentId);
   if (!doc) {
@@ -52,6 +52,7 @@ export default function WaiverPage() {
         }
       />
       <div className="space-y-6">
+        <LoadError error={documents.error} onRetry={documents.reload} />
         {manage ? (
           <Card title="Edit">
             <EditForm key={doc.id} doc={doc} onSaved={documents.reload} />

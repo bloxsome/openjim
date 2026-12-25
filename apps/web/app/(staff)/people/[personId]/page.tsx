@@ -19,7 +19,7 @@ import { api, failure, type Invoice, type Person, type PersonInvite } from '@/li
 import { formatDate, formatDateTime, formatMoney, fullName, text } from '@/lib/format';
 import { useLoad, useTab } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, Details, EmptyState, ErrorNote, Form, LinkButton, Loading, Modal, PageHeader, Table, Tabs, Td, Th } from '../../../ui';
+import { ActionButton, Badge, Button, Card, Details, EmptyState, ErrorNote, Form, LinkButton, LoadError, Loading, Modal, PageHeader, Table, Tabs, Td, Th } from '../../../ui';
 
 const TABS = [
   { id: 'profile', label: 'Profile' },
@@ -50,7 +50,7 @@ export default function PersonPage() {
   const allowed: Partial<Record<TabId, boolean>> = { memberships: billing, invoices: billing, messages: messaging, workouts: can('result.manage') };
   const tabs = TABS.filter((t) => allowed[t.id] ?? true);
 
-  if (person.error) {
+  if (!person.data && person.error) {
     return (
       <>
         <PageHeader title="Person" actions={<LinkButton href="/people">Back to people</LinkButton>} />
@@ -98,6 +98,11 @@ export default function PersonPage() {
         }
       />
 
+      {person.error && (
+        <div className="mb-4">
+          <LoadError error={person.error} onRetry={person.reload} />
+        </div>
+      )}
       <Tabs tabs={tabs} value={tab} onChange={setTab} label="Sections" />
 
       {tab === 'profile' && (

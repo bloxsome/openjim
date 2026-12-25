@@ -2,16 +2,21 @@
 
 import Link from 'next/link';
 import {
+  createContext,
+  useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ButtonHTMLAttributes,
   type ComponentProps,
+  type Dispatch,
   type FormEvent,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
+  type SetStateAction,
 } from 'react';
 
 const control =
@@ -365,49 +370,100 @@ export function Tabs<T extends string>({
   );
 }
 
+/** Counts what is being saved in a dialog. */
+const Saving = createContext<Dispatch<SetStateAction<number>> | undefined>(undefined);
+
+/** Keep the dialog around this open while `busy`: closing it would hide how the saving went, and lose the request id that keeps a second try from doing it twice. */
+function useHoldDialog(busy: boolean) {
+  const setSaving = useContext(Saving);
+  useLayoutEffect(() => {
+    if (!busy || !setSaving) return;
+    setSaving((n) => n + 1);
+    return () => setSaving((n) => n - 1);
+  }, [busy, setSaving]);
+}
+
+/** The open dialogs, the topmost last. */
+const dialogs: HTMLDialogElement[] = [];
+
+/** Whatever is behind it is out of reach until it closes: the browser sees to that for a <dialog> shown as modal. */
 export function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const titleId = useId();
-  const panel = useRef<HTMLDivElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
+  const panel = useRef<HTMLDialogElement>(null);
+  const [saving, setSaving] = useState(0);
+  const latest = useRef({ onClose, saving });
+  latest.current = { onClose, saving };
 
-  useEffect(() => {
+  // Before the first paint, and before the effects of what is inside, which may measure it.
+  useLayoutEffect(() => {
+    const element = panel.current!;
     const previous = document.activeElement as HTMLElement | null;
-    const first = panel.current?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea');
-    (first ?? panel.current)?.focus();
+    element.showModal();
+    dialogs.push(element);
+    (element.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea') ?? element).focus();
+
+    const ask = () => {
+      if (latest.current.saving === 0) latest.current.onClose();
+    };
+    // A browser that sees Escape again and again closes a dialog whatever the page says, so it does not get to see the key.
+    // Listens to the whole page, because the focus is nowhere once the button that had it is disabled.
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close.current();
+      if (event.key !== 'Escape' || event.defaultPrevented || dialogs.at(-1) !== element) return;
+      event.preventDefault();
+      // Holding the key down is one press: it must not go on to the dialog below.
+      if (!event.repeat) ask();
+    };
+    // Other ways to close, such as going back on Android. A file field in here has a "cancel" of its own, which bubbles.
+    const onCancel = (event: Event) => {
+      if (event.target !== element) return;
+      event.preventDefault();
+      ask();
+    };
+    const onClosed = (event: Event) => {
+      // The event comes late. If the dialog is open by now, it is about an earlier time: in development React runs this effect twice.
+      if (event.target !== element || element.open) return;
+      // Closed without asking. The page decides whether it is over.
+      element.showModal();
+      ask();
     };
     document.addEventListener('keydown', onKey);
+    element.addEventListener('cancel', onCancel);
+    element.addEventListener('close', onClosed);
     return () => {
       document.removeEventListener('keydown', onKey);
+      element.removeEventListener('cancel', onCancel);
+      element.removeEventListener('close', onClosed);
+      dialogs.splice(dialogs.indexOf(element), 1);
+      element.close();
       previous?.focus?.();
     };
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-overlay p-0 sm:items-center sm:p-4">
-      <div
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        className={`max-h-[92vh] w-full overflow-y-auto rounded-t-xl border border-border bg-surface p-5 shadow-lg outline-none sm:rounded-xl ${
-          wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'
-        }`}
-      >
-        <div className="mb-4 flex items-start justify-between gap-4">
-          <h2 id={titleId} className="text-lg font-semibold">
-            {title}
-          </h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-md px-2 text-xl leading-none text-muted hover:bg-background">
-            ×
-          </button>
-        </div>
-        {children}
+    <dialog
+      ref={panel}
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      className={`m-auto mb-0 max-h-[92vh] w-full max-w-none overflow-y-auto rounded-t-xl border border-border bg-surface p-5 text-text shadow-lg outline-none backdrop:bg-overlay sm:mb-auto sm:w-[calc(100%-2rem)] sm:rounded-xl ${
+        wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'
+      }`}
+    >
+      <div className="mb-4 flex items-start justify-between gap-4">
+        <h2 id={titleId} className="text-lg font-semibold">
+          {title}
+        </h2>
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={saving > 0}
+          aria-label="Close"
+          className="rounded-md px-2 text-xl leading-none text-muted hover:bg-background disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          ×
+        </button>
       </div>
-    </div>
+      <Saving value={setSaving}>{children}</Saving>
+    </dialog>
   );
 }
 
@@ -444,6 +500,7 @@ export function Form({
   disabled?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
+  useHoldDialog(busy);
   const [error, setError] = useState<string>();
   const mounted = useRef(true);
   useEffect(() => {
@@ -521,6 +578,7 @@ export function ActionButton({
   disabled?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
+  useHoldDialog(busy);
   const [error, setError] = useState<string>();
   const [asking, setAsking] = useState(false);
   const mounted = useRef(true);

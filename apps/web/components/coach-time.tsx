@@ -303,7 +303,7 @@ export function TimeOffCard({ coaches }: { coaches?: Coach[] }) {
           );
         })}
       </ul>
-      {adding && <TimeOffDialog coaches={coaches} onClose={() => setAdding(false)} onDone={reload} />}
+      {adding && <TimeOffDialog coaches={coaches} onClose={reload} onDone={reload} />}
       {deciding && <DecideDialog timeOff={deciding} onClose={() => setDeciding(undefined)} onDone={reload} />}
     </Card>
   );

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { ApiError, toApiError, unwrap } from './api';
+import { ApiError, isOver, toApiError, unwrap } from './api';
 
 const answer = (status: number, rest: { data?: unknown; error?: unknown }) => unwrap(Promise.resolve({ ...rest, response: new Response(null, { status }) }));
 
@@ -20,4 +20,10 @@ it('keeps an API error as it is and wraps anything else', () => {
   expect(toApiError(err)).toBe(err);
   expect(toApiError(new Error('boom'))).toMatchObject({ code: 'unknown', message: 'boom' });
   expect(toApiError('boom')).toMatchObject({ message: 'Something went wrong' });
+});
+
+it('takes only a clear refusal for the end of a request that must not be done twice', () => {
+  const over = (code: string, status: number) => isOver(new ApiError(code, 'No', status));
+  expect([over('payment_failed', 402), over('conflict', 409)]).toEqual([true, true]);
+  expect([over('network', 0), over('http_error', 502), over('already_sent', 409)]).toEqual([false, false, false]);
 });
