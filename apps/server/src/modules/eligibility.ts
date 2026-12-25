@@ -1,8 +1,8 @@
 import type { api } from '@openjim/contracts';
-import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Tx } from '../db/client.js';
-import { appointmentTypes, classTypes, documents, locations, planClassTypes, plans, signatures, subscriptions } from '../db/schema.js';
+import { appointmentTypes, classTypes, documents, locations, planClassTypes, plans, reservations, signatures, subscriptions } from '../db/schema.js';
 import { emit } from '../events/outbox.js';
 import { formatDay } from '../lib/format.js';
 import { afterHold, agreedHolds, holdsAt, type HoldRow } from './billing/holds.js';
@@ -284,6 +284,24 @@ export async function outlook(tx: Tx, personId: string, visits: Visit[], lock = 
 export async function stillPays(tx: Tx, personId: string, paidBy: { subscriptionId: string; creditHeld: boolean }, visit: Visit): Promise<boolean> {
   const held = (await heldPlans(tx, personId, true)).filter((h) => h.subscriptionId === paidBy.subscriptionId);
   return 'entitlement' in decide(held.map((h) => (paidBy.creditHeld ? { ...h, creditsRemaining: 1 } : h)), visit);
+}
+
+/**
+ * Lock the memberships that canceling these classes or filling their free spots can change: those that pay for a booking
+ * and those of people waiting. They are locked in one go, because taken one by one, in the order people booked, two
+ * classes with the same people would each wait for the other. The sessions must be locked.
+ */
+export async function lockMembershipsOf(tx: Tx, sessionIds: string[]): Promise<void> {
+  if (!sessionIds.length) return;
+  const reserved = (what: SQL | undefined) => and(inArray(reservations.sessionId, sessionIds), what);
+  const paying = tx.select({ id: reservations.subscriptionId }).from(reservations).where(reserved(eq(reservations.creditHeld, true)));
+  const waiting = tx.select({ id: reservations.personId }).from(reservations).where(reserved(eq(reservations.status, 'waitlisted')));
+  await tx
+    .select({ id: subscriptions.id })
+    .from(subscriptions)
+    .where(or(inArray(subscriptions.id, paying), and(inArray(subscriptions.personId, waiting), inArray(subscriptions.status, ['active', 'past_due']))))
+    .orderBy(asc(subscriptions.id))
+    .for('update');
 }
 
 /** Take one credit from an entitlement findEntitlement has just returned in this transaction. */

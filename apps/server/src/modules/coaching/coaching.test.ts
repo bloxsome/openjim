@@ -276,6 +276,31 @@ describe('time off', () => {
     for (const coach of [ben, cat]) expect(await kit.ok(coach, 'GET', '/cover-requests?status=open')).toHaveLength(2);
   });
 
+  it('waits for someone who is changing one of the classes without holding up the coach, and overlooks no class', async () => {
+    const { owner, ann, ben, locationId } = await gym();
+    const [first, second] = [await kit.addClass(owner, locationId, noon(3), { coachUserId: ann.userId }), await kit.addClass(owner, locationId, noon(4), { coachUserId: ben.userId })];
+    const asked = await kit.ok(ann, 'POST', '/time-off', { requestId: randomUUID(), startsOn: addDays(today(), 3), endsOn: addDays(today(), 4) });
+    const approve = () => kit.call(owner, 'POST', `/time-off/${asked.id}/decision`, { approve: true, askForCover: true });
+    const elsewhere = await h.db.pool.connect();
+    try {
+      await elsewhere.query('begin');
+      const { pid } = (await elsewhere.query('select pg_backend_pid() as pid')).rows[0];
+      await elsewhere.query('select 1 from class_sessions where id = $1 for update', [first]);
+      const approving = approve();
+      await expect.poll(async () => (await h.db.pool.query('select 1 from pg_stat_activity where $1 = any(pg_blocking_pids(pid))', [pid])).rowCount).toBe(1);
+      // What assigning coaches takes next. If the approval held it already, each would wait for the other.
+      await elsewhere.query('select 1 from coach_profiles where user_id = $1 for update nowait', [ann.userId]);
+      await elsewhere.query('update class_sessions set coach_user_id = $1 where id = $2', [ann.userId, second]);
+      await elsewhere.query('commit');
+      const res = await approving;
+      expect([res.statusCode, res.json().error.message]).toEqual([409, 'Their classes have just been changed. Look at the request again, then approve it']);
+    } finally {
+      await elsewhere.query('rollback');
+      elsewhere.release();
+    }
+    expect((await approve()).json().classes.map((c: { coverRequested: boolean }) => c.coverRequested)).toEqual([true, true]);
+  });
+
   it('refuses dates that make no sense and answers a declined request', async () => {
     const { owner, ann } = await gym();
     const ask = (body: object) => kit.call(ann, 'POST', '/time-off', { requestId: randomUUID(), ...body });

@@ -8,7 +8,7 @@ import { classSeries, classSeriesAssistants, classSessions, locations } from '..
 import { emit } from '../events/outbox.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { addDays, zonedTimeToUtc } from '../lib/time.js';
-import { classAccess } from './eligibility.js';
+import { classAccess, lockMembershipsOf } from './eligibility.js';
 import { coachesOfSeries, everyone, forStaff, refuseAppointmentClash, sameCoaches, setSeriesCoaches } from './coaching/assignments.js';
 import { promoteWaitlist, roster } from './attendance.service.js';
 import {
@@ -173,6 +173,8 @@ export const scheduleRoutes =
             : series!.endsOn
               ? zonedTimeToUtc(addDays(series!.endsOn, 1), '00:00', location!.timezone)
               : undefined;
+          // Locked once for all of them: class by class, their order would again depend on who booked what.
+          if (cancelFrom || body.capacity !== undefined) await lockMembershipsOf(tx, (await lockUpcomingSessionsOfSeries(tx, series!.id, now)).map((s) => s.id));
           if (cancelFrom) {
             for (const session of await lockUpcomingSessionsOfSeries(tx, series!.id, now, cancelFrom)) {
               await cancelSession(tx, session, now);
