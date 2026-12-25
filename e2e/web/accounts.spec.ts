@@ -186,6 +186,14 @@ test('links that carry a secret send no referrer', async ({ page, gym }) => {
   expect(referrers.filter((r) => r.includes('secret-token'))).toEqual([]);
 });
 
+test('no answer leaves its type for the browser to guess', async ({ request }) => {
+  const script = /\/_next\/static\/[^"]+\.js/.exec(await (await request.get('/login')).text())![0];
+  for (const path of ['/login', '/', '/nothing-here', script, '/embed.js', '/v1/openapi.json', '/v1/nothing-here']) {
+    const answer = await request.get(path, { maxRedirects: 0 });
+    expect(answer.headers()['x-content-type-options'], path).toBe('nosniff');
+  }
+});
+
 test('signing out that did not reach the server is not shown as done', async ({ open, gym }) => {
   for (const [who, home] of [[gym.owner, '/'], [await gym.addMember(), '/member']] as const) {
     const page = await open(who);
