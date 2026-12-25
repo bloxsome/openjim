@@ -54,7 +54,7 @@ export async function connectReader(deps: BillingDeps, orgId: string, input: z.i
   } else {
     // The adapter says in words what is wrong with a code; there is nothing to add to that.
     ({ providerReaderId } = await provider.registerReader(account(orgId), { registrationCode: input.reader.registrationCode, label: input.label }).catch((err: unknown) => {
-      throw badRequest((err as Error).message);
+      throw badRequest(err instanceof Error ? err.message : String(err));
     }));
   }
   try {

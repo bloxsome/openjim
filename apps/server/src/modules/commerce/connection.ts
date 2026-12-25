@@ -9,6 +9,9 @@ export interface CommerceDeps {
   log: { info(obj: object, msg: string): void; error(obj: object, msg: string): void };
 }
 
+/** What a provider calls itself. One this server no longer has goes by its id. */
+export const displayNameOf = (commerce: CommerceRegistry) => (id: string) => commerce.find(id)?.displayName ?? id;
+
 export type Connection = typeof commerceConnections.$inferSelect;
 export type LocationRow = typeof commerceLocations.$inferSelect;
 
@@ -35,9 +38,10 @@ export async function holdSettings(tx: Tx, { orgId, settingsId }: Connection): P
   if (!current) throw new OutdatedSync();
 }
 
+const soon = (column: typeof commerceConnections.stockDueAt) => sql`coalesce(${column}, now())`;
+
 /** Look at the other side soon. While it does not answer, this waits for the next attempt with everything else. */
 export async function lookSoon(tx: Tx, what: { catalogue?: boolean; stock?: boolean }): Promise<void> {
-  const soon = (column: typeof commerceConnections.stockDueAt) => sql`coalesce(${column}, now())`;
   await tx.update(commerceConnections).set({
     ...(what.catalogue ? { catalogueDueAt: soon(commerceConnections.catalogueDueAt) } : {}),
     ...(what.stock ? { stockDueAt: soon(commerceConnections.stockDueAt) } : {}),

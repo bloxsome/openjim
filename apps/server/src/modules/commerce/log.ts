@@ -12,7 +12,7 @@ export async function note(tx: Tx, orgId: string, scope: Scope, message: string,
 }
 
 /** Write down something that needs a person. While it lasts it stays one entry, whose words follow what is found. */
-export async function raise(tx: Tx, orgId: string, scope: Scope, { key, message, subject, actions, candidates = [], ...about }: Problem): Promise<void> {
+async function raise(tx: Tx, orgId: string, scope: Scope, { key, message, subject, actions, candidates = [], ...about }: Problem): Promise<void> {
   const words = { message, subject: subject ?? null, actions, candidates };
   await tx
     .insert(commerceLog)
@@ -21,7 +21,7 @@ export async function raise(tx: Tx, orgId: string, scope: Scope, { key, message,
 }
 
 /** Problems of this kind that a complete look did not find again are over. */
-export async function settle(tx: Tx, scope: Scope, stillThere: Iterable<string>, now: Date): Promise<void> {
+async function settle(tx: Tx, scope: Scope, stillThere: Iterable<string>, now: Date): Promise<void> {
   const keys = [...stillThere];
   await tx
     .update(commerceLog)

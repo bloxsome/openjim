@@ -41,6 +41,9 @@ async function check(db: Database, orgId: string, provider: CommerceProvider, { 
   return { account, nameOf: new Map(account.locations.map((l) => [l.id, l.name])) };
 }
 
+type Pair = Settings['locations'][number];
+const samePair = (a: Pair, b: Pair) => a.locationId === b.locationId && a.externalId === b.externalId;
+
 export async function previewSettings(db: Database, orgId: string, provider: CommerceProvider, settings: Settings) {
   await check(db, orgId, provider, settings);
   const items = await ask(provider, provider.listItems(orgId, settings.locations.map((l) => l.externalId)));
@@ -64,11 +67,12 @@ export async function saveSettings(db: Database, orgId: string, userId: string, 
 
     // A location that is paired differently has nothing left of what was agreed about the old pair.
     const known = await tx.select().from(commerceLocations);
-    const isKept = (k: (typeof known)[number]) => settings.locations.some((l) => l.locationId === k.locationId && l.externalId === k.externalId);
-    const dropped = known.filter((k) => !isKept(k)).map((k) => k.locationId);
+    const dropped = known.filter((k) => !settings.locations.some((l) => samePair(k, l))).map((k) => k.locationId);
     if (dropped.length) await tx.delete(commerceLocations).where(inArray(commerceLocations.locationId, dropped));
-    const added = settings.locations.filter((l) => !known.some((k) => k.locationId === l.locationId && k.externalId === l.externalId));
-    if (added.length) await tx.insert(commerceLocations).values(added.map((l) => ({ orgId, ...l, externalName: nameOf.get(l.externalId)! })));
+    const added = settings.locations.filter((l) => !known.some((k) => samePair(k, l)));
+    if (added.length) {
+      await tx.insert(commerceLocations).values(added.map(({ locationId, externalId }) => ({ orgId, locationId, externalId, externalName: nameOf.get(externalId)! })));
+    }
 
     // What was to be added was meant for the other direction, and everything has to be compared with the new locations.
     if (before && before.owner !== settings.owner) await tx.delete(commerceLinks).where(eq(commerceLinks.state, 'create'));
