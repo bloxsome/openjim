@@ -28,7 +28,7 @@ export async function reconcile(deps: BillingDeps, now: Date, onError: (err: unk
           .from(payments)
           .where(and(eq(payments.id, stuck.id), eq(payments.status, 'pending'), isNull(payments.providerPaymentId)))
           .for('update', { skipLocked: true });
-        if (!payment) return undefined;
+        if (!payment) return;
         if (payment.tender === 'reader') return 'never shown';
         // From before the method was kept with the payment, and its membership has lost the method since.
         if (!payment.providerMethodId) throw new Error('There is no record of what this charge was made to; look it up at the payment provider');

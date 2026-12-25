@@ -8,7 +8,7 @@ import { badRequest, conflict, HttpError, notFound } from '../../lib/errors.js';
 import { addDays, localDate, zonedTimeToUtc } from '../../lib/time.js';
 import { usableMethod } from '../families/relations.js';
 import { orgTimezone } from '../timezone.js';
-import { collect, DECLINE_MESSAGES, interruptedAttempt, methodToCharge, startAttempt, type Attempt } from './charging.js';
+import { collect, DECLINE_MESSAGES, declineOf, interruptedAttempt, methodToCharge, startAttempt, type Attempt } from './charging.js';
 import { createInvoice, findTaxRate, priced, type Sale } from './invoices.js';
 import { addLocalDays } from './periods.js';
 import { providerUnavailable, type BillingDeps } from './provider.js';
@@ -19,7 +19,7 @@ import { creditsFor, newGrid, periodFrom, periodSale, type Grid } from './terms.
 
 export type PlanRow = typeof plans.$inferSelect;
 
-export type PaymentChoice = { type: 'manual'; note?: string | undefined } | { type: 'method'; paymentMethodId: string };
+type PaymentChoice = { type: 'manual'; note?: string | undefined } | { type: 'method'; paymentMethodId: string };
 
 export interface PurchaseInput {
   orgId: string;
@@ -113,11 +113,8 @@ async function repeatedPurchase(tx: Tx, input: PurchaseInput): Promise<Started |
   const attempt = await interruptedAttempt(tx, invoice!);
   if (attempt) return { ...sale, attempt };
   if (invoice!.status !== 'void') return sale;
-  const [failed] = await tx
-    .select({ reason: payments.failureReason })
-    .from(payments)
-    .where(and(eq(payments.invoiceId, invoice!.id), eq(payments.status, 'failed')));
-  return failed ? { ...sale, declined: failed.reason as DeclineReason } : sale;
+  const reason = await declineOf(tx, invoice!.id);
+  return reason ? { ...sale, declined: reason } : sale;
 }
 
 /**

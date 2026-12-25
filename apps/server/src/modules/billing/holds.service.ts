@@ -20,7 +20,7 @@ import { requestIdTaken } from './refunds.js';
 import { renew } from './renewals.js';
 import { getBillingSettings } from './settings.js';
 import { toHold } from './subscription-views.js';
-import { hasEnded, type SubscriptionRow } from './subscriptions.js';
+import { hasEnded, lockMemberships, type SubscriptionRow } from './subscriptions.js';
 import { totalOf } from './tax.js';
 
 // Time passing -------------------------------------------------------------------
@@ -204,7 +204,7 @@ export async function paidBookings(tx: Tx, sub: SubscriptionRow, { startsAt, end
         endsAt ? lt(appointments.startsAt, endsAt) : undefined,
       ),
     );
-  const view = ({ id, name, startsAt, timezone }: (typeof classes)[number] | (typeof booked)[number]) => ({ id, name, startsAt: startsAt.toISOString(), timezone });
+  const view = (b: (typeof classes)[number] | (typeof booked)[number]) => ({ id: b.id, name: b.name, startsAt: b.startsAt.toISOString(), timezone: b.timezone });
   return [
     ...classes.map((c) => ({ visit: { kind: 'class' as const, classTypeId: c.classTypeId, at: c.startsAt, locationId: c.locationId }, view: { ...view(c), kind: 'class' as const, waitlisted: c.status === 'waitlisted' } })),
     ...booked.map((b) => ({ visit: { kind: 'appointment' as const, appointmentTypeId: b.appointmentTypeId, at: b.startsAt, locationId: b.locationId }, view: { ...view(b), kind: 'appointment' as const, waitlisted: false } })),
@@ -251,8 +251,7 @@ const emitSet = (tx: Tx, hold: HoldRow, sub: SubscriptionRow) => emitHold(tx, 's
 /** Put a membership on hold, or ask for it if that is all the gym lets members do. A repeated request changes nothing. */
 export async function createHold(deps: BillingDeps, orgId: string, subscriptionId: string, actor: HoldActor, input: HoldInput, now: Date): Promise<void> {
   const holdId = await deps.db.withOrg(orgId, async (tx) => {
-    // What a member may do is counted over all of their memberships, so those are locked together, in one order.
-    if (actor.kind === 'member') await tx.select({ id: subscriptions.id }).from(subscriptions).where(eq(subscriptions.personId, actor.personId)).orderBy(asc(subscriptions.id)).for('update');
+    if (actor.kind === 'member') await lockMemberships(tx, actor.personId);
     const { sub, plan } = await findSubscription(tx, subscriptionId, actor);
     const [earlier] = await tx.select().from(membershipHolds).where(eq(membershipHolds.requestId, input.requestId));
     if (earlier) {
@@ -378,15 +377,15 @@ export async function finishHold(deps: BillingDeps, orgId: string, holdId: strin
 async function carryOut(deps: BillingDeps, orgId: string, holdId: string, now: Date): Promise<void> {
   await passHold(deps, orgId, holdId, now);
   // A booking that cannot be canceled now, say because its class is being changed, is tried again.
-  await cancelHeldBookings(deps, orgId, holdId, now).catch(() => undefined);
+  await cancelHeldBookings(deps, orgId, holdId, now).catch(() => {});
 }
 
 /** Let time pass for a hold: do what is due, collect its fee, and renew the membership if the hold that ended was all that kept it from that. */
 export async function passHold(deps: BillingDeps, orgId: string, holdId: string, now: Date): Promise<void> {
   const { attempt, subscriptionId } = await deps.db.withOrg(orgId, async (tx) => {
-    const attempt = await advanceHold(tx, orgId, holdId, now);
+    const fee = await advanceHold(tx, orgId, holdId, now);
     const [hold] = await tx.select({ subscriptionId: membershipHolds.subscriptionId }).from(membershipHolds).where(eq(membershipHolds.id, holdId));
-    return { attempt, subscriptionId: hold!.subscriptionId };
+    return { attempt: fee, subscriptionId: hold!.subscriptionId };
   });
   if (attempt) await collect(deps, attempt, now);
   await renew(deps, orgId, subscriptionId, now);

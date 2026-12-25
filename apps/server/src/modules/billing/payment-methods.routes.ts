@@ -3,11 +3,13 @@ import { asc, eq } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppDeps } from '../../app.js';
+import type { Config } from '../../config.js';
 import type { Tx } from '../../db/client.js';
 import { orgs, paymentMethods } from '../../db/schema.js';
 import { badRequest } from '../../lib/errors.js';
 import { attachMethod, beginMethodSetup, removeMethod, syncMethods, type PaymentMethodRow } from './payment-methods.js';
 import { requirePerson } from './person.js';
+import { findProvider } from './provider.js';
 
 const OrgParams = z.object({ orgId: z.uuid() });
 const PersonParams = OrgParams.extend({ personId: z.uuid() });
@@ -27,31 +29,29 @@ const toPaymentMethod = (m: PaymentMethodRow) => ({
 const selectMethods = (tx: Tx, personId: string) =>
   tx.select().from(paymentMethods).where(eq(paymentMethods.personId, personId)).orderBy(asc(paymentMethods.createdAt));
 
-export const paymentMethodRoutes =
-  ({ db, auth, payments: registry, config }: AppDeps): FastifyPluginAsyncZod =>
+/**
+ * A hosted payment form redirects the person's browser to this address, so
+ * it must be one of our own: a page of the web app or a link into a mobile
+ * app we ship. Anything else could be used to send people to a look-alike site.
+ */
+function checkedReturnUrl(config: Pick<Config, 'webOrigins' | 'appReturnSchemes'>, returnUrl: string | undefined): string | undefined {
+  if (returnUrl === undefined) return undefined;
+  let url: URL;
+  try {
+    url = new URL(returnUrl);
+  } catch {
+    throw badRequest('returnUrl is not a valid URL');
+  }
+  const scheme = url.protocol.replace(/:$/, '').toLowerCase();
+  const ours = config.webOrigins.includes(url.origin) || config.appReturnSchemes.includes(scheme);
+  if (!ours) throw badRequest('returnUrl must point back to this app');
+  return returnUrl;
+}
+
+const staffRoutes =
+  ({ db, auth, payments, config }: AppDeps): FastifyPluginAsyncZod =>
   async (app) => {
-    const billing = { db, payments: registry };
-
-    /**
-     * A hosted payment form redirects the person's browser to this address, so
-     * it must be one of our own: a page of the web app or a link into a mobile
-     * app we ship. Anything else could be used to send people to a look-alike site.
-     */
-    function checkedReturnUrl(returnUrl: string | undefined): string | undefined {
-      if (returnUrl === undefined) return undefined;
-      let url: URL;
-      try {
-        url = new URL(returnUrl);
-      } catch {
-        throw badRequest('returnUrl is not a valid URL');
-      }
-      const scheme = url.protocol.replace(/:$/, '').toLowerCase();
-      const ours = config.webOrigins.includes(url.origin) || config.appReturnSchemes.includes(scheme);
-      if (!ours) throw badRequest('returnUrl must point back to this app');
-      return returnUrl;
-    }
-
-    // Payment methods: staff -------------------------------------------------
+    const billing = { db, payments };
 
     app.post(
       '/orgs/:orgId/people/:personId/payment-methods/setup',
@@ -67,7 +67,7 @@ export const paymentMethodRoutes =
       },
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'billing.manage');
-        return beginMethodSetup(billing, ctx.orgId, req.params.personId, req.body.kind, checkedReturnUrl(req.body.returnUrl));
+        return beginMethodSetup(billing, ctx.orgId, req.params.personId, req.body.kind, checkedReturnUrl(config, req.body.returnUrl));
       },
     );
 
@@ -125,8 +125,12 @@ export const paymentMethodRoutes =
         return reply.code(204).send(null);
       },
     );
+  };
 
-    // Payment methods: member ------------------------------------------------
+const memberRoutes =
+  ({ db, auth, payments, config }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    const billing = { db, payments };
 
     app.post(
       '/my/orgs/:orgId/payment-methods/setup',
@@ -141,7 +145,7 @@ export const paymentMethodRoutes =
       },
       async (req) => {
         const ctx = await auth.personContext(req, req.params.orgId);
-        return beginMethodSetup(billing, ctx.orgId, ctx.selfId, req.body.kind, checkedReturnUrl(req.body.returnUrl));
+        return beginMethodSetup(billing, ctx.orgId, ctx.selfId, req.body.kind, checkedReturnUrl(config, req.body.returnUrl));
       },
     );
 
@@ -191,6 +195,13 @@ export const paymentMethodRoutes =
         return reply.code(204).send(null);
       },
     );
+  };
+
+/** What a provider's hosted form offers, and what was saved in it. */
+const hostedFormRoutes =
+  ({ db, auth, payments, config }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    const billing = { db, payments };
 
     app.post(
       '/orgs/:orgId/people/:personId/payment-methods/sync',
@@ -222,7 +233,7 @@ export const paymentMethodRoutes =
       async (req) => {
         const ctx = await auth.personContext(req, req.params.orgId);
         const [org] = await db.withOrg(ctx.orgId, (tx) => tx.select({ provider: orgs.paymentProvider }).from(orgs));
-        const adapter = org?.provider ? registry.list().find((p) => p.id === org.provider) : undefined;
+        const adapter = org?.provider ? findProvider(payments, org.provider) : undefined;
         if (!adapter) return { provider: null, hostedSetup: false, webFormUrl: null, methods: [] };
         const { methods } = await adapter.capabilities({ orgId: ctx.orgId, account: {} });
         const webFormUrl = adapter.completeMethodSetup ? `${config.publicWebUrl}/member?gym=${ctx.orgId}` : null;
@@ -245,4 +256,10 @@ export const paymentMethodRoutes =
         return (await syncMethods(billing, ctx.orgId, ctx.selfId)).map(toPaymentMethod);
       },
     );
+  };
+
+export const paymentMethodRoutes =
+  (deps: AppDeps): FastifyPluginAsyncZod =>
+  async (app, opts) => {
+    for (const routes of [staffRoutes, memberRoutes, hostedFormRoutes]) await routes(deps)(app, opts);
   };

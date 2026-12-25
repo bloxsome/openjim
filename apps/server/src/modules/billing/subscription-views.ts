@@ -29,16 +29,17 @@ export const paidWithMethodOf = (personId: string) => sql`${subscriptions.paymen
 
 type SubscriptionView = z.infer<typeof api.Subscription>;
 
+const unnamed = <C extends ChangedBy>(change: C | null) => change && { ...change, byName: change.byMember ? change.byName : null };
+
 /** What a member sees: not what staff noted for each other, and of one they only pay for, not why it is on hold. */
 export function forMember(view: SubscriptionView, viewerId: string): SubscriptionView {
-  const unnamed = <C extends ChangedBy>(change: C | null) => change && { ...change, byName: change.byMember ? change.byName : null };
   const hold = view.hold && { ...view.hold };
   if (hold && view.personId !== viewerId) hold.reason = null;
   if (hold && (view.personId !== viewerId || !hold.byMember)) hold.note = null;
   return { ...view, hold, nextPlan: unnamed(view.nextPlan), planChange: unnamed(view.planChange) };
 }
 
-export interface UpcomingRenewal {
+interface UpcomingRenewal {
   /** Null while a hold without an end keeps anyone from saying. */
   at: Date | null;
   planName: string;

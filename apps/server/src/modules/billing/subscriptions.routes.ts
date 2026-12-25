@@ -4,15 +4,16 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppDeps } from '../../app.js';
 import type { PersonContext } from '../../auth.js';
-import type { Tx } from '../../db/client.js';
+import type { Database, Tx } from '../../db/client.js';
 import { invoices, subscriptions } from '../../db/schema.js';
 import { conflict, forbidden, notFound } from '../../lib/errors.js';
 import { usableMethod } from '../families/relations.js';
 import { toInvoices } from './invoices.js';
 import { requirePerson } from './person.js';
+import type { BillingDeps } from './provider.js';
 import { firstCharge, purchase, retryInvoice } from './purchasing.js';
 import { forMember, loadSubscriptions, paidWithMethodOf } from './subscription-views.js';
-import { cancelSubscription, resumeSubscription } from './subscriptions.js';
+import { cancelSubscription, lockSubscription, resumeSubscription } from './subscriptions.js';
 
 const OrgParams = z.object({ orgId: z.uuid() });
 const PersonParams = OrgParams.extend({ personId: z.uuid() });
@@ -39,63 +40,70 @@ const everStarted = sql`not (${subscriptions.status} = 'canceled' and not exists
   select 1 from invoices i where i.subscription_id = ${subscriptions.id} and i.status <> 'void'
 ))`;
 
-export const subscriptionRoutes =
-  ({ db, auth, payments: registry }: AppDeps): FastifyPluginAsyncZod =>
+/** A member acting on a membership they manage, which may be someone else's. */
+interface Managing {
+  ctx: PersonContext;
+  ownerId: string;
+}
+
+const managing = async (db: Database, ctx: PersonContext, subscriptionId: string): Promise<Managing> => ({
+  ctx,
+  ownerId: await db.withOrg(ctx.orgId, (tx) => managedMembership(tx, ctx, subscriptionId)),
+});
+
+/** A membership as staff see it, or as the member who manages it does. */
+async function viewOf(tx: Tx, orgId: string, subscriptionId: string, by?: Managing) {
+  const [row] = await loadSubscriptions(tx, orgId, and(eq(subscriptions.id, subscriptionId), by ? eq(subscriptions.personId, by.ownerId) : undefined));
+  return by ? forMember(row!.view, by.ctx.personId) : row!.view;
+}
+
+/** Change a membership and answer with how it looks afterwards. */
+const changed = (db: Database, orgId: string, subscriptionId: string, change: (tx: Tx) => Promise<void>, by?: Managing) =>
+  db.withOrg(orgId, async (tx) => {
+    await change(tx);
+    return viewOf(tx, orgId, subscriptionId, by);
+  });
+
+async function sell(billing: BillingDeps, orgId: string, personId: string, body: z.infer<typeof api.StartSubscriptionBody>, chosenBy?: string) {
+  const sold = await purchase(billing, { orgId, personId, ...body, now: new Date(), ...(chosenBy ? { chosenBy } : {}) });
+  return billing.db.withOrg(orgId, async (tx) => {
+    const [subscription] = await loadSubscriptions(tx, orgId, eq(subscriptions.id, sold.subscriptionId));
+    const [invoice] = await tx.select().from(invoices).where(eq(invoices.id, sold.invoiceId));
+    return { subscription: subscription!.view, invoice: (await toInvoices(tx, [invoice!]))[0]! };
+  });
+}
+
+/**
+ * Point a subscription at another stored method, of the person or of whoever pays for their family, and, if it is
+ * overdue, try the open invoice on it now. A member chooses among their own.
+ */
+async function changeMethod(billing: BillingDeps, orgId: string, subscriptionId: string, paymentMethodId: string, by?: Managing) {
+  const overdueInvoiceId = await billing.db.withOrg(orgId, async (tx) => {
+    const [peek] = await tx.select({ personId: subscriptions.personId }).from(subscriptions).where(eq(subscriptions.id, subscriptionId));
+    // Locks the family, which every change of it does before it locks memberships.
+    const method = peek && (await usableMethod(tx, peek.personId, paymentMethodId, by?.ctx.selfId));
+    const sub = await lockSubscription(tx, subscriptionId, by?.ownerId);
+    if (sub.status !== 'active' && sub.status !== 'past_due') throw conflict(`This subscription is ${sub.status}`);
+    if (!method) throw notFound('Payment method not found');
+    await tx.update(subscriptions).set({ paymentMethodId }).where(eq(subscriptions.id, sub.id));
+    if (sub.status !== 'past_due') return;
+    const [open] = await tx
+      .select({ id: invoices.id })
+      .from(invoices)
+      .where(and(eq(invoices.subscriptionId, sub.id), eq(invoices.status, 'open')));
+    return open?.id;
+  });
+  if (overdueInvoiceId) {
+    // A decline or an outage here is not an error for this request: the method was changed,
+    // and the normal retry schedule carries on with it.
+    await retryInvoice(billing, orgId, overdueInvoiceId, new Date()).catch(() => {});
+  }
+  return billing.db.withOrg(orgId, (tx) => viewOf(tx, orgId, subscriptionId, by));
+}
+
+const firstChargeRoutes =
+  ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
   async (app) => {
-    const billing = { db, payments: registry };
-
-    async function sell(orgId: string, personId: string, body: z.infer<typeof api.StartSubscriptionBody>, chosenBy?: string) {
-      const sold = await purchase(billing, { orgId, personId, ...body, now: new Date(), ...(chosenBy ? { chosenBy } : {}) });
-      return db.withOrg(orgId, async (tx) => {
-        const [subscription] = await loadSubscriptions(tx, orgId, eq(subscriptions.id, sold.subscriptionId));
-        const [invoice] = await tx.select().from(invoices).where(eq(invoices.id, sold.invoiceId));
-        return { subscription: subscription!.view, invoice: (await toInvoices(tx, [invoice!]))[0]! };
-      });
-    }
-
-    async function changeCancellation(orgId: string, subscriptionId: string, personId: string | undefined, change: (tx: Tx) => Promise<void>, viewerId = personId) {
-      return db.withOrg(orgId, async (tx) => {
-        await change(tx);
-        const [row] = await loadSubscriptions(tx, orgId, and(eq(subscriptions.id, subscriptionId), personId ? eq(subscriptions.personId, personId) : undefined));
-        return viewerId ? forMember(row!.view, viewerId) : row!.view;
-      });
-    }
-
-    /**
-     * Point a subscription at another stored method, of the person or of whoever pays for their family, and, if it is
-     * overdue, try the open invoice on it now. A member (`chosenBy`) chooses among their own.
-     */
-    async function changeMethod(orgId: string, subscriptionId: string, personId: string | undefined, paymentMethodId: string, chosenBy?: string, viewerId?: string) {
-      const overdueInvoiceId = await db.withOrg(orgId, async (tx) => {
-        const [peek] = await tx.select({ personId: subscriptions.personId }).from(subscriptions).where(eq(subscriptions.id, subscriptionId));
-        // Locks the family, which every change of it does before it locks memberships.
-        const method = peek && (await usableMethod(tx, peek.personId, paymentMethodId, chosenBy));
-        const [sub] = await tx
-          .select()
-          .from(subscriptions)
-          .where(and(eq(subscriptions.id, subscriptionId), personId ? eq(subscriptions.personId, personId) : undefined))
-          .for('update');
-        if (!sub) throw notFound('Subscription not found');
-        if (sub.status !== 'active' && sub.status !== 'past_due') throw conflict(`This subscription is ${sub.status}`);
-        if (!method) throw notFound('Payment method not found');
-        await tx.update(subscriptions).set({ paymentMethodId }).where(eq(subscriptions.id, sub.id));
-        if (sub.status !== 'past_due') return undefined;
-        const [open] = await tx
-          .select({ id: invoices.id })
-          .from(invoices)
-          .where(and(eq(invoices.subscriptionId, sub.id), eq(invoices.status, 'open')));
-        return open?.id;
-      });
-      if (overdueInvoiceId) {
-        // A decline or an outage here is not an error for this request: the method was changed,
-        // and the normal retry schedule carries on with it.
-        await retryInvoice(billing, orgId, overdueInvoiceId, new Date()).catch(() => undefined);
-      }
-      return changeCancellation(orgId, subscriptionId, personId, async () => undefined, viewerId);
-    }
-
-    // What a purchase would charge -------------------------------------------
-
     const chargeSchema = {
       tags: ['subscriptions'],
       summary: 'What a plan charges now, and for which days',
@@ -114,8 +122,12 @@ export const subscriptionRoutes =
       const ctx = await auth.personContext(req, req.params.orgId);
       return db.withOrg(ctx.orgId, (tx) => firstCharge(tx, ctx.orgId, req.params.planId, req.query.startsOn, new Date()));
     });
+  };
 
-    // Subscriptions: staff ---------------------------------------------------
+const staffRoutes =
+  ({ db, auth, payments }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    const billing = { db, payments };
 
     app.post(
       '/orgs/:orgId/people/:personId/subscriptions',
@@ -134,7 +146,7 @@ export const subscriptionRoutes =
       },
       async (req, reply) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'billing.manage');
-        return reply.code(201).send(await sell(ctx.orgId, req.params.personId, req.body));
+        return reply.code(201).send(await sell(billing, ctx.orgId, req.params.personId, req.body));
       },
     );
 
@@ -173,9 +185,7 @@ export const subscriptionRoutes =
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'billing.manage');
         const { subscriptionId } = req.params;
-        return changeCancellation(ctx.orgId, subscriptionId, undefined, (tx) =>
-          cancelSubscription(tx, subscriptionId, undefined, req.body.atPeriodEnd, new Date(), req.body.reason),
-        );
+        return changed(db, ctx.orgId, subscriptionId, (tx) => cancelSubscription(tx, subscriptionId, undefined, req.body, new Date()));
       },
     );
 
@@ -192,11 +202,15 @@ export const subscriptionRoutes =
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'billing.manage');
         const { subscriptionId } = req.params;
-        return changeCancellation(ctx.orgId, subscriptionId, undefined, (tx) => resumeSubscription(tx, subscriptionId, undefined));
+        return changed(db, ctx.orgId, subscriptionId, (tx) => resumeSubscription(tx, subscriptionId));
       },
     );
+  };
 
-    // Subscriptions: member --------------------------------------------------
+const memberRoutes =
+  ({ db, auth, payments }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    const billing = { db, payments };
 
     app.post(
       '/my/orgs/:orgId/subscriptions',
@@ -212,7 +226,7 @@ export const subscriptionRoutes =
       async (req, reply) => {
         const ctx = await auth.personContext(req, req.params.orgId);
         if (req.body.payment.type !== 'method') throw forbidden('Only staff can record a payment taken outside OpenJim');
-        return reply.code(201).send(await sell(ctx.orgId, ctx.personId, req.body, ctx.selfId));
+        return reply.code(201).send(await sell(billing, ctx.orgId, ctx.personId, req.body, ctx.selfId));
       },
     );
 
@@ -262,8 +276,8 @@ export const subscriptionRoutes =
         const ctx = await auth.personContext(req, req.params.orgId);
         if (!req.body.atPeriodEnd) throw forbidden('Only staff can end a membership immediately');
         const { subscriptionId } = req.params;
-        const personId = await db.withOrg(ctx.orgId, (tx) => managedMembership(tx, ctx, subscriptionId));
-        return changeCancellation(ctx.orgId, subscriptionId, personId, (tx) => cancelSubscription(tx, subscriptionId, personId, true, new Date(), req.body.reason), ctx.personId);
+        const by = await managing(db, ctx, subscriptionId);
+        return changed(db, ctx.orgId, subscriptionId, (tx) => cancelSubscription(tx, subscriptionId, by.ownerId, req.body, new Date()), by);
       },
     );
 
@@ -280,10 +294,16 @@ export const subscriptionRoutes =
       async (req) => {
         const ctx = await auth.personContext(req, req.params.orgId);
         const { subscriptionId } = req.params;
-        const personId = await db.withOrg(ctx.orgId, (tx) => managedMembership(tx, ctx, subscriptionId));
-        return changeCancellation(ctx.orgId, subscriptionId, personId, (tx) => resumeSubscription(tx, subscriptionId, personId), ctx.personId);
+        const by = await managing(db, ctx, subscriptionId);
+        return changed(db, ctx.orgId, subscriptionId, (tx) => resumeSubscription(tx, subscriptionId, by.ownerId), by);
       },
     );
+  };
+
+const paymentMethodRoutes =
+  ({ db, auth, payments }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    const billing = { db, payments };
 
     app.put(
       '/orgs/:orgId/subscriptions/:subscriptionId/payment-method',
@@ -298,7 +318,7 @@ export const subscriptionRoutes =
       },
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'billing.manage');
-        return changeMethod(ctx.orgId, req.params.subscriptionId, undefined, req.body.paymentMethodId);
+        return changeMethod(billing, ctx.orgId, req.params.subscriptionId, req.body.paymentMethodId);
       },
     );
 
@@ -316,8 +336,13 @@ export const subscriptionRoutes =
       async (req) => {
         const ctx = await auth.personContext(req, req.params.orgId);
         const { subscriptionId } = req.params;
-        const personId = await db.withOrg(ctx.orgId, (tx) => managedMembership(tx, ctx, subscriptionId));
-        return changeMethod(ctx.orgId, subscriptionId, personId, req.body.paymentMethodId, ctx.selfId, ctx.personId);
+        return changeMethod(billing, ctx.orgId, subscriptionId, req.body.paymentMethodId, await managing(db, ctx, subscriptionId));
       },
     );
+  };
+
+export const subscriptionRoutes =
+  (deps: AppDeps): FastifyPluginAsyncZod =>
+  async (app, opts) => {
+    for (const routes of [firstChargeRoutes, staffRoutes, memberRoutes, paymentMethodRoutes]) await routes(deps)(app, opts);
   };

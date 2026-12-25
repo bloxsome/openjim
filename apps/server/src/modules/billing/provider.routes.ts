@@ -7,7 +7,7 @@ import { orgs } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
 import { badRequest, notFound } from '../../lib/errors.js';
 import { toOrg } from '../mappers.js';
-import { webhookUrl } from './provider.js';
+import { findProvider, webhookUrl } from './provider.js';
 
 const OrgParams = z.object({ orgId: z.uuid() });
 const errors = { 403: api.ErrorResponse, 404: api.ErrorResponse };
@@ -30,7 +30,7 @@ export const providerRoutes =
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'payments.configure');
         const { provider } = req.body;
-        const adapter = provider === null ? undefined : registry.list().find((p) => p.id === provider);
+        const adapter = provider === null ? undefined : findProvider(registry, provider);
         if (provider !== null && !adapter) throw badRequest(`Payment provider "${provider}" is not installed on this server`);
 
         if (adapter) {
@@ -38,10 +38,10 @@ export const providerRoutes =
           await credentials.connect(ctx.orgId, adapter, req.body.credentials, org);
         }
         const org = await db.withOrg(ctx.orgId, async (tx) => {
-          const [org] = await tx.update(orgs).set({ paymentProvider: provider }).where(eq(orgs.id, ctx.orgId)).returning();
-          if (!org) throw notFound();
-          await emit(tx, ctx.orgId, 'org.updated', { orgId: org.id, name: org.name });
-          return org;
+          const [updated] = await tx.update(orgs).set({ paymentProvider: provider }).where(eq(orgs.id, ctx.orgId)).returning();
+          if (!updated) throw notFound();
+          await emit(tx, ctx.orgId, 'org.updated', { orgId: updated.id, name: updated.name });
+          return updated;
         });
         return toOrg(org);
       },
@@ -60,7 +60,7 @@ export const providerRoutes =
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'payments.configure');
         const [org] = await db.withOrg(ctx.orgId, (tx) => tx.select({ provider: orgs.paymentProvider }).from(orgs));
-        const adapter = org?.provider ? registry.list().find((p) => p.id === org.provider) : undefined;
+        const adapter = org?.provider ? findProvider(registry, org.provider) : undefined;
         if (!adapter) return { provider: null, connected: false, webhookUrl: null };
         return {
           provider: adapter.id,

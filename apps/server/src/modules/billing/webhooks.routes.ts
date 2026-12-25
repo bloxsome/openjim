@@ -1,12 +1,18 @@
 import { api } from '@openjim/contracts';
-import { WebhookVerificationError, type CommerceEvent, type PaymentEvent, type RawWebhookRequest } from '@openjim/provider-kit';
+import { WebhookVerificationError, type CommerceEvent, type PaymentEvent, type PaymentProvider, type PaymentProviderRegistry, type RawWebhookRequest } from '@openjim/provider-kit';
 import type { FastifyPluginAsyncZod, ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppDeps } from '../../app.js';
 import { badRequest, notFound } from '../../lib/errors.js';
 import { lookSoon } from '../commerce/connection.js';
-import { webhookUrl } from './provider.js';
+import { findProvider, webhookUrl } from './provider.js';
 import { handleProviderEvent } from './webhooks.js';
+
+function senderOf(registry: PaymentProviderRegistry, id: string): PaymentProvider {
+  const provider = findProvider(registry, id);
+  if (!provider) throw notFound('Unknown payment provider');
+  return provider;
+}
 
 export const webhookRoutes =
   ({ db, payments: registry, commerce, config }: AppDeps): FastifyPluginAsyncZod =>
@@ -33,8 +39,7 @@ export const webhookRoutes =
           },
         },
         async (req) => {
-          const provider = registry.list().find((p) => p.id === req.params.provider);
-          if (!provider) throw notFound('Unknown payment provider');
+          const provider = senderOf(registry, req.params.provider);
           let events: PaymentEvent[];
           try {
             events = await provider.parseWebhook({
@@ -65,8 +70,7 @@ export const webhookRoutes =
           },
         },
         async (req) => {
-          const provider = registry.list().find((p) => p.id === req.params.provider);
-          if (!provider) throw notFound('Unknown payment provider');
+          const provider = senderOf(registry, req.params.provider);
           const { orgId } = req.params;
           const request: RawWebhookRequest = {
             orgId,

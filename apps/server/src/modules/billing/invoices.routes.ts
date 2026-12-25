@@ -39,11 +39,9 @@ async function loadInvoiceDetail(tx: Tx, invoiceId: string, personId?: string) {
   return invoiceDetail(tx, invoice);
 }
 
-export const invoiceRoutes =
-  ({ db, auth, payments: registry }: AppDeps): FastifyPluginAsyncZod =>
+const readingRoutes =
+  ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
   async (app) => {
-    const billing = { db, payments: registry };
-
     app.get(
       '/orgs/:orgId/invoices',
       {
@@ -112,6 +110,13 @@ export const invoiceRoutes =
         return db.withOrg(ctx.orgId, (tx) => loadInvoiceDetail(tx, req.params.invoiceId, ctx.personId));
       },
     );
+  };
+
+/** What staff do about an invoice or its payments. */
+const settlingRoutes =
+  ({ db, auth, payments }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    const billing = { db, payments };
 
     app.post(
       '/orgs/:orgId/invoices/:invoiceId/mark-paid',
@@ -171,4 +176,10 @@ export const invoiceRoutes =
         return view!;
       },
     );
+  };
+
+export const invoiceRoutes =
+  (deps: AppDeps): FastifyPluginAsyncZod =>
+  async (app, opts) => {
+    for (const routes of [readingRoutes, settlingRoutes]) await routes(deps)(app, opts);
   };
