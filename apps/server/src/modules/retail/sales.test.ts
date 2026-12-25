@@ -483,6 +483,22 @@ describe('returns', () => {
     expect((await giveBack(other.id, [{ lineId: other.lines[0].id }], { requestId })).statusCode).toBe(409);
   });
 
+  it('say so when a request is repeated with something else in it', async () => {
+    const { sold, giveBack, variantId, left } = await shopWithWater();
+    const sale = await sold({ lines: [{ variantId, quantity: 3 }] });
+    const [line] = sale.lines;
+    const sent = { requestId: randomUUID(), refundAmount: 300, reason: 'Leaking' };
+    const again = (extra: object, of: object = {}) => giveBack(sale.id, [{ lineId: line.id, quantity: 1, ...of }], { ...sent, ...extra });
+    expect((await again({})).statusCode).toBe(201);
+    for (const res of [await again({ refundAmount: 200 }), await again({ reason: 'Too warm' }), await again({}, { quantity: 2 }), await again({}, { restock: false })]) {
+      expect([res.statusCode, res.json().error.code]).toEqual([409, 'already_sent']);
+    }
+    // Another return since makes no difference to the first being repeated.
+    expect((await giveBack(sale.id, [{ lineId: line.id, quantity: 1 }])).statusCode).toBe(201);
+    expect((await again({})).json()).toMatchObject({ refundedAmount: 800, lines: [{ returnedQuantity: 2 }] });
+    expect(await left()).toBe(9);
+  });
+
   it('of two sales with one request id count once, also at the same time', async () => {
     const { sold, giveBack, one, left } = await shopWithWater();
     const [a, b] = [await sold(one), await sold(one)];

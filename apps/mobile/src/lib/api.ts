@@ -84,6 +84,12 @@ export async function answered<T>(call: Promise<FetchResult<T>>): Promise<{ data
   throw new ApiError(code, message, result.response.status);
 }
 
+/**
+ * Whether a request that failed is over, so that the next try is a new one with an id of its own. Without a clear answer
+ * it may have been carried out. With `already_sent` an earlier try was, with other content: a new id would do it twice.
+ */
+export const isOver = ({ status, code }: ApiError): boolean => status > 0 && status < 500 && code !== 'already_sent';
+
 export function toApiError(err: unknown): ApiError {
   if (err instanceof ApiError) return err;
   return new ApiError('unknown', err instanceof Error ? err.message : 'Something went wrong', 0);
