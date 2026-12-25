@@ -2,7 +2,7 @@ import type { StaffCheckin } from './api';
 
 type Problem = StaffCheckin['problems'][number];
 
-export const problemWords: Record<Problem, string> = {
+const problemWords: Record<Problem, string> = {
   not_booked: 'Not booked',
   waiver_required: 'Waiver not signed',
   no_membership: 'No membership',

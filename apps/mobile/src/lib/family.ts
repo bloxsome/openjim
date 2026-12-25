@@ -22,12 +22,12 @@ async function kept(orgId: string): Promise<Kept | null> {
   }
 }
 const keep = (orgId: string, { children, childId }: Kept) =>
-  storage.set(keyFor(orgId), JSON.stringify({ children: children.slice(0, MOST), childId } satisfies Kept)).catch(() => undefined);
+  storage.set(keyFor(orgId), JSON.stringify({ children: children.slice(0, MOST), childId } satisfies Kept)).catch(() => {});
 
 /** Leave nothing of this gym's family on the device, codes included. */
 export async function forgetFamily(orgId: string): Promise<void> {
   const children = (await kept(orgId))?.children ?? [];
-  await Promise.all([storage.remove(keyFor(orgId)).catch(() => undefined), forgetCredential(orgId), ...children.map((c) => forgetCredential(orgId, c.personId))]);
+  await Promise.all([storage.remove(keyFor(orgId)).catch(() => {}), forgetCredential(orgId), ...children.map((c) => forgetCredential(orgId, c.personId))]);
 }
 
 export interface FamilyAtGym {
