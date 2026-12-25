@@ -50,9 +50,29 @@ interface StoredMethod {
   outcome: FakeOutcome;
 }
 
+interface FakeIntent extends Json {
+  id: string;
+  status: string;
+  amount: number;
+  /** Seconds since 1970. */
+  created: number;
+  customer: string | null;
+}
+
 interface StoredIntent {
-  object: Json;
+  object: FakeIntent;
   refunded: number;
+}
+
+interface ReaderAction extends Json {
+  status: string;
+  process_payment_intent: { payment_intent: string };
+}
+
+interface FakeReader extends Json {
+  id: string;
+  status: string;
+  action: ReaderAction | null;
 }
 
 interface Account {
@@ -62,7 +82,7 @@ interface Account {
   refunds: Map<string, Json>;
   sessions: Map<string, Json>;
   locations: Json[];
-  readers: Map<string, Json>;
+  readers: Map<string, FakeReader>;
   idempotency: Map<string, { fingerprint: string; status: number; body: Json }>;
 }
 
@@ -79,6 +99,11 @@ const missing = (param: string, id: string): Reply =>
   errorReply(404, { type: 'invalid_request_error', code: 'resource_missing', param, message: `No such ${param}: '${id}'` });
 
 const invalid = (message: string, extra: Json = {}): Reply => errorReply(400, { type: 'invalid_request_error', message, ...extra });
+
+const unrecognized = ({ method, path }: RecordedRequest): Reply => invalid(`Unrecognized request URL (${method}: ${path})`);
+
+/** The payment on a reader's screen. */
+const showing = (action: ReaderAction | null): string | undefined => (action?.status === 'in_progress' ? action.process_payment_intent.payment_intent : undefined);
 
 export class FakeStripe {
   readonly requests: RecordedRequest[] = [];
@@ -152,10 +177,9 @@ export class FakeStripe {
   /** What happens at the reader that shows a payment: a card is approved or declined, or the buyer presses cancel. */
   atReader(apiKey: string, intentId: string, what: 'approve' | 'decline' | 'cancel'): void {
     const account = this.account(apiKey);
-    const reader = [...account.readers.values()].find((r) => showing(r) === intentId);
+    const action = [...account.readers.values()].map((reader) => reader.action).find((a) => showing(a) === intentId);
     const intent = account.intents.get(intentId)?.object;
-    if (!reader || !intent) throw new Error(`FakeStripe: no reader is showing ${intentId}`);
-    const action = reader.action as Json;
+    if (!action || !intent) throw new Error(`FakeStripe: no reader is showing ${intentId}`);
     if (what === 'approve') {
       intent.status = 'succeeded';
       intent.amount_received = intent.amount;
@@ -225,7 +249,7 @@ export class FakeStripe {
   }
 
   private handle(request: RecordedRequest, bodyText: string): Reply {
-    if (!request.path.startsWith('/v1/')) return invalid(`Unrecognized request URL (${request.method}: ${request.path})`);
+    if (!request.path.startsWith('/v1/')) return unrecognized(request);
     const account = request.apiKey ? this.accounts.get(request.apiKey) : undefined;
     if (!account) return errorReply(401, { type: 'invalid_request_error', message: 'Invalid API Key provided: sk_test_***********' });
 
@@ -260,8 +284,23 @@ export class FakeStripe {
 
   private route(account: Account, request: RecordedRequest): Reply {
     const { method, path, form, query } = request;
-    let match: RegExpExecArray | null;
+    if (path.startsWith('/v1/customers')) return this.customers(account, request);
+    if (path.startsWith('/v1/payment_methods/')) return this.paymentMethods(account, request);
+    if (path === '/v1/checkout/sessions' && method === 'POST') return this.createSession(account, form);
+    if (path.startsWith('/v1/payment_intents')) return this.paymentIntents(account, request);
+    if (path === '/v1/refunds' && method === 'GET') {
+      return this.page(path, query, [...account.refunds.values()].filter((r) => !query.payment_intent || r.payment_intent === query.payment_intent));
+    }
+    if (path === '/v1/refunds' && method === 'POST') return this.createRefund(account, form);
+    if (path === '/v1/terminal/locations' && method === 'GET') {
+      return { status: 200, body: { object: 'list', data: account.locations.slice(0, Number(query.limit ?? 10)), has_more: false, url: path } };
+    }
+    if (path.startsWith('/v1/terminal/readers')) return this.terminal(account, request);
+    return unrecognized(request);
+  }
 
+  private customers(account: Account, request: RecordedRequest): Reply {
+    const { method, path, form, query } = request;
     if (path === '/v1/customers' && method === 'POST') {
       const id = this.nextId('cus');
       const customer: Json = { id, object: 'customer', email: form.email ?? null, name: form.name ?? null, metadata: nested(form, 'metadata') };
@@ -274,95 +313,86 @@ export class FakeStripe {
       }
       return { status: 200, body: { object: 'list', data: [...account.customers.values()].slice(0, Number(query.limit ?? 10)), has_more: false, url: path } };
     }
-    if ((match = /^\/v1\/customers\/([^/]+)\/payment_methods$/.exec(path)) && method === 'GET') {
-      const customerId = match[1]!;
-      if (!account.customers.has(customerId)) return missing('customer', customerId);
-      let all = [...account.methods.values()].map((m) => m.object).filter((m) => m.customer === customerId);
-      if (query.type) all = all.filter((m) => m.type === query.type);
-      return this.page(path, query, all);
-    }
-    if ((match = /^\/v1\/payment_methods\/([^/]+)$/.exec(path)) && method === 'GET') {
-      const stored = account.methods.get(match[1]!);
-      return stored ? { status: 200, body: stored.object } : missing('payment_method', match[1]!);
-    }
-    if ((match = /^\/v1\/payment_methods\/([^/]+)\/detach$/.exec(path)) && method === 'POST') {
-      const stored = account.methods.get(match[1]!);
-      if (!stored) return missing('payment_method', match[1]!);
-      if (!stored.object.customer) return invalid('The payment method you provided is not attached to a customer so detachment is impossible.');
-      stored.object.customer = null;
-      return { status: 200, body: stored.object };
-    }
-    if (path === '/v1/checkout/sessions' && method === 'POST') {
-      if (form.customer && !account.customers.has(form.customer)) return missing('customer', form.customer);
-      if (!form.success_url) return invalid('Missing required param: success_url.', { param: 'success_url' });
-      if (form.mode === 'payment' && !form['line_items[0][price_data][unit_amount]']) return invalid('Missing required param: line_items.', { param: 'line_items' });
-      const id = this.nextId('cs_test');
-      const session: Json = {
-        id,
-        object: 'checkout.session',
-        mode: form.mode,
-        customer: form.customer ?? null,
-        url: `https://checkout.stripe.com/c/pay/${id}`,
-        success_url: form.success_url,
-        cancel_url: form.cancel_url ?? null,
-        metadata: nested(form, 'metadata'),
-        status: 'open',
-      };
-      account.sessions.set(id, session);
-      return { status: 200, body: session };
-    }
+    const customerId = /^\/v1\/customers\/([^/]+)\/payment_methods$/.exec(path)?.[1];
+    if (!customerId || method !== 'GET') return unrecognized(request);
+    if (!account.customers.has(customerId)) return missing('customer', customerId);
+    let all = [...account.methods.values()].map((m) => m.object).filter((m) => m.customer === customerId);
+    if (query.type) all = all.filter((m) => m.type === query.type);
+    return this.page(path, query, all);
+  }
+
+  private paymentMethods(account: Account, request: RecordedRequest): Reply {
+    const [, id, verb] = /^\/v1\/payment_methods\/([^/]+)(\/detach)?$/.exec(request.path) ?? [];
+    if (!id || request.method !== (verb ? 'POST' : 'GET')) return unrecognized(request);
+    const stored = account.methods.get(id);
+    if (!stored) return missing('payment_method', id);
+    if (!verb) return { status: 200, body: stored.object };
+    if (!stored.object.customer) return invalid('The payment method you provided is not attached to a customer so detachment is impossible.');
+    stored.object.customer = null;
+    return { status: 200, body: stored.object };
+  }
+
+  private createSession(account: Account, form: Record<string, string>): Reply {
+    if (form.customer && !account.customers.has(form.customer)) return missing('customer', form.customer);
+    if (!form.success_url) return invalid('Missing required param: success_url.', { param: 'success_url' });
+    if (form.mode === 'payment' && !form['line_items[0][price_data][unit_amount]']) return invalid('Missing required param: line_items.', { param: 'line_items' });
+    const id = this.nextId('cs_test');
+    const session: Json = {
+      id,
+      object: 'checkout.session',
+      mode: form.mode,
+      customer: form.customer ?? null,
+      url: `https://checkout.stripe.com/c/pay/${id}`,
+      success_url: form.success_url,
+      cancel_url: form.cancel_url ?? null,
+      metadata: nested(form, 'metadata'),
+      status: 'open',
+    };
+    account.sessions.set(id, session);
+    return { status: 200, body: session };
+  }
+
+  private paymentIntents(account: Account, request: RecordedRequest): Reply {
+    const { method, path, form, query } = request;
     if (path === '/v1/payment_intents' && method === 'POST') return this.createIntent(account, form);
     if (path === '/v1/payment_intents' && method === 'GET') {
       if (query.customer && !account.customers.has(query.customer)) return missing('customer', query.customer);
       const made = [...account.intents.values()].map((i) => i.object);
-      return this.page(path, query, made.filter((i) => (!query.customer || i.customer === query.customer) && (i.created as number) >= Number(query['created[gte]'] ?? 0)));
+      return this.page(path, query, made.filter((i) => (!query.customer || i.customer === query.customer) && i.created >= Number(query['created[gte]'] ?? 0)));
     }
-    if (path === '/v1/refunds' && method === 'GET') {
-      return this.page(path, query, [...account.refunds.values()].filter((r) => !query.payment_intent || r.payment_intent === query.payment_intent));
+    const [, id, verb] = /^\/v1\/payment_intents\/([^/]+)(\/cancel)?$/.exec(path) ?? [];
+    if (!id || method !== (verb ? 'POST' : 'GET')) return unrecognized(request);
+    const intent = account.intents.get(id)?.object;
+    if (!intent) return missing('intent', id);
+    if (!verb) return { status: 200, body: intent };
+    if (!['requires_payment_method', 'requires_action', 'requires_confirmation', 'requires_capture'].includes(intent.status)) {
+      return invalid(`You cannot cancel this PaymentIntent because it has a status of ${intent.status}.`, { code: 'payment_intent_unexpected_state', payment_intent: intent });
     }
-    if ((match = /^\/v1\/payment_intents\/([^/]+)$/.exec(path)) && method === 'GET') {
-      const stored = account.intents.get(match[1]!);
-      return stored ? { status: 200, body: stored.object } : missing('intent', match[1]!);
-    }
-    if ((match = /^\/v1\/payment_intents\/([^/]+)\/cancel$/.exec(path)) && method === 'POST') {
-      const stored = account.intents.get(match[1]!);
-      if (!stored) return missing('intent', match[1]!);
-      const status = stored.object.status as string;
-      if (!['requires_payment_method', 'requires_action', 'requires_confirmation', 'requires_capture'].includes(status)) {
-        return invalid(`You cannot cancel this PaymentIntent because it has a status of ${status}.`, { code: 'payment_intent_unexpected_state', payment_intent: stored.object });
-      }
-      stored.object.status = 'canceled';
-      stored.object.cancellation_reason = form.cancellation_reason ?? null;
-      return { status: 200, body: stored.object };
-    }
-    if (path === '/v1/terminal/locations' && method === 'GET') {
-      return { status: 200, body: { object: 'list', data: account.locations.slice(0, Number(query.limit ?? 10)), has_more: false, url: path } };
-    }
-    if (path.startsWith('/v1/terminal/readers')) return this.terminal(account, request);
-    if (path === '/v1/refunds' && method === 'POST') return this.createRefund(account, form);
-
-    return invalid(`Unrecognized request URL (${method}: ${path})`);
+    intent.status = 'canceled';
+    intent.cancellation_reason = form.cancellation_reason ?? null;
+    return { status: 200, body: intent };
   }
 
-  private terminal(account: Account, { method, path, form }: RecordedRequest): Reply {
+  private terminal(account: Account, request: RecordedRequest): Reply {
+    const { method, path, form } = request;
     const [, , , , id, verb] = path.split('/');
     if (!id && method === 'GET') return { status: 200, body: { object: 'list', data: [...account.readers.values()], has_more: false, url: path } };
     if (!id) {
       if (!form.registration_code?.startsWith('simulated-')) return invalid('No such reader registration code', { param: 'registration_code' });
       if (!account.locations.some((l) => l.id === form.location)) return missing('location', form.location ?? '');
-      const reader: Json = { id: this.nextId('tmr'), object: 'terminal.reader', label: form.label ?? '', status: 'online', location: form.location, action: null, metadata: {} };
-      account.readers.set(reader.id as string, reader);
+      const reader: FakeReader = { id: this.nextId('tmr'), object: 'terminal.reader', label: form.label ?? '', status: 'online', location: form.location, action: null, metadata: {} };
+      account.readers.set(reader.id, reader);
       return { status: 200, body: reader };
     }
     const reader = account.readers.get(id);
     if (!reader) return missing('terminal reader', id);
     if (method === 'GET') return { status: 200, body: reader };
-    const busy = (reader.action as Json | null)?.status === 'in_progress';
+    const busy = reader.action?.status === 'in_progress';
     if (verb === 'cancel_action') {
       reader.action = null;
       return { status: 200, body: reader };
     }
-    if (verb !== 'process_payment_intent') return invalid(`Unrecognized request URL (${method}: ${path})`);
+    if (verb !== 'process_payment_intent') return unrecognized(request);
     if (reader.status !== 'online') return invalid('Reader is currently offline', { code: 'terminal_reader_offline' });
     if (busy) return invalid('Reader is currently busy', { code: 'terminal_reader_busy' });
     const intent = account.intents.get(form.payment_intent ?? '')?.object;
@@ -379,7 +409,7 @@ export class FakeStripe {
     if (form['allowed_payment_method_types[0]'] === 'card_present') {
       if (form.customer && !account.customers.has(form.customer)) return missing('customer', form.customer);
       const id = this.nextId('pi');
-      const inPerson: Json = {
+      const inPerson: FakeIntent = {
         id, object: 'payment_intent', created: Math.floor(Date.now() / 1000), amount, amount_received: 0, currency: form.currency, customer: form.customer ?? null, payment_method: null,
         metadata: nested(form, 'metadata'), last_payment_error: null, next_action: null, status: 'requires_payment_method',
       };
@@ -395,7 +425,7 @@ export class FakeStripe {
     }
 
     const id = this.nextId('pi');
-    const intent: Json = {
+    const intent: FakeIntent = {
       id,
       object: 'payment_intent',
       created: Math.floor(Date.now() / 1000),
@@ -446,8 +476,7 @@ export class FakeStripe {
     if (!stored) return missing('payment_intent', form.payment_intent ?? '');
     const intent = stored.object;
     if (intent.status !== 'succeeded') return invalid('This PaymentIntent does not have a successful charge to refund.');
-    const total = intent.amount as number;
-    const remaining = total - stored.refunded;
+    const remaining = intent.amount - stored.refunded;
     if (remaining === 0) return invalid('The charge has already been refunded.', { code: 'charge_already_refunded' });
     const amount = form.amount === undefined ? remaining : Number(form.amount);
     if (!Number.isInteger(amount) || amount <= 0) return invalid('Invalid positive integer', { param: 'amount' });
@@ -470,13 +499,6 @@ export class FakeStripe {
     return { status: 200, body: refund };
   }
 }
-
-
-/** The payment on a reader's screen. */
-const showing = (reader: Json): unknown => {
-  const action = reader.action as { status: string; process_payment_intent?: { payment_intent: string } } | null;
-  return action?.status === 'in_progress' ? action.process_payment_intent?.payment_intent : undefined;
-};
 
 /** Collect `prefix[key]` entries of a flattened form into an object. */
 function nested(form: Record<string, string>, prefix: string): Record<string, string> {

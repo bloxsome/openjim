@@ -41,37 +41,15 @@ export function translateEvent(event: SquareEvent): PaymentEvent[] {
   const { id, object = {} } = event.data ?? {};
   switch (event.type) {
     case 'payment.created':
-    case 'payment.updated': {
-      const { payment } = object;
-      if (!payment?.id) return [];
-      const about = { providerPaymentId: payment.id, metadata: (payment.reference_id ? { paymentId: payment.reference_id } : {}) as Record<string, string> };
-      if (payment.status === 'COMPLETED' && payment.amount_money) return [{ type: 'payment.succeeded', ...about, amount: toMoney(payment.amount_money) }];
-      if (payment.status === 'FAILED' || payment.status === 'CANCELED') {
-        return [{ type: 'payment.failed', ...about, ...(mapDecline(payment.card_details?.errors ?? []) ?? { reason: 'unknown', retryable: false }) }];
-      }
-      return [];
-    }
+    case 'payment.updated':
+      return paymentOutcome(object.payment);
     case 'refund.created':
-    case 'refund.updated': {
-      const { refund } = object;
-      const status = refund?.status === 'COMPLETED' ? 'succeeded' : refund?.status === 'FAILED' || refund?.status === 'REJECTED' ? 'failed' : undefined;
-      // A refund without a payment was made by hand in Square and belongs to nothing here.
-      if (!status || !refund?.id || !refund.payment_id || !refund.amount_money) return [];
-      return [{ type: 'refund.updated', providerRefundId: refund.id, providerPaymentId: refund.payment_id, status, amount: toMoney(refund.amount_money) }];
-    }
-    case 'dispute.created': {
-      const { dispute } = object;
-      const providerPaymentId = dispute?.disputed_payment?.payment_id;
-      if (!dispute?.id || !providerPaymentId || !dispute.amount_money) return [];
-      const respondBy = dispute.due_at ? { respondBy: dispute.due_at } : {};
-      return [{ type: 'dispute.opened', providerDisputeId: dispute.id, providerPaymentId, amount: toMoney(dispute.amount_money), ...respondBy }];
-    }
-    case 'dispute.state.updated': {
-      const { dispute } = object;
-      // ACCEPTED: the gym gave the money back without a fight.
-      const outcome = dispute?.state === 'WON' ? 'won' : dispute?.state === 'LOST' || dispute?.state === 'ACCEPTED' ? 'lost' : undefined;
-      return dispute?.id && outcome ? [{ type: 'dispute.closed', providerDisputeId: dispute.id, outcome }] : [];
-    }
+    case 'refund.updated':
+      return refundOutcome(object.refund);
+    case 'dispute.created':
+      return disputeOpened(object.dispute);
+    case 'dispute.state.updated':
+      return disputeClosed(object.dispute);
     case 'card.updated':
     case 'card.automatically_updated': {
       const method = object.card && toMethod(object.card);
@@ -84,4 +62,35 @@ export function translateEvent(event: SquareEvent): PaymentEvent[] {
     default:
       return [];
   }
+}
+
+function paymentOutcome(payment: SquarePayment | undefined): PaymentEvent[] {
+  if (!payment?.id) return [];
+  const metadata: Record<string, string> = payment.reference_id ? { paymentId: payment.reference_id } : {};
+  const about = { providerPaymentId: payment.id, metadata };
+  if (payment.status === 'COMPLETED' && payment.amount_money) return [{ type: 'payment.succeeded', ...about, amount: toMoney(payment.amount_money) }];
+  if (payment.status === 'FAILED' || payment.status === 'CANCELED') {
+    return [{ type: 'payment.failed', ...about, ...(mapDecline(payment.card_details?.errors ?? []) ?? { reason: 'unknown', retryable: false }) }];
+  }
+  return [];
+}
+
+function refundOutcome(refund: SquareRefund | undefined): PaymentEvent[] {
+  const status = refund?.status === 'COMPLETED' ? 'succeeded' : refund?.status === 'FAILED' || refund?.status === 'REJECTED' ? 'failed' : undefined;
+  // A refund without a payment was made by hand in Square and belongs to nothing here.
+  if (!status || !refund?.id || !refund.payment_id || !refund.amount_money) return [];
+  return [{ type: 'refund.updated', providerRefundId: refund.id, providerPaymentId: refund.payment_id, status, amount: toMoney(refund.amount_money) }];
+}
+
+function disputeOpened(dispute: SquareDispute | undefined): PaymentEvent[] {
+  const providerPaymentId = dispute?.disputed_payment?.payment_id;
+  if (!dispute?.id || !providerPaymentId || !dispute.amount_money) return [];
+  const respondBy = dispute.due_at ? { respondBy: dispute.due_at } : {};
+  return [{ type: 'dispute.opened', providerDisputeId: dispute.id, providerPaymentId, amount: toMoney(dispute.amount_money), ...respondBy }];
+}
+
+function disputeClosed(dispute: SquareDispute | undefined): PaymentEvent[] {
+  // ACCEPTED: the gym gave the money back without a fight.
+  const outcome = dispute?.state === 'WON' ? 'won' : dispute?.state === 'LOST' || dispute?.state === 'ACCEPTED' ? 'lost' : undefined;
+  return dispute?.id && outcome ? [{ type: 'dispute.closed', providerDisputeId: dispute.id, outcome }] : [];
 }

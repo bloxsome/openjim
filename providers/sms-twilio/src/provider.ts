@@ -73,10 +73,12 @@ function clean(credentials: Partial<Record<keyof TwilioCredentials, string>> | u
   };
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
 function parseJson(text: string): Record<string, unknown> {
   try {
     const value: unknown = JSON.parse(text);
-    return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+    return isRecord(value) ? value : {};
   } catch {
     return {};
   }
@@ -103,7 +105,8 @@ function neverConnected(err: unknown): boolean {
 }
 
 function isConnectError(err: unknown): boolean {
-  const { code, syscall } = err as { code?: unknown; syscall?: unknown };
+  if (!isRecord(err)) return false;
+  const { code, syscall } = err;
   return code === 'UND_ERR_CONNECT_TIMEOUT' || syscall === 'connect' || syscall === 'getaddrinfo';
 }
 

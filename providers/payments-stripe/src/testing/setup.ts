@@ -1,6 +1,7 @@
 import Stripe from 'stripe';
 import type { ProviderAccountRef, RawWebhookRequest } from '@openjim/provider-kit';
-import { StripePaymentProvider, type StripeCredentials } from '../provider.js';
+import type { StripeCredentials } from '../account.js';
+import { StripePaymentProvider } from '../provider.js';
 import { FakeStripe } from './fakeStripe.js';
 
 export const KEY_A = 'sk_test_orgA_0000000000000000';

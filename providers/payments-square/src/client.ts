@@ -165,6 +165,8 @@ export interface SquareClientOptions {
   retryDelayMs: number;
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
 export class SquareClient {
   constructor(private readonly options: SquareClientOptions) {}
 
@@ -213,7 +215,7 @@ export class SquareClient {
     } catch {
       // Proxies in front of the API answer in HTML. The status still counts.
     }
-    const answer = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : undefined;
+    const answer = isRecord(parsed) ? parsed : undefined;
     if (status < 200 || status >= 300) {
       throw new SquareApiError(status, Array.isArray(answer?.errors) ? (answer.errors as SquareErrorDetail[]) : [], answer ?? {});
     }

@@ -10,7 +10,7 @@ function portVariants(url: string): string[] {
   if (!match) return [url];
   const [, scheme = '', user = '', host = '', port, rest = ''] = match;
   const standard = scheme.toLowerCase() === 'https://' ? ':443' : ':80';
-  return [`${scheme}${user}${host}${rest}`, `${scheme}${user}${host}${port || standard}${rest}`];
+  return [`${scheme}${user}${host}${rest}`, `${scheme}${user}${host}${port ?? standard}${rest}`];
 }
 
 function legacyQuery(url: string): string {

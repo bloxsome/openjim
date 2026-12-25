@@ -22,8 +22,8 @@ const IDS_PER_REQUEST = 100;
 const OURS = 'oj-';
 
 /** Where goods are once they have left the shelf through a till, or before they come back over the counter. */
-const SOLD = ['SOLD', 'SOLD_ONLINE', 'RESERVED_FOR_SALE'];
-const COMING_BACK = [...SOLD, 'RETURNED_BY_CUSTOMER', 'UNLINKED_RETURN'];
+const SOLD = new Set(['SOLD', 'SOLD_ONLINE', 'RESERVED_FOR_SALE']);
+const COMING_BACK = new Set([...SOLD, 'RETURNED_BY_CUSTOMER', 'UNLINKED_RETURN']);
 
 /** How often to try again when someone changes an item in Square at the same moment. */
 const WRITE_ATTEMPTS = 3;
@@ -209,8 +209,8 @@ const isOurs = (a: SquareAdjustment, applicationId: string): boolean =>
   a.reference_id?.startsWith(OURS) || (a.source?.application_id === applicationId && !a.transaction_id && !a.refund_id);
 
 function toSale(a: SquareAdjustment): OutsideSale | undefined {
-  const sold = a.from_state === 'IN_STOCK' && SOLD.includes(a.to_state ?? '');
-  const back = a.to_state === 'IN_STOCK' && COMING_BACK.includes(a.from_state ?? '');
+  const sold = a.from_state === 'IN_STOCK' && SOLD.has(a.to_state ?? '');
+  const back = a.to_state === 'IN_STOCK' && COMING_BACK.has(a.from_state ?? '');
   const locationId = sold ? a.from_location_id : a.to_location_id;
   const at = a.created_at ?? a.occurred_at;
   if ((!sold && !back) || !a.id || !a.catalog_object_id || !locationId || !at) return undefined;
