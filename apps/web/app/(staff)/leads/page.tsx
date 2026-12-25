@@ -7,11 +7,13 @@ import { useLoad, useNewest } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { LeadCard, stageLabels, useStaffList, type Stage } from '@/components/leads';
 import { Button, EmptyState, Field, Form, LoadError, Loading, Modal, PageHeader, Select, Tabs, Textarea } from '../../ui';
+import { oneOf } from '../choice';
 
 type Show = 'open' | 'due' | Stage;
 const SHOWS: Show[] = ['open', 'due', 'new', 'contacted', 'trial_booked', 'won', 'lost'];
 const COLUMNS = ['new', 'contacted', 'trial_booked'] as const;
 const BOARD_LIMIT = 200;
+const labels: Record<Show, string> = { ...stageLabels, open: 'Open', due: 'Follow-ups due' };
 
 const empty: Record<Show, string> = {
   open: 'Leads come in through your enquiry form and sign-up page, or you add them here.',
@@ -35,8 +37,8 @@ export default function LeadsPage() {
 
   // Kept in the address, so that the dashboard can link to one list and a reload stays on it.
   useEffect(() => {
-    const wanted = new URLSearchParams(window.location.search).get('show') as Show;
-    if (SHOWS.includes(wanted)) setShowState(wanted);
+    const wanted = oneOf(SHOWS, new URLSearchParams(window.location.search).get('show'));
+    if (wanted) setShowState(wanted);
   }, []);
   const setShow = (next: Show) => {
     setShowState(next);
@@ -63,7 +65,6 @@ export default function LeadsPage() {
 
   const counts = summary.data;
   const count = (id: Show) => (!counts ? '' : ` (${id === 'due' ? counts.due : id === 'open' ? COLUMNS.reduce((n, stage) => n + counts.stages[stage], 0) : counts.stages[id]})`);
-  const labels: Record<Show, string> = { ...stageLabels, open: 'Open', due: 'Follow-ups due' };
   const today = counts?.today ?? '';
 
   return (
@@ -97,80 +98,106 @@ export default function LeadsPage() {
 
       <LoadError error={shown.error ?? summary.error} onRetry={reload} />
       {!shown.data && !shown.error && <Loading />}
-      {!onBoard && list.data?.length === 0 && <EmptyState title={source || ownerId ? 'No leads match' : show === 'due' ? 'No follow-ups due' : 'No leads here'}>{!source && !ownerId && empty[show]}</EmptyState>}
-      {!onBoard && list.rows.length > 0 && (
+      {!onBoard && <List list={list} show={show} filtered={!!(source || ownerId)} today={today} onChanged={reload} />}
+      {onBoard && all.data && <Board leads={all.data} today={today} count={count} onChanged={reload} />}
+
+      {adding && (
+        <AddLeadDialog
+          sources={counts?.sources ?? []}
+          onClose={() => setAdding(false)}
+          onAdded={() => {
+            setAdding(false);
+            reload();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function List({ list, show, filtered, today, onChanged }: { list: ReturnType<typeof useNewest<Lead>>; show: Show; filtered: boolean; today: string; onChanged: () => void }) {
+  return (
+    <>
+      {list.data?.length === 0 && <EmptyState title={filtered ? 'No leads match' : show === 'due' ? 'No follow-ups due' : 'No leads here'}>{!filtered && empty[show]}</EmptyState>}
+      {list.rows.length > 0 && (
         <ul aria-label={labels[show]} className="space-y-3">
           {list.rows.map((lead) => (
             <li key={lead.id}>
-              <LeadCard lead={lead} today={today} onChanged={reload} />
+              <LeadCard lead={lead} today={today} onChanged={onChanged} />
             </li>
           ))}
         </ul>
       )}
-      {!onBoard && list.more && (
+      {list.more && (
         <div className="mt-4">
           <Button variant="secondary" onClick={list.loadMore}>
             Load more
           </Button>
         </div>
       )}
-      {onBoard && all.data && (
-        <>
-          {all.data.length === BOARD_LIMIT && <p className="mb-3 text-sm text-muted">The board shows the newest {BOARD_LIMIT} leads. The list has all of them.</p>}
-          <div className="grid items-start gap-4 lg:grid-cols-3">
-            {COLUMNS.map((stage) => {
-              const leads = all.data!.filter((lead) => lead.stage === stage);
-              return (
-                <section key={stage} aria-label={stageLabels[stage]} className="space-y-3 rounded-xl bg-slate-100 p-3">
-                  <h2 className="text-sm font-semibold">
-                    {stageLabels[stage]}
-                    {count(stage)}
-                  </h2>
-                  {leads.length === 0 && <p className="text-sm text-muted">Nobody</p>}
-                  {leads.map((lead) => (
-                    <LeadCard key={lead.id} lead={lead} today={today} onChanged={reload} showStage={false} />
-                  ))}
-                </section>
-              );
-            })}
-          </div>
-        </>
-      )}
-
-      {adding && (
-        <Modal title="Add lead" onClose={() => setAdding(false)}>
-          <Form
-            submit="Add lead"
-            busy="Adding…"
-            onCancel={() => setAdding(false)}
-            onSubmit={async (form) => {
-              const optional = { email: text(form, 'email'), phone: text(form, 'phone'), leadSource: text(form, 'leadSource'), notes: text(form, 'notes') };
-              const result = await api.POST('/v1/orgs/{orgId}/people', {
-                params: { path },
-                body: { firstName: text(form, 'firstName') ?? '', lastName: text(form, 'lastName') ?? '', status: 'lead', ...optional },
-              });
-              const message = failure(result, 'Could not add the lead');
-              if (message) return message;
-              setAdding(false);
-              reload();
-            }}
-          >
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="First name" name="firstName" required maxLength={80} autoComplete="off" />
-              <Field label="Last name" name="lastName" required maxLength={80} autoComplete="off" />
-              <Field label="Email (optional)" name="email" type="email" maxLength={254} autoComplete="off" />
-              <Field label="Phone (optional)" name="phone" type="tel" maxLength={40} autoComplete="off" />
-            </div>
-            <Field label="Source (optional)" name="leadSource" maxLength={60} list="lead-sources" autoComplete="off" hint="How they found you, e.g. Walk-in" />
-            <datalist id="lead-sources">
-              {[...new Set(['Walk-in', 'Phone call', 'Friend', ...(counts?.sources ?? [])])].map((s) => (
-                <option key={s} value={s} />
-              ))}
-            </datalist>
-            <Textarea label="Notes (optional)" name="notes" rows={3} maxLength={5000} />
-          </Form>
-        </Modal>
-      )}
     </>
+  );
+}
+
+/** The open leads as one column for each stage they pass through. */
+function Board({ leads, today, count, onChanged }: { leads: Lead[]; today: string; count: (stage: Stage) => string; onChanged: () => void }) {
+  return (
+    <>
+      {leads.length === BOARD_LIMIT && <p className="mb-3 text-sm text-muted">The board shows the newest {BOARD_LIMIT} leads. The list has all of them.</p>}
+      <div className="grid items-start gap-4 lg:grid-cols-3">
+        {COLUMNS.map((stage) => {
+          const inStage = leads.filter((lead) => lead.stage === stage);
+          return (
+            <section key={stage} aria-label={stageLabels[stage]} className="space-y-3 rounded-xl bg-slate-100 p-3">
+              <h2 className="text-sm font-semibold">
+                {stageLabels[stage]}
+                {count(stage)}
+              </h2>
+              {inStage.length === 0 && <p className="text-sm text-muted">Nobody</p>}
+              {inStage.map((lead) => (
+                <LeadCard key={lead.id} lead={lead} today={today} onChanged={onChanged} showStage={false} />
+              ))}
+            </section>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function AddLeadDialog({ sources, onClose, onAdded }: { sources: string[]; onClose: () => void; onAdded: () => void }) {
+  const { orgId } = useStaff();
+  return (
+    <Modal title="Add lead" onClose={onClose}>
+      <Form
+        submit="Add lead"
+        busy="Adding…"
+        onCancel={onClose}
+        onSubmit={async (form) => {
+          const optional = { email: text(form, 'email'), phone: text(form, 'phone'), leadSource: text(form, 'leadSource'), notes: text(form, 'notes') };
+          const result = await api.POST('/v1/orgs/{orgId}/people', {
+            params: { path: { orgId } },
+            body: { firstName: text(form, 'firstName') ?? '', lastName: text(form, 'lastName') ?? '', status: 'lead', ...optional },
+          });
+          const message = failure(result, 'Could not add the lead');
+          if (message) return message;
+          onAdded();
+        }}
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="First name" name="firstName" required maxLength={80} autoComplete="off" />
+          <Field label="Last name" name="lastName" required maxLength={80} autoComplete="off" />
+          <Field label="Email (optional)" name="email" type="email" maxLength={254} autoComplete="off" />
+          <Field label="Phone (optional)" name="phone" type="tel" maxLength={40} autoComplete="off" />
+        </div>
+        <Field label="Source (optional)" name="leadSource" maxLength={60} list="lead-sources" autoComplete="off" hint="How they found you, e.g. Walk-in" />
+        <datalist id="lead-sources">
+          {[...new Set(['Walk-in', 'Phone call', 'Friend', ...sources])].map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
+        <Textarea label="Notes (optional)" name="notes" rows={3} maxLength={5000} />
+      </Form>
+    </Modal>
   );
 }

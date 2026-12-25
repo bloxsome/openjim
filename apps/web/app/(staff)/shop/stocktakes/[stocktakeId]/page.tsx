@@ -7,13 +7,52 @@ import { api, failure, type Product, type StocktakeDetail } from '@/lib/api';
 import { useCommerce } from '@/components/commerce';
 import { byCode, ScanBar, variantLabel } from '@/components/retail';
 import { formatDateTime } from '@/lib/format';
-import { useLoad } from '@/lib/hooks';
+import { useLoad, type Loaded } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Card, Checkbox, ErrorNote, Field, LoadError, Loading, Notice, PageHeader, Table, Td, Th } from '../../../../ui';
 
 type Count = StocktakeDetail['counts'][number];
 const difference = (c: Count) => c.counted - c.expected;
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+const countOf = (from: StocktakeDetail, variantId: string) => from.counts.find((c) => c.variantId === variantId)?.counted ?? 0;
+
+type Write = (variantId: string, counted: number | null) => Promise<string | undefined>;
+
+/** Counts are written one after the other, each on top of the last, so that no scan is lost however quickly they come. */
+function useCountWriter(path: { orgId: string; stocktakeId: string }, stocktake: Loaded<StocktakeDetail>) {
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const written = useRef<StocktakeDetail>(undefined);
+  const [waiting, setWaiting] = useState(0);
+
+  const send: Write = async (variantId, counted) => {
+    try {
+      const result = await api.PUT('/v1/orgs/{orgId}/stocktakes/{stocktakeId}/counts/{variantId}', { params: { path: { ...path, variantId } }, body: { counted } });
+      if (result.data) {
+        written.current = result.data;
+        stocktake.set(result.data);
+      }
+      return failure(result, 'Could not write this down');
+    } catch {
+      return 'Could not reach the server. Try again.';
+    }
+  };
+
+  function inTurn<T>(job: () => Promise<T>): Promise<T> {
+    setWaiting((n) => n + 1);
+    const done = queue.current.then(job).finally(() => setWaiting((n) => n - 1));
+    queue.current = done.catch(() => {});
+    return done;
+  }
+
+  const write: Write = (variantId, counted) => inTurn(() => send(variantId, counted));
+  /** One more than the count that stands when its turn comes. */
+  const addOne = (variantId: string) =>
+    inTurn(async () => {
+      const counted = countOf(written.current ?? stocktake.data!, variantId) + 1;
+      return { counted, error: await send(variantId, counted) };
+    });
+  return { waiting, write, addOne };
+}
 
 export default function StocktakePage() {
   const { stocktakeId } = useParams<{ stocktakeId: string }>();
@@ -25,10 +64,7 @@ export default function StocktakePage() {
   const [q, setQ] = useState('');
   const [uncounted, setUncounted] = useState(false);
   const [scan, setScan] = useState<{ said?: string; error?: string }>({});
-  /** Counts are written one after the other, each on top of the last, so that no scan is lost however quickly they come. */
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const written = useRef<StocktakeDetail>(undefined);
-  const [waiting, setWaiting] = useState(0);
+  const counter = useCountWriter(path, stocktake);
 
   const s = stocktake.data;
   if (!s || !products.data) {
@@ -47,38 +83,11 @@ export default function StocktakePage() {
   const rows = items.filter((i) => (open ? !uncounted || !counts.has(i.id) : counts.has(i.id)) && `${i.name} ${i.sku ?? ''} ${i.barcode ?? ''}`.toLowerCase().includes(search));
   const off = s.counts.filter((c) => difference(c) !== 0).length;
 
-  const countOf = (from: StocktakeDetail, variantId: string) => from.counts.find((c) => c.variantId === variantId)?.counted ?? 0;
-
-  async function send(variantId: string, counted: number | null): Promise<string | undefined> {
-    try {
-      const result = await api.PUT('/v1/orgs/{orgId}/stocktakes/{stocktakeId}/counts/{variantId}', { params: { path: { ...path, variantId } }, body: { counted } });
-      if (result.data) {
-        written.current = result.data;
-        stocktake.set(result.data);
-      }
-      return failure(result, 'Could not write this down');
-    } catch {
-      return 'Could not reach the server. Try again.';
-    }
-  }
-
-  function inTurn<T>(job: () => Promise<T>): Promise<T> {
-    setWaiting((n) => n + 1);
-    const done = queue.current.then(job).finally(() => setWaiting((n) => n - 1));
-    queue.current = done.catch(() => undefined);
-    return done;
-  }
-
-  const write = (variantId: string, counted: number | null) => inTurn(() => send(variantId, counted));
-
   async function scanned(code: string) {
     const item = byCode(items, code);
     if (!item) return setScan({ error: `No counted product has the code ${code.slice(0, 30)}.` });
-    await inTurn(async () => {
-      const counted = countOf(written.current ?? stocktake.data!, item.id) + 1;
-      const error = await send(item.id, counted);
-      setScan(error ? { error: `${item.name} was not counted. ${error}` } : { said: `${item.name}: ${counted}` });
-    });
+    const { counted, error } = await counter.addOne(item.id);
+    setScan(error ? { error: `${item.name} was not counted. ${error}` } : { said: `${item.name}: ${counted}` });
   }
 
   const end = (verb: 'finish' | 'cancel') => async () => {
@@ -114,7 +123,7 @@ export default function StocktakePage() {
               <ActionButton
                 variant="primary"
                 small={false}
-                disabled={s.counts.length === 0 || waiting > 0}
+                disabled={s.counts.length === 0 || counter.waiting > 0}
                 confirm={{
                   title: 'Finish this stocktake?',
                   body: `${off === 0 ? 'Everything counted is as expected, so nothing changes.' : `The stock of ${off} ${off === 1 ? 'item' : 'items'} is corrected.`} ${
@@ -152,33 +161,39 @@ export default function StocktakePage() {
           {rows.length === 0 ? (
             <p className="text-sm text-muted">{open ? 'Nothing left to count here.' : 'Nothing was counted.'}</p>
           ) : (
-            <Table
-              caption="Counts"
-              head={
-                <>
-                  <Th>Product</Th>
-                  <Th>Counted</Th>
-                  <Th>Expected</Th>
-                  <Th>Difference</Th>
-                </>
-              }
-            >
-              {rows.map((item) => {
-                const count = counts.get(item.id);
-                return (
-                  <tr key={item.id}>
-                    <Td className="font-medium">{item.name}</Td>
-                    <Td>{open ? <CountBox key={count?.counted ?? ''} name={item.name} counted={count?.counted} onWrite={(n) => write(item.id, n)} /> : count?.counted}</Td>
-                    <Td>{count ? count.expected : '—'}</Td>
-                    <Td className={count && difference(count) !== 0 ? 'font-medium text-danger' : ''}>{count ? signed(difference(count)) : '—'}</Td>
-                  </tr>
-                );
-              })}
-            </Table>
+            <CountsTable rows={rows} counts={counts} onWrite={open ? counter.write : undefined} />
           )}
         </Card>
       </div>
     </>
+  );
+}
+
+function CountsTable({ rows, counts, onWrite }: { rows: Array<{ id: string; name: string }>; counts: Map<string, Count>; onWrite: Write | undefined }) {
+  return (
+    <Table
+      caption="Counts"
+      head={
+        <>
+          <Th>Product</Th>
+          <Th>Counted</Th>
+          <Th>Expected</Th>
+          <Th>Difference</Th>
+        </>
+      }
+    >
+      {rows.map((item) => {
+        const count = counts.get(item.id);
+        return (
+          <tr key={item.id}>
+            <Td className="font-medium">{item.name}</Td>
+            <Td>{onWrite ? <CountBox key={count?.counted ?? ''} name={item.name} counted={count?.counted} onWrite={(n) => onWrite(item.id, n)} /> : count?.counted}</Td>
+            <Td>{count ? count.expected : '—'}</Td>
+            <Td className={count && difference(count) !== 0 ? 'font-medium text-danger' : ''}>{count ? signed(difference(count)) : '—'}</Td>
+          </tr>
+        );
+      })}
+    </Table>
   );
 }
 

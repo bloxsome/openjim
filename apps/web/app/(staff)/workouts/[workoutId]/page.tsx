@@ -120,7 +120,7 @@ export default function WorkoutPage() {
           }}
         />
       )}
-      {dialog === 'copy' && <CopyDialog programs={programs.data!} program={program} from={w.date} to={w.date} onClose={() => setDialog(undefined)} onDone={() => undefined} />}
+      {dialog === 'copy' && <CopyDialog programs={programs.data!} program={program} from={w.date} to={w.date} onClose={() => setDialog(undefined)} onDone={() => {}} />}
     </>
   );
 }

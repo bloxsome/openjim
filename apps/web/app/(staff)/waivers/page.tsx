@@ -106,30 +106,42 @@ export default function WaiversPage() {
       </Card>
 
       {creating && (
-        <Modal title="New waiver" onClose={() => setCreating(false)} wide>
-          <Form
-            submit="Create waiver"
-            busy="Creating…"
-            onCancel={() => setCreating(false)}
-            onSubmit={async (form) => {
-              const body = String(form.get('body') ?? '');
-              if (body.trim() === '') return 'Write the text members will read and sign.';
-              const result = await api.POST('/v1/orgs/{orgId}/documents', {
-                params: { path: { orgId } },
-                body: { name: text(form, 'name') ?? '', body, required: form.get('required') === 'on' },
-              });
-              const message = failure(result, 'Could not create the waiver');
-              if (message) return message;
-              setCreating(false);
-              documents.reload();
-            }}
-          >
-            <Field label="Name" name="name" required maxLength={120} placeholder="e.g. Liability waiver" />
-            <Textarea label="Text" name="body" required rows={10} maxLength={100000} hint="Plain text. Members see it exactly as written." />
-            <Checkbox name="required" defaultChecked label="Required" hint="Members must sign before they can book a class or check in." />
-          </Form>
-        </Modal>
+        <NewWaiverDialog
+          onClose={() => setCreating(false)}
+          onCreated={() => {
+            setCreating(false);
+            documents.reload();
+          }}
+        />
       )}
     </>
+  );
+}
+
+function NewWaiverDialog({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const { orgId } = useStaff();
+  return (
+    <Modal title="New waiver" onClose={onClose} wide>
+      <Form
+        submit="Create waiver"
+        busy="Creating…"
+        onCancel={onClose}
+        onSubmit={async (form) => {
+          const body = String(form.get('body') ?? '');
+          if (body.trim() === '') return 'Write the text members will read and sign.';
+          const result = await api.POST('/v1/orgs/{orgId}/documents', {
+            params: { path: { orgId } },
+            body: { name: text(form, 'name') ?? '', body, required: form.get('required') === 'on' },
+          });
+          const message = failure(result, 'Could not create the waiver');
+          if (message) return message;
+          onCreated();
+        }}
+      >
+        <Field label="Name" name="name" required maxLength={120} placeholder="e.g. Liability waiver" />
+        <Textarea label="Text" name="body" required rows={10} maxLength={100000} hint="Plain text. Members see it exactly as written." />
+        <Checkbox name="required" defaultChecked label="Required" hint="Members must sign before they can book a class or check in." />
+      </Form>
+    </Modal>
   );
 }

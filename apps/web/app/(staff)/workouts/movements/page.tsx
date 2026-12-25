@@ -6,6 +6,7 @@ import { api, failure, type Movement } from '@/lib/api';
 import { text } from '@/lib/format';
 import { useStaff } from '@/lib/session';
 import { Badge, Button, Card, Checkbox, EmptyState, Field, Form, LoadError, Loading, Modal, PageHeader, Select, Table, Td, Textarea, Th } from '../../../ui';
+import { isKeyOf } from '../../choice';
 
 const CATEGORIES: Record<Movement['category'], string> = {
   barbell: 'Barbell',
@@ -104,7 +105,9 @@ function MovementForm({ movement, onCancel, onDone }: { movement: Movement | und
       onCancel={onCancel}
       onSubmit={async (form) => {
         const description = text(form, 'description');
-        const fields = { name: text(form, 'name') ?? '', category: form.get('category') as Movement['category'], measure: form.get('measure') as Movement['measure'] };
+        const [category, measure] = [form.get('category'), form.get('measure')];
+        if (!isKeyOf(CATEGORIES, category) || !isKeyOf(MEASURES, measure)) return 'Choose a category and what the movement is measured by.';
+        const fields = { name: text(form, 'name') ?? '', category, measure };
         const result = movement
           ? await api.PATCH('/v1/orgs/{orgId}/movements/{movementId}', {
               params: { path: { orgId, movementId: movement.id } },

@@ -18,11 +18,42 @@ export default function WorkoutsPage() {
   return <Calendar programs={programs.data} />;
 }
 
+type View = 'week' | 'month';
+
+/** The days a view shows around `at`: its week, or the whole weeks that hold its month. */
+function shownDays(view: View, at: string) {
+  const monthStart = `${at.slice(0, 7)}-01`;
+  const monthEnd = addDays(`${addDays(monthStart, 31).slice(0, 7)}-01`, -1);
+  const from = weekStart(view === 'week' ? at : monthStart);
+  const to = view === 'week' ? addDays(from, 6) : addDays(weekStart(monthEnd), 6);
+  const days: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
+  return { monthStart, monthEnd, from, to, days };
+}
+
+function ViewSwitch({ view, onChange }: { view: View; onChange: (view: View) => void }) {
+  return (
+    <div role="group" aria-label="View" className="flex rounded-md border border-border p-0.5">
+      {(['week', 'month'] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={view === v}
+          onClick={() => onChange(v)}
+          className={`rounded px-3 py-1 text-sm font-medium ${view === v ? 'bg-brand/10 text-brand' : 'text-muted hover:text-text'}`}
+        >
+          {v === 'week' ? 'Week' : 'Month'}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Calendar({ programs }: { programs: Program[] }) {
   const { orgId, can } = useStaff();
   const manage = can('workout.manage');
   const [programId, setProgramId] = useState<string>();
-  const [view, setView] = useState<'week' | 'month'>('week');
+  const [view, setView] = useState<View>('week');
   const [day, setDay] = useState<string>();
   const [dialog, setDialog] = useState<'copy' | 'publish'>();
   useEffect(() => {
@@ -33,12 +64,7 @@ function Calendar({ programs }: { programs: Program[] }) {
   const today = todayIn(program.timezone);
   const at = day ?? today;
 
-  const monthStart = `${at.slice(0, 7)}-01`;
-  const monthEnd = addDays(`${addDays(monthStart, 31).slice(0, 7)}-01`, -1);
-  const from = weekStart(view === 'week' ? at : monthStart);
-  const to = view === 'week' ? addDays(from, 6) : addDays(weekStart(monthEnd), 6);
-  const days: string[] = [];
-  for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
+  const { monthStart, monthEnd, from, to, days } = shownDays(view, at);
   const step = (by: 1 | -1) => setDay(view === 'week' ? addDays(from, 7 * by) : by === 1 ? addDays(monthEnd, 1) : `${addDays(monthStart, -1).slice(0, 7)}-01`);
 
   const workouts = useLoad<Workout[]>(
@@ -76,22 +102,13 @@ function Calendar({ programs }: { programs: Program[] }) {
               {programOptions(programs, program.id)}
             </Select>
           </div>
-          <div role="group" aria-label="View" className="flex rounded-md border border-border p-0.5">
-            {(['week', 'month'] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={view === v}
-                onClick={() => {
-                  window.localStorage.setItem(VIEW_KEY, v);
-                  setView(v);
-                }}
-                className={`rounded px-3 py-1 text-sm font-medium ${view === v ? 'bg-brand/10 text-brand' : 'text-muted hover:text-text'}`}
-              >
-                {v === 'week' ? 'Week' : 'Month'}
-              </button>
-            ))}
-          </div>
+          <ViewSwitch
+            view={view}
+            onChange={(v) => {
+              window.localStorage.setItem(VIEW_KEY, v);
+              setView(v);
+            }}
+          />
         </div>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">{view === 'week' ? `Week of ${formatCalendarDate(from)}` : monthName}</h2>
@@ -109,24 +126,7 @@ function Calendar({ programs }: { programs: Program[] }) {
         </div>
         <LoadError error={workouts.error} onRetry={workouts.reload} />
         {!workouts.data && !workouts.error && <Loading />}
-        {workouts.data && (
-          <>
-            {view === 'month' && (
-              <div aria-hidden className="hidden grid-cols-7 gap-px text-center text-xs font-medium text-muted uppercase md:grid">
-                {[1, 2, 3, 4, 5, 6, 0].map((d) => (
-                  <span key={d} className="pb-1">
-                    {WEEKDAYS_SHORT[d]}
-                  </span>
-                ))}
-              </div>
-            )}
-            <ol aria-label={view === 'week' ? 'Days of the week' : 'Days of the month'} className={`grid gap-2 md:grid-cols-7 ${workouts.loading ? 'opacity-60' : ''}`}>
-              {days.map((date) => (
-                <Day key={date} date={date} today={today} workout={byDate.get(date)} program={program} manage={manage} compact={view === 'month'} outside={view === 'month' && !date.startsWith(at.slice(0, 7))} />
-              ))}
-            </ol>
-          </>
-        )}
+        {workouts.data && <Grid view={view} days={days} month={at.slice(0, 7)} today={today} byDate={byDate} program={program} manage={manage} dimmed={workouts.loading} />}
         {manage && workouts.data && byDate.size > 0 && (view === 'week' || drafts.length > 0) && (
           <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">
             {drafts.length > 0 && (
@@ -154,6 +154,46 @@ function Calendar({ programs }: { programs: Program[] }) {
         />
       )}
       {dialog === 'copy' && <CopyDialog programs={programs} program={program} from={from} to={to} onClose={() => setDialog(undefined)} onDone={workouts.reload} />}
+    </>
+  );
+}
+
+/** One cell for each day. A month also shows the days around it that fill its first and last week. */
+function Grid({
+  view,
+  days,
+  month,
+  today,
+  byDate,
+  program,
+  manage,
+  dimmed,
+}: {
+  view: View;
+  days: string[];
+  month: string;
+  today: string;
+  byDate: Map<string, Workout>;
+  program: Program;
+  manage: boolean;
+  dimmed: boolean;
+}) {
+  return (
+    <>
+      {view === 'month' && (
+        <div aria-hidden className="hidden grid-cols-7 gap-px text-center text-xs font-medium text-muted uppercase md:grid">
+          {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+            <span key={d} className="pb-1">
+              {WEEKDAYS_SHORT[d]}
+            </span>
+          ))}
+        </div>
+      )}
+      <ol aria-label={view === 'week' ? 'Days of the week' : 'Days of the month'} className={`grid gap-2 md:grid-cols-7 ${dimmed ? 'opacity-60' : ''}`}>
+        {days.map((date) => (
+          <Day key={date} date={date} today={today} workout={byDate.get(date)} program={program} manage={manage} compact={view === 'month'} outside={view === 'month' && !date.startsWith(month)} />
+        ))}
+      </ol>
     </>
   );
 }

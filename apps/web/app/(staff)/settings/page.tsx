@@ -2,10 +2,9 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { api, failure, type CommerceStatus, type Location, type OrgMember, type PermissionInfo, type ProviderInfo, type Role } from '@/lib/api';
+import { api, failure, type CommerceStatus, type Location, type ProviderInfo } from '@/lib/api';
 import { CardReadersCard } from '@/components/card-readers';
 import { CheckinCards } from '@/components/checkin-settings';
-import { StaffInvites } from '@/components/invites';
 import { LeadSettingsCard } from '@/components/lead-settings';
 import { BillingSettingsCard } from '@/components/memberships';
 import { MessagingCard } from '@/components/messaging-settings';
@@ -14,7 +13,9 @@ import { TaxRatesCard } from '@/components/tax-rates';
 import { browserZone, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, EmptyState, ErrorNote, Field, Form, Loading, Modal, Notice, PageHeader, Table, Td, Th } from '../../ui';
+import { Button, Card, ErrorNote, Field, Form, Loading, Modal, Notice, PageHeader } from '../../ui';
+import { RolesCard } from './roles';
+import { StaffCard } from './staff';
 
 export default function SettingsPage() {
   return (
@@ -108,8 +109,7 @@ function GymCard() {
 function TimeZoneField({ defaultValue, hint = true }: { defaultValue: string; hint?: boolean }) {
   const [zones, setZones] = useState<string[]>([]);
   useEffect(() => {
-    const supported = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf;
-    if (supported) setZones(supported('timeZone'));
+    if ('supportedValuesOf' in Intl) setZones(Intl.supportedValuesOf('timeZone'));
   }, []);
   return (
     <>
@@ -319,259 +319,5 @@ function ProviderCard() {
         </ProviderForm>
       )}
     </Card>
-  );
-}
-
-// Roles ---------------------------------------------------------------------------
-
-function RolesCard() {
-  const { orgId, can, reloadMe } = useStaff();
-  const manage = can('role.manage');
-  const [dialog, setDialog] = useState<'new' | Role>();
-  const roles = useLoad<Role[]>(() => api.GET('/v1/orgs/{orgId}/roles', { params: { path: { orgId } } }), [orgId]);
-  const catalogue = useLoad<PermissionInfo[]>(() => api.GET('/v1/permissions'), []);
-  const describe = new Map((catalogue.data ?? []).map((p) => [p.key, p.description]));
-
-  return (
-    <Card
-      title="Roles"
-      actions={
-        manage && (
-          <Button small onClick={() => setDialog('new')}>
-            New role
-          </Button>
-        )
-      }
-    >
-      <ErrorNote>{roles.error ?? catalogue.error}</ErrorNote>
-      {!roles.data && !roles.error && <Loading />}
-      {roles.data && (
-        <ul className="divide-y divide-border">
-          {roles.data.map((role) => (
-            <li key={role.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">
-                  {role.name} {role.isOwner && <Badge tone="info">Owner</Badge>}
-                </p>
-                <p className="mt-0.5 text-sm text-muted">
-                  {role.isOwner
-                    ? 'Every permission'
-                    : role.permissions.length
-                      ? role.permissions.map((key) => describe.get(key) ?? key).join(' · ')
-                      : 'No permissions yet'}
-                </p>
-              </div>
-              {manage && !role.isOwner && (
-                <span className="flex flex-wrap gap-2">
-                  <Button small variant="secondary" onClick={() => setDialog(role)}>
-                    Edit
-                  </Button>
-                  <ActionButton
-                    variant="danger"
-                    confirm={{
-                      title: `Delete the ${role.name} role?`,
-                      body: 'A role can only be deleted when nobody holds it. This cannot be undone.',
-                      action: 'Delete role',
-                    }}
-                    onAction={async () => {
-                      const result = await api.DELETE('/v1/orgs/{orgId}/roles/{roleId}', { params: { path: { orgId, roleId: role.id } } });
-                      const message = failure(result, 'Could not delete the role');
-                      if (message) return message;
-                      roles.reload();
-                    }}
-                  >
-                    Delete
-                  </ActionButton>
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {dialog && catalogue.data && (
-        <Modal title={dialog === 'new' ? 'New role' : `Edit ${dialog.name}`} onClose={() => setDialog(undefined)} wide>
-          <RoleForm
-            role={dialog === 'new' ? undefined : dialog}
-            catalogue={catalogue.data}
-            onCancel={() => setDialog(undefined)}
-            onDone={() => {
-              setDialog(undefined);
-              roles.reload();
-              // The edited role may be the signed-in user's own.
-              void reloadMe();
-            }}
-          />
-        </Modal>
-      )}
-    </Card>
-  );
-}
-
-function RoleForm({ role, catalogue, onCancel, onDone }: { role?: Role; catalogue: PermissionInfo[]; onCancel: () => void; onDone: () => void }) {
-  const { orgId, can } = useStaff();
-  return (
-    <Form
-      submit={role ? 'Save role' : 'Create role'}
-      onCancel={onCancel}
-      onSubmit={async (form) => {
-        const body = { name: text(form, 'name') ?? '', permissions: form.getAll('permissions').map(String) };
-        const result = role
-          ? await api.PATCH('/v1/orgs/{orgId}/roles/{roleId}', { params: { path: { orgId, roleId: role.id } }, body })
-          : await api.POST('/v1/orgs/{orgId}/roles', { params: { path: { orgId } }, body });
-        const message = failure(result, 'Could not save the role');
-        if (message) return message;
-        onDone();
-      }}
-    >
-      <Field label="Role name" name="name" required maxLength={60} defaultValue={role?.name} placeholder="e.g. Head coach" />
-      <fieldset>
-        <legend className="text-sm font-medium">Permissions</legend>
-        <p className="mt-1 text-xs text-muted">You can only grant permissions you hold yourself; the others are marked.</p>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">
-          {catalogue.map((permission) => (
-            <label key={permission.key} className="flex items-start gap-2 rounded-md border border-border p-2 text-sm">
-              <input
-                type="checkbox"
-                name="permissions"
-                value={permission.key}
-                defaultChecked={role?.permissions.includes(permission.key)}
-                className="mt-0.5 h-4 w-4 shrink-0 accent-(--oj-brand)"
-              />
-              <span>
-                {permission.description}
-                <span className="block font-mono text-xs text-muted">
-                  {permission.key}
-                  {!can(permission.key) && ' · you do not hold this'}
-                </span>
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-    </Form>
-  );
-}
-
-// Staff -----------------------------------------------------------------------------
-
-function StaffCard() {
-  const { orgId, can, me, reloadMe } = useStaff();
-  const allowed = can('member.read');
-  const manage = can('member.manage');
-  const members = useLoad<OrgMember[]>(allowed ? () => api.GET('/v1/orgs/{orgId}/members', { params: { path: { orgId } } }) : null, [orgId, allowed]);
-  const roles = useLoad<Role[]>(() => api.GET('/v1/orgs/{orgId}/roles', { params: { path: { orgId } } }), [orgId]);
-  const roleName = new Map((roles.data ?? []).map((r) => [r.id, r.name]));
-
-  if (!allowed) return null;
-
-  return (
-    <Card title="Staff">
-      <ErrorNote>{members.error ?? roles.error}</ErrorNote>
-      {(!members.data || !roles.data) && !members.error && !roles.error && <Loading />}
-      {members.data && roles.data && members.data.length === 0 && <EmptyState title="No staff yet">Invite someone below.</EmptyState>}
-      {members.data && roles.data && members.data.length > 0 && (
-        <Table
-          caption="Staff members"
-          head={
-            <>
-              <Th>Name</Th>
-              <Th className="hidden sm:table-cell">Email</Th>
-              <Th>Role</Th>
-              {manage && <Th>Actions</Th>}
-            </>
-          }
-        >
-          {members.data.map((member) => (
-            <tr key={member.user.id}>
-              <Td>
-                <span className="font-medium">{member.user.name}</span> {member.user.id === me.user.id && <Badge>You</Badge>}
-                <span className="block max-w-[14rem] truncate text-xs text-muted sm:hidden">{member.user.email}</span>
-              </Td>
-              <Td className="hidden sm:table-cell">{member.user.email}</Td>
-              <Td>
-                {manage ? (
-                  <RoleChanger
-                    member={member}
-                    roles={roles.data!}
-                    onChanged={() => {
-                      members.reload();
-                      if (member.user.id === me.user.id) void reloadMe();
-                    }}
-                  />
-                ) : (
-                  (roleName.get(member.roleId) ?? '—')
-                )}
-              </Td>
-              {manage && (
-                <Td>
-                  {member.user.id !== me.user.id && (
-                    <ActionButton
-                      confirm={{
-                        title: `Take ${member.user.name} off the staff?`,
-                        body: 'They lose access to this gym at once. Classes they coached and hours they worked stay on record. Upcoming classes they lead stay on the schedule and are marked as needing a coach.',
-                        action: 'Take off the staff',
-                      }}
-                      onAction={async () => {
-                        const result = await api.DELETE('/v1/orgs/{orgId}/members/{userId}', { params: { path: { orgId, userId: member.user.id } } });
-                        const message = failure(result, 'Could not take them off the staff');
-                        if (message) return message;
-                        members.reload();
-                      }}
-                    >
-                      Remove<span className="sr-only"> {member.user.name}</span>
-                    </ActionButton>
-                  )}
-                </Td>
-              )}
-            </tr>
-          ))}
-        </Table>
-      )}
-      {manage && roles.data && <StaffInvites roles={roles.data} />}
-    </Card>
-  );
-}
-
-function RoleChanger({ member, roles, onChanged }: { member: OrgMember; roles: Role[]; onChanged: () => void }) {
-  const { orgId } = useStaff();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  return (
-    <span className="inline-flex flex-col gap-1">
-      <select
-        aria-label={`Role for ${member.user.name}`}
-        value={member.roleId}
-        disabled={busy}
-        className="rounded-md border border-border bg-surface px-2 py-1 text-sm disabled:opacity-50"
-        onChange={async (event) => {
-          const roleId = event.target.value;
-          setBusy(true);
-          setError(undefined);
-          try {
-            const result = await api.PATCH('/v1/orgs/{orgId}/members/{userId}', {
-              params: { path: { orgId, userId: member.user.id } },
-              body: { roleId },
-            });
-            const message = failure(result, 'Could not change the role');
-            if (message) setError(message);
-            else onChanged();
-          } catch {
-            setError('Could not reach the server. Try again.');
-          }
-          setBusy(false);
-        }}
-      >
-        {roles.map((r) => (
-          <option key={r.id} value={r.id}>
-            {r.name}
-          </option>
-        ))}
-      </select>
-      {error && (
-        <span role="alert" className="max-w-xs text-xs whitespace-normal text-danger">
-          {error}
-        </span>
-      )}
-    </span>
   );
 }

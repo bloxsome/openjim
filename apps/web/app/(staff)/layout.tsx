@@ -121,6 +121,44 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
     );
   }
 
+  return (
+    <StaffContext.Provider value={staff}>
+      <Frame
+        staff={staff}
+        menuOpen={menuOpen}
+        onMenu={setMenuOpen}
+        onOrg={(id) => {
+          window.localStorage.setItem(ORG_STORAGE_KEY, id);
+          setOrgId(id);
+          router.push('/');
+        }}
+        onSignOut={() => void signOut()}
+      >
+        {children}
+      </Frame>
+    </StaffContext.Provider>
+  );
+}
+
+/** The navigation and the account corner around a page: beside it on a wide screen, behind the menu button on a phone. */
+function Frame({
+  staff,
+  menuOpen,
+  onMenu,
+  onOrg,
+  onSignOut,
+  children,
+}: {
+  staff: Staff;
+  menuOpen: boolean;
+  onMenu: (open: boolean) => void;
+  onOrg: (orgId: string) => void;
+  onSignOut: () => void;
+  children: ReactNode;
+}) {
+  const { me } = staff;
+  const pathname = usePathname();
+
   const items = NAV.filter((item) => (item.coach && staff.membership.coach) || item.permissions?.some(staff.can) || (!item.coach && !item.permissions));
   const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`));
 
@@ -152,11 +190,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
           <select
             className="mt-1 block w-full rounded-md border border-border bg-surface px-2 py-1.5 text-sm text-text"
             value={staff.orgId}
-            onChange={(event) => {
-              window.localStorage.setItem(ORG_STORAGE_KEY, event.target.value);
-              setOrgId(event.target.value);
-              router.push('/');
-            }}
+            onChange={(event) => onOrg(event.target.value)}
           >
             {me.memberships.map((m) => (
               <option key={m.org.id} value={m.org.id}>
@@ -175,7 +209,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
           My membership
         </Link>
       )}
-      <button type="button" onClick={() => void signOut()} className="text-muted underline hover:text-text">
+      <button type="button" onClick={onSignOut} className="text-muted underline hover:text-text">
         Sign out
       </button>
       <p className="text-xs">
@@ -185,46 +219,44 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
   );
 
   return (
-    <StaffContext.Provider value={staff}>
-      <div className={`min-h-screen ${roomy ? '' : 'md:flex'}`}>
-        {/* Phone: top bar with a menu that opens the same navigation. */}
-        <div className={`sticky top-0 z-30 flex items-center justify-between border-b border-border bg-surface px-4 py-3 ${roomy ? '' : 'md:hidden'}`}>
-          <span className="truncate font-semibold">{staff.org.name}</span>
-          <button
-            type="button"
-            aria-expanded={menuOpen}
-            aria-controls="mobile-menu"
-            onClick={() => setMenuOpen((open) => !open)}
-            className="rounded-md border border-border px-3 py-1.5 text-sm font-medium"
-          >
-            {menuOpen ? 'Close' : 'Menu'}
-          </button>
-        </div>
-        {menuOpen && (
-          <div id="mobile-menu" className={`space-y-4 border-b border-border bg-surface px-4 py-4 ${roomy ? '' : 'md:hidden'}`}>
-            {nav}
-            <div className="border-t border-border pt-4">{account}</div>
-          </div>
-        )}
-
-        <aside className={`sticky top-0 hidden h-screen w-56 shrink-0 flex-col justify-between border-r border-border bg-surface p-4 ${roomy ? '' : 'md:flex'}`}>
-          <div className="space-y-6">
-            <div>
-              <p className="text-xs font-medium tracking-wide text-muted uppercase">OpenJim</p>
-              <p className="mt-1 font-semibold break-words">{staff.org.name}</p>
-            </div>
-            {nav}
-          </div>
-          {account}
-        </aside>
-
-        <main key={staff.orgId} className={`min-w-0 flex-1 px-4 ${roomy ? 'py-4' : 'py-6 sm:px-8 sm:py-8'}`}>
-          <div className={`mx-auto ${roomy ? 'max-w-7xl' : 'max-w-5xl'}`}>
-            {me.emailVerified === false && <ConfirmEmailNotice email={me.user.email} onConfirmed={() => void loadMe()} />}
-            {children}
-          </div>
-        </main>
+    <div className={`min-h-screen ${roomy ? '' : 'md:flex'}`}>
+      {/* Phone: top bar with a menu that opens the same navigation. */}
+      <div className={`sticky top-0 z-30 flex items-center justify-between border-b border-border bg-surface px-4 py-3 ${roomy ? '' : 'md:hidden'}`}>
+        <span className="truncate font-semibold">{staff.org.name}</span>
+        <button
+          type="button"
+          aria-expanded={menuOpen}
+          aria-controls="mobile-menu"
+          onClick={() => onMenu(!menuOpen)}
+          className="rounded-md border border-border px-3 py-1.5 text-sm font-medium"
+        >
+          {menuOpen ? 'Close' : 'Menu'}
+        </button>
       </div>
-    </StaffContext.Provider>
+      {menuOpen && (
+        <div id="mobile-menu" className={`space-y-4 border-b border-border bg-surface px-4 py-4 ${roomy ? '' : 'md:hidden'}`}>
+          {nav}
+          <div className="border-t border-border pt-4">{account}</div>
+        </div>
+      )}
+
+      <aside className={`sticky top-0 hidden h-screen w-56 shrink-0 flex-col justify-between border-r border-border bg-surface p-4 ${roomy ? '' : 'md:flex'}`}>
+        <div className="space-y-6">
+          <div>
+            <p className="text-xs font-medium tracking-wide text-muted uppercase">OpenJim</p>
+            <p className="mt-1 font-semibold break-words">{staff.org.name}</p>
+          </div>
+          {nav}
+        </div>
+        {account}
+      </aside>
+
+      <main key={staff.orgId} className={`min-w-0 flex-1 px-4 ${roomy ? 'py-4' : 'py-6 sm:px-8 sm:py-8'}`}>
+        <div className={`mx-auto ${roomy ? 'max-w-7xl' : 'max-w-5xl'}`}>
+          {me.emailVerified === false && <ConfirmEmailNotice email={me.user.email} onConfirmed={() => void staff.reloadMe()} />}
+          {children}
+        </div>
+      </main>
+    </div>
   );
 }

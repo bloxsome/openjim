@@ -20,6 +20,7 @@ import { api, failure, type Invoice, type Person, type PersonInvite } from '@/li
 import { formatDate, formatDateTime, formatMoney, fullName, text } from '@/lib/format';
 import { useLoad, useTab } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
+import { isKeyOf } from '../../choice';
 import { ActionButton, Badge, Button, Card, Details, EmptyState, ErrorNote, Form, LinkButton, Loading, Modal, PageHeader, Table, Tabs, Td, Th } from '../../../ui';
 
 const TABS = [
@@ -179,13 +180,14 @@ function ProfileTab({ person, onSaved }: { person: Person; onSaved: () => void }
         onSubmit={async (form) => {
           setSaved(false);
           const email = text(form, 'email');
+          const status = form.get('status');
           if (!email && person.email) return 'The API cannot remove an email address yet. Change it to another address instead.';
           const result = await api.PATCH('/v1/orgs/{orgId}/people/{personId}', {
             params: { path: { orgId, personId: person.id } },
             body: {
               firstName: text(form, 'firstName') ?? '',
               lastName: text(form, 'lastName') ?? '',
-              status: String(form.get('status')) as Person['status'],
+              ...(isKeyOf(statusLabels, status) ? { status } : {}),
               ...(email ? { email } : {}),
               phone: text(form, 'phone') ?? '',
               notes: text(form, 'notes') ?? '',

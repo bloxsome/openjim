@@ -88,20 +88,18 @@ function Stranded({ setup: { coaches, everyCoach, locations } }: { setup: Return
 const COACH_KEY = 'openjim.appointmentCoach';
 const PHONE = 640;
 
-function Calendar({ setup, onTypes }: { setup: ReturnType<typeof useAppointmentSetup>; onTypes: () => void }) {
-  const { orgId, me, membership } = useStaff();
-  const router = useRouter();
-  const { coaches, locations, types } = setup;
+type Setup = ReturnType<typeof useAppointmentSetup>;
+
+/** Which days the calendar shows, whose they are and where. */
+function useCalendarView({ coaches, locations }: Pick<Setup, 'coaches' | 'locations'>) {
+  const { me, membership } = useStaff();
   const self = membership.coach ? coaches.find((c) => c.userId === me.user.id) : undefined;
-  const [open, setOpen] = useState<string>();
   const [view, setView] = useState<'day' | 'week'>('week');
   const [coachId, setCoachId] = useState<string>(self?.userId ?? '');
   useEffect(() => {
     if (window.innerWidth < PHONE) setView('day');
     const last = window.localStorage.getItem(COACH_KEY);
     if (last && coaches.some((c) => c.userId === last)) setCoachId(last);
-    // Pay lines, time off and a coach's own list link to one appointment.
-    setOpen(new URLSearchParams(window.location.search).get('open') ?? undefined);
     // Only what the page opens with.
     // oxlint-disable-next-line react/exhaustive-deps
   }, []);
@@ -115,6 +113,72 @@ function Calendar({ setup, onTypes }: { setup: ReturnType<typeof useAppointmentS
   const coach: Coach = coaches.find((c) => c.userId === coachId) ?? coaches[0]!;
   const start = view === 'week' ? weekStart(date) : date;
   const days = view === 'week' ? Array.from({ length: 7 }, (_, i) => addDays(start, i)) : [start];
+  return {
+    view,
+    everyone,
+    coach,
+    location,
+    zone,
+    start,
+    days,
+    setDate,
+    setLocationId,
+    setView: (next: 'day' | 'week') => {
+      // From a week that has today in it, a day means today.
+      if (next === 'day' && days.includes(todayIn(zone))) setDate(todayIn(zone));
+      setView(next);
+    },
+    setCoachId: (userId: string) => {
+      setCoachId(userId);
+      window.localStorage.setItem(COACH_KEY, userId);
+    },
+  };
+}
+
+/** An appointment as the grid draws it. `elsewhere` names its location when that is not the one on show. */
+function appointmentEntry(a: Appointment, column: string, elsewhere: string | undefined, onOpen: () => void): GridEntry {
+  const here = a.clients.filter((c) => c.status !== 'canceled');
+  const waiting = here.some((c) => c.status === 'booked');
+  const repeating = here.some((c) => c.series);
+  const uncovered = here.some((c) => c.payment.kind === 'uncovered');
+  return {
+    id: a.id,
+    column,
+    startsAt: a.startsAt,
+    endsAt: a.endsAt,
+    title: `${repeating ? '↻ ' : ''}${here.map((c) => fullName(c.person)).join(', ')}`,
+    detail: [a.type.name, repeating && 'repeats', uncovered && 'not covered', elsewhere].filter(Boolean).join(', '),
+    tone: a.issues.length || uncovered ? 'problem' : waiting ? 'appointment' : 'done',
+    movable: waiting,
+    onOpen,
+  };
+}
+
+/** A class one of the coaches teaches: it takes their time, and is changed on its own page. */
+function classEntry(s: ClassSession, coachUserId: string, column: string, elsewhere: string | undefined, onOpen: () => void): GridEntry {
+  return {
+    id: `${s.id}:${coachUserId}`,
+    column,
+    startsAt: s.startsAt,
+    endsAt: s.endsAt,
+    title: s.name,
+    detail: [`Class, ${s.bookedCount} of ${s.capacity}`, elsewhere].filter(Boolean).join(', '),
+    tone: 'class',
+    movable: false,
+    onOpen,
+  };
+}
+
+function Calendar({ setup, onTypes }: { setup: Setup; onTypes: () => void }) {
+  const { orgId } = useStaff();
+  const router = useRouter();
+  const { coaches, locations, types } = setup;
+  const cal = useCalendarView(setup);
+  const { view, everyone, coach, location, zone, start, days } = cal;
+  const [open, setOpen] = useState<string>();
+  // Pay lines, time off and a coach's own list link to one appointment.
+  useEffect(() => setOpen(new URLSearchParams(window.location.search).get('open') ?? undefined), []);
+
   const query = useMemo(
     () => ({ from: zonedToInstant(start, '00:00', zone).toISOString(), to: zonedToInstant(addDays(start, view === 'week' ? 7 : 1), '00:00', zone).toISOString() }),
     [start, view, zone],
@@ -140,41 +204,13 @@ function Calendar({ setup, onTypes }: { setup: ReturnType<typeof useAppointmentS
   const elsewhere = (l: string) => (l === location.id ? undefined : locations.find((x) => x.id === l)?.name);
 
   const entries: GridEntry[] = [
-    ...(appointments.data ?? [])
-      .filter((a) => a.status === 'scheduled')
-      .map((a): GridEntry => {
-        const here = a.clients.filter((c) => c.status !== 'canceled');
-        const waiting = here.some((c) => c.status === 'booked');
-        const repeating = here.some((c) => c.series);
-        const uncovered = here.some((c) => c.payment.kind === 'uncovered');
-        return {
-          id: a.id,
-          column: columnOf(a.coach.userId, a.startsAt),
-          startsAt: a.startsAt,
-          endsAt: a.endsAt,
-          title: `${repeating ? '↻ ' : ''}${here.map((c) => fullName(c.person)).join(', ')}`,
-          detail: [a.type.name, repeating && 'repeats', uncovered && 'not covered', elsewhere(a.location.id)].filter(Boolean).join(', '),
-          tone: a.issues.length || uncovered ? 'problem' : waiting ? 'appointment' : 'done',
-          movable: waiting,
-          onOpen: () => setOpen(a.id),
-        };
-      }),
+    ...(appointments.data ?? []).filter((a) => a.status === 'scheduled').map((a) => appointmentEntry(a, columnOf(a.coach.userId, a.startsAt), elsewhere(a.location.id), () => setOpen(a.id))),
     ...(classes.data ?? [])
       .filter((s) => s.status === 'scheduled')
       .flatMap((s) =>
         s.coaches
           .filter((c) => (everyone ? coaches.some((x) => x.userId === c.userId) : c.userId === coach.userId))
-          .map((c): GridEntry => ({
-            id: `${s.id}:${c.userId}`,
-            column: columnOf(c.userId, s.startsAt),
-            startsAt: s.startsAt,
-            endsAt: s.endsAt,
-            title: s.name,
-            detail: [`Class, ${s.bookedCount} of ${s.capacity}`, elsewhere(s.locationId)].filter(Boolean).join(', '),
-            tone: 'class',
-            movable: false,
-            onOpen: () => router.push(`/schedule/sessions/${s.id}`),
-          })),
+          .map((c) => classEntry(s, c.userId, columnOf(c.userId, s.startsAt), elsewhere(s.locationId), () => router.push(`/schedule/sessions/${s.id}`))),
       ),
   ];
 
@@ -183,76 +219,16 @@ function Calendar({ setup, onTypes }: { setup: ReturnType<typeof useAppointmentS
     date: everyone ? start : column,
     time,
   });
-  const step = view === 'week' ? 7 : 1;
   const none = !types.some((t) => t.active);
 
   return (
     <Card>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" small onClick={() => setDate(addDays(start, -step))}>
-            <span aria-label={`Previous ${view}`}>←</span>
-          </Button>
-          <Button variant="secondary" small onClick={() => setDate(todayIn(zone))}>
-            Today
-          </Button>
-          <Button variant="secondary" small onClick={() => setDate(addDays(start, step))}>
-            <span aria-label={`Next ${view}`}>→</span>
-          </Button>
-          <div role="group" aria-label="View" className="flex rounded-md border border-border p-0.5">
-            {(['day', 'week'] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={view === v}
-                onClick={() => {
-                  // From a week that has today in it, a day means today.
-                  if (v === 'day' && days.includes(todayIn(zone))) setDate(todayIn(zone));
-                  setView(v);
-                }}
-                className={`rounded px-2.5 py-0.5 text-sm font-medium ${view === v ? 'bg-brand text-brand-text' : 'text-muted'}`}
-              >
-                {v === 'day' ? 'Day' : 'Week'}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
-          {coaches.length > 1 && (
-            <div className="min-w-40 flex-1">
-              <Select
-                label="Coach"
-                value={everyone ? '' : coach.userId}
-                onChange={(event) => {
-                  setCoachId(event.target.value);
-                  window.localStorage.setItem(COACH_KEY, event.target.value);
-                }}
-              >
-                {view === 'day' && <option value="">Every coach</option>}
-                {coaches.map((c) => (
-                  <option key={c.userId} value={c.userId}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          )}
-          {locations.length > 1 && (
-            <div className="min-w-40 flex-1">
-              <Select label="Location" value={location.id} onChange={(event) => setLocationId(event.target.value)}>
-                {locations.map((l: Location) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          )}
-          <Button disabled={none} onClick={() => setBooking({ coachUserId: coach.userId, locationId: location.id, date: view === 'day' || !days.includes(todayIn(zone)) ? start : todayIn(zone) })}>
-            Book
-          </Button>
-        </div>
-      </div>
+      <Toolbar
+        cal={cal}
+        coaches={coaches}
+        locations={locations}
+        onBook={none ? undefined : () => setBooking({ coachUserId: coach.userId, locationId: location.id, date: view === 'day' || !days.includes(todayIn(zone)) ? start : todayIn(zone) })}
+      />
       <h2 className="text-lg font-semibold">{view === 'week' ? `Week of ${formatCalendarDate(start)}` : formatCalendarDate(start)}</h2>
       <p className="mb-3 text-xs text-muted">
         Times are in {zone}.<span className="hidden sm:inline"> Click or draw on free time to book, and drag an appointment to move it.</span>
@@ -314,5 +290,71 @@ function Calendar({ setup, onTypes }: { setup: ReturnType<typeof useAppointmentS
       )}
       {open && <AppointmentDialog appointmentId={open} coaches={coaches} locations={locations} onClose={() => setOpen(undefined)} onChanged={reload} />}
     </Card>
+  );
+}
+
+/** Moving through the days, and choosing the view, the coach and the location. `onBook` is absent while there is nothing to book. */
+function Toolbar({ cal, coaches, locations, onBook }: { cal: ReturnType<typeof useCalendarView>; coaches: Coach[]; locations: Location[]; onBook: (() => void) | undefined }) {
+  const { view, everyone, coach, location, zone, start } = cal;
+  const step = view === 'week' ? 7 : 1;
+  return (
+    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="secondary" small onClick={() => cal.setDate(addDays(start, -step))}>
+          <span aria-label={`Previous ${view}`}>←</span>
+        </Button>
+        <Button variant="secondary" small onClick={() => cal.setDate(todayIn(zone))}>
+          Today
+        </Button>
+        <Button variant="secondary" small onClick={() => cal.setDate(addDays(start, step))}>
+          <span aria-label={`Next ${view}`}>→</span>
+        </Button>
+        <div role="group" aria-label="View" className="flex rounded-md border border-border p-0.5">
+          {(['day', 'week'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={view === v}
+              onClick={() => cal.setView(v)}
+              className={`rounded px-2.5 py-0.5 text-sm font-medium ${view === v ? 'bg-brand text-brand-text' : 'text-muted'}`}
+            >
+              {v === 'day' ? 'Day' : 'Week'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
+        {coaches.length > 1 && (
+          <div className="min-w-40 flex-1">
+            <Select
+              label="Coach"
+              value={everyone ? '' : coach.userId}
+              onChange={(event) => cal.setCoachId(event.target.value)}
+            >
+              {view === 'day' && <option value="">Every coach</option>}
+              {coaches.map((c) => (
+                <option key={c.userId} value={c.userId}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
+        {locations.length > 1 && (
+          <div className="min-w-40 flex-1">
+            <Select label="Location" value={location.id} onChange={(event) => cal.setLocationId(event.target.value)}>
+              {locations.map((l: Location) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
+        <Button disabled={!onBook} onClick={onBook}>
+          Book
+        </Button>
+      </div>
+    </div>
   );
 }
