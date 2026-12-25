@@ -38,6 +38,8 @@ To take payments, send email and texts, or put an enquiry form on your website, 
 
 The [full list](docs/known-gaps.md) covers smaller limits in each area.
 
+Before a gym relies on it, read [Running OpenJim yourself](docs/self-hosting.md): passwords and keys, HTTPS, backups, restores and upgrades.
+
 ## Develop
 
 Requires Node.js 22.13+, pnpm 10 and PostgreSQL 16 (or `pnpm db:up` to start one in Docker).
