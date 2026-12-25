@@ -40,7 +40,7 @@ The [full list](docs/known-gaps.md) covers smaller limits in each area.
 
 ## Develop
 
-Requires Node.js 22+, pnpm 10 and PostgreSQL 16 (or `pnpm db:up` to start one in Docker).
+Requires Node.js 22.13+, pnpm 10 and PostgreSQL 16 (or `pnpm db:up` to start one in Docker).
 
 ```bash
 pnpm install
