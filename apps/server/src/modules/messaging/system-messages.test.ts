@@ -1,26 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { FAKE_METHODS } from '@openjim/provider-kit';
-import type { DomainEvent } from '@openjim/contracts';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../../config.js';
 import { wants } from '../../events/subscribers.js';
 import { formatAmount } from '../../lib/format.js';
-import { addMemberWithAccount, registerOwner, startHarness, unique, type Actor, type Harness } from '../../test/harness.js';
+import { addMemberWithAccount, registerOwner, harnessForFile, unique, caller, domainEvents } from '../../test/harness.js';
 import { DATABASE_URL } from '../../test/databases.js';
 import { systemMessages } from './system-messages.js';
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(() => h.close());
+const h = harnessForFile();
 
 const DAY = 86_400_000;
 const rows = async (sql: string, params: unknown[]) => (await h.db.pool.query(sql, params)).rows;
-async function call(actor: Actor, method: string, path: string, payload?: object) {
-  const res = await h.app.inject({ method: method as 'GET', url: `/v1${path}`, headers: actor.headers, ...(payload ? { payload } : {}) });
-  return { status: res.statusCode, body: res.body ? res.json() : null };
-}
+const call = caller(h);
 
 async function gym(timezone = 'America/New_York') {
   const owner = await registerOwner(h);
@@ -36,8 +28,7 @@ type Gym = Awaited<ReturnType<typeof gym>>;
 async function redeliver(orgId: string) {
   const config = loadConfig({ NODE_ENV: 'test', DATABASE_URL });
   const subscriber = systemMessages({ db: h.db, config, messenger: h.messenger, log: { info: () => undefined, error: () => undefined } });
-  for (const r of await rows('select * from outbox_events where org_id = $1 order by occurred_at, id', [orgId])) {
-    const event = { id: r.id, type: r.type, orgId, occurredAt: r.occurred_at.toISOString(), payload: r.payload } as DomainEvent;
+  for (const event of await domainEvents(h, orgId)) {
     if (wants(subscriber, event.type)) await subscriber.handle(event);
   }
 }

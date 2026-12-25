@@ -1,15 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addMemberWithAccount, startHarness, type Harness } from '../../test/harness.js';
+import { describe, expect, it } from 'vitest';
+import { addMemberWithAccount, startHarness, harnessForFile } from '../../test/harness.js';
 import { leadKit } from '../../test/leads.js';
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(async () => {
-  await h.close();
-});
-const { ok, call, publicPost, gym, formToken, newEmail, enquire, peopleOf, eventsOf, messagesOf, addLead, addStaff } = leadKit(() => h);
+const h = harnessForFile();
+const { ok, call, publicPost, gym, formToken, newEmail, enquire, peopleOf, eventsOf, messagesOf, addLead, addStaff } = leadKit(h);
 
 const form = (slug: string, headers = {}) => h.app.inject({ url: `/v1/public/orgs/${slug}/enquiry-form`, headers });
 

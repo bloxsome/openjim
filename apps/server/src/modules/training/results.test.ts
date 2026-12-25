@@ -1,16 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { rankResults } from '@openjim/training';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addMemberWithAccount, addStaff, registerOwner, startHarness, type Harness } from '../../test/harness.js';
-import { caller, eventsOf, kg, lifted, time, trainingGym, type Score, type TrainingGym } from '../../test/training.js';
+import { describe, expect, it } from 'vitest';
+import { addMemberWithAccount, addStaff, registerOwner, harnessForFile, eventsOf, caller } from '../../test/harness.js';
+import { kg, lifted, time, trainingGym, type Score, type TrainingGym } from '../../test/training.js';
 
-let h: Harness;
-let call: ReturnType<typeof caller>;
-beforeAll(async () => {
-  h = await startHarness();
-  call = caller(h);
-});
-afterAll(() => h.close());
+const h = harnessForFile();
+const call = caller(h);
 
 const join = (g: TrainingGym) => addMemberWithAccount(h, g.owner.orgId);
 type Member = Awaited<ReturnType<typeof join>>;

@@ -2,8 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { api } from '@openjim/contracts';
 import type pg from 'pg';
 import type { z } from 'zod';
-import { registerOwner, unique, type Actor, type Harness } from './harness.js';
-import { caller } from './training.js';
+import { registerOwner, unique, caller, type Actor, type Harness } from './harness.js';
 
 export type Report = z.infer<typeof api.Report>;
 type Cell = string | number | null | undefined;

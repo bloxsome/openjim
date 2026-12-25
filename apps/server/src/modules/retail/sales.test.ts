@@ -1,17 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { memberCode } from '@openjim/checkin-code';
 import { FAKE_METHODS, FAKE_READERS } from '@openjim/provider-kit';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addMemberWithAccount, startHarness, type Harness } from '../../test/harness.js';
+import { describe, expect, it } from 'vitest';
+import { addMemberWithAccount, harnessForFile, eventsOf } from '../../test/harness.js';
 import { losingTheAnswerOf } from '../../test/outages.js';
 import { openShop, type Shop } from '../../test/shop.js';
 import { spread } from './cart.js';
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(() => h.close());
+const h = harnessForFile();
 
 type Json = Record<string, any>;
 const MINUTE = 60_000;
@@ -27,8 +23,7 @@ async function shopWithWater(stock = 10, body: Json = {}) {
   const one = { lines: [{ variantId, quantity: 1 }] };
   const detail = (saleId: string): Promise<Json> => shop.ok('GET', `/sales/${saleId}`);
   const invoice = async (saleId: string): Promise<Json> => shop.ok('GET', `/invoices/${(await detail(saleId)).invoiceId}`);
-  const events = async (type: string) =>
-    (await shop.rows('select payload from outbox_events where org_id = $1 and type = $2 order by occurred_at', [shop.orgId, type])).map((r) => r.payload);
+  const events = (type: string) => eventsOf(h, shop.orgId, type);
   const latest = async () => (await shop.ok('GET', '/sales'))[0] as Json;
   return { ...shop, variantId, mia, one, detail, invoice, events, latest, left: () => shop.onHand(variantId) };
 }

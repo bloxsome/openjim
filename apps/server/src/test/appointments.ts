@@ -4,7 +4,7 @@ import { FAKE_METHODS } from '@openjim/provider-kit';
 import { expect } from 'vitest';
 import { addDays } from '../lib/time.js';
 import { coachingKit } from './coaching.js';
-import { addMemberWithAccount, addStaff, refusal, registerOwner, type Actor, type Harness } from './harness.js';
+import { addMemberWithAccount, addStaff, registerOwner, type Actor, type Harness } from './harness.js';
 
 /** A time some days from now, on the clock in UTC. */
 const at = (days: number, time: string) => `${addDays(new Date().toISOString().slice(0, 10), days)}T${time}:00.000Z`;
@@ -12,11 +12,9 @@ const at = (days: number, time: string) => `${addDays(new Date().toISOString().s
 /** A gym with a coach who works every day from 6 to 20 and gives personal training, for tests about appointments. */
 export function appointmentWorld(h: Harness) {
   const kit = coachingKit(h);
-  const { call, ok } = kit;
+  const { call, ok, my } = kit;
   type Reply = Promise<LightMyRequestResponse>;
   type Method = 'GET' | 'POST' | 'DELETE';
-  const my = (who: Actor, method: Method, path: string, payload?: object): Reply =>
-    h.app.inject({ method, url: `/v1/my/orgs/${who.orgId}${path}`, headers: who.headers, ...(payload ? { payload } : {}) });
   const open = (method: Method, path: string, payload?: object): Reply => h.app.inject({ method, url: `/v1/public${path}`, ...(payload ? { payload } : {}) });
 
   const created = async (reply: Reply) => {
@@ -66,8 +64,7 @@ export function appointmentWorld(h: Harness) {
   }
 
   const credits = async (subscriptionId: string): Promise<number> => (await h.db.pool.query('select credits_remaining from subscriptions where id = $1', [subscriptionId])).rows[0].credits_remaining;
-  const events = async (orgId: string, prefix = 'appointment.') =>
-    (await h.db.pool.query<{ type: string }>('select type from outbox_events where org_id = $1 and starts_with(type, $2) order by occurred_at, id', [orgId, prefix])).rows.map((r) => r.type);
+  const events = (orgId: string, prefix = 'appointment.') => kit.eventTypes(orgId, prefix);
   /** Move an appointment in time, which the API refuses to do into the past. */
   const shift = (appointmentId: string, minutesFromNow: number) =>
     h.db.pool.query(
@@ -75,6 +72,5 @@ export function appointmentWorld(h: Harness) {
          blocked_to = $2::timestamptz + (blocked_to - starts_at) where id = $1`,
       [appointmentId, new Date(Date.now() + minutesFromNow * 60_000).toISOString()],
     );
-
-  return { ...kit, my, open, at, gym, created, refusal, credits, events, shift };
+  return { ...kit, open, at, gym, created, credits, events, shift };
 }

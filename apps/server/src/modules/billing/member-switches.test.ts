@@ -1,20 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { FAKE_METHODS } from '@openjim/provider-kit';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { addDays, localDate } from '../../lib/time.js';
-import { registerOwner, startHarness, type Harness } from '../../test/harness.js';
+import { registerOwner, harnessForFile } from '../../test/harness.js';
 import { membershipKit } from '../../test/memberships.js';
 import { createHold } from './holds.service.js';
 import { creditsToAdd } from './member-switches.js';
 import { previewSwitch, switchPlan } from './switching.js';
 
-let h: Harness;
-let kit: ReturnType<typeof membershipKit>;
-beforeAll(async () => {
-  h = await startHarness();
-  kit = membershipKit(h);
-});
-afterAll(() => h.close());
+const h = harnessForFile();
+const kit = membershipKit(h);
 
 type Gym = Awaited<ReturnType<ReturnType<typeof membershipKit>['gym']>>;
 type Member = Awaited<ReturnType<Gym['member']>>;

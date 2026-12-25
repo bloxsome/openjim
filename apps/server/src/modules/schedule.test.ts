@@ -1,32 +1,15 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { addDays, localDate, localTime } from '../lib/time.js';
-import { addMemberWithAccount, addStaff, registerOwner, startHarness, type Actor, type Harness } from '../test/harness.js';
+import { addMemberWithAccount, addStaff, registerOwner, harnessForFile, addLocation, addMemberWithCredits, creditsOf, eventsOf, type Actor } from '../test/harness.js';
 import { GENERATION_HORIZON_DAYS } from './schedule.service.js';
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(async () => {
-  await h.close();
-});
+const h = harnessForFile();
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 
 // Local helpers ---------------------------------------------------------------
-
-async function addLocation(owner: Actor, timezone: string): Promise<string> {
-  const res = await h.app.inject({
-    method: 'POST',
-    url: `/v1/orgs/${owner.orgId}/locations`,
-    headers: owner.headers,
-    payload: { name: `Gym ${timezone}`, timezone },
-  });
-  expect(res.statusCode).toBe(201);
-  return res.json().id;
-}
 
 function createSeries(actor: Actor, payload: Record<string, unknown>) {
   return h.app.inject({ method: 'POST', url: `/v1/orgs/${actor.orgId}/class-series`, headers: actor.headers, payload });
@@ -61,36 +44,6 @@ async function sessionsOfSeries(seriesId: string): Promise<SessionRow[]> {
   return res.rows;
 }
 
-async function eventsOf(orgId: string, type: string): Promise<Array<Record<string, unknown>>> {
-  const res = await h.db.pool.query('select payload from outbox_events where org_id = $1 and type = $2 order by occurred_at, id', [orgId, type]);
-  return res.rows.map((r) => r.payload);
-}
-
-/** A membership created straight in the database. `credits` null means unlimited. */
-async function addSubscription(orgId: string, personId: string, credits: number | null): Promise<string> {
-  const plan = await h.db.pool.query(
-    `insert into plans (org_id, name, kind, price_amount, currency, interval_unit, interval_count, class_credits)
-     values ($1, 'Test plan', $2, 1000, 'USD', $3, $4, $5) returning id`,
-    [orgId, credits === null ? 'recurring' : 'pack', credits === null ? 'month' : null, credits === null ? 1 : null, credits === null ? null : 10],
-  );
-  const sub = await h.db.pool.query(
-    `insert into subscriptions (org_id, person_id, plan_id, status, price_amount, currency, credits_remaining)
-     values ($1, $2, $3, 'active', 1000, 'USD', $4) returning id`,
-    [orgId, personId, plan.rows[0].id, credits],
-  );
-  return sub.rows[0].id;
-}
-
-async function creditsOf(subscriptionId: string): Promise<number | null> {
-  const res = await h.db.pool.query('select credits_remaining from subscriptions where id = $1', [subscriptionId]);
-  return res.rows[0].credits_remaining;
-}
-
-async function memberWithCredits(orgId: string, credits: number | null) {
-  const member = await addMemberWithAccount(h, orgId);
-  return { ...member, subscriptionId: await addSubscription(orgId, member.personId, credits) };
-}
-
 function bookSelf(member: Actor, sessionId: string) {
   return h.app.inject({ method: 'POST', url: `/v1/my/orgs/${member.orgId}/reservations`, headers: member.headers, payload: { sessionId } });
 }
@@ -111,7 +64,7 @@ const seriesBody = (locationId: string, extra: Record<string, unknown> = {}) => 
 describe('class series', () => {
   it('creates a series and its sessions for the next four weeks', async () => {
     const owner = await registerOwner(h);
-    const locationId = await addLocation(owner, 'Asia/Tokyo');
+    const locationId = await addLocation(h, owner, 'Asia/Tokyo');
     const today = localDate(new Date(), 'Asia/Tokyo');
 
     const res = await createSeries(owner, seriesBody(locationId, { startsOn: today, weekdays: [1, 3, 3, 5], description: 'Bring water' }));
@@ -147,14 +100,14 @@ describe('class series', () => {
     const list = await h.app.inject({ url: `/v1/orgs/${owner.orgId}/class-series`, headers: owner.headers });
     expect(list.json().map((s: { id: string }) => s.id)).toEqual([series.id]);
 
-    expect(await eventsOf(owner.orgId, 'class_series.created')).toEqual([{ seriesId: series.id, name: 'Morning WOD' }]);
-    const created = await eventsOf(owner.orgId, 'class_session.created');
+    expect(await eventsOf(h, owner.orgId, 'class_series.created')).toEqual([{ seriesId: series.id, name: 'Morning WOD' }]);
+    const created = await eventsOf(h, owner.orgId, 'class_session.created');
     expect(created.map((e) => e.sessionId).sort()).toEqual(sessions.map((s) => s.id).sort());
   });
 
   it('stops at the end date and never creates sessions for days already past', async () => {
     const owner = await registerOwner(h);
-    const locationId = await addLocation(owner, 'UTC');
+    const locationId = await addLocation(h, owner, 'UTC');
     const today = localDate(new Date(), 'UTC');
     const res = await createSeries(owner, seriesBody(locationId, { startsOn: addDays(today, -400), endsOn: addDays(today, 3), startTime: '23:59' }));
     expect(res.statusCode).toBe(201);
@@ -164,7 +117,7 @@ describe('class series', () => {
 
   it('only lets people with schedule.manage create or change a series', async () => {
     const owner = await registerOwner(h);
-    const locationId = await addLocation(owner, 'UTC');
+    const locationId = await addLocation(h, owner, 'UTC');
     const frontDesk = await addStaff(h, owner, 'Front desk');
     const coach = await addStaff(h, owner, 'Coach');
     const admin = await addStaff(h, owner, 'Admin');
@@ -188,8 +141,8 @@ describe('class series', () => {
   it('rejects a location or coach from outside the organization, and bad input', async () => {
     const owner = await registerOwner(h);
     const other = await registerOwner(h, 'Rival Gym');
-    const locationId = await addLocation(owner, 'UTC');
-    const foreignLocation = await addLocation(other, 'UTC');
+    const locationId = await addLocation(h, owner, 'UTC');
+    const foreignLocation = await addLocation(h, other, 'UTC');
     const member = await addMemberWithAccount(h, owner.orgId);
     const coach = await addStaff(h, owner, 'Coach');
 
@@ -218,8 +171,8 @@ describe('class series', () => {
 describe('schedule.generate job', () => {
   it('keeps the local start time when the clocks change', async () => {
     const owner = await registerOwner(h);
-    const newYork = await addLocation(owner, 'America/New_York');
-    const sydney = await addLocation(owner, 'Australia/Sydney');
+    const newYork = await addLocation(h, owner, 'America/New_York');
+    const sydney = await addLocation(h, owner, 'Australia/Sydney');
     // Both start after the creation-time horizon, so the job below does the generating.
     const ny = (await createSeries(owner, seriesBody(newYork, { startsOn: '2031-03-01' }))).json();
     const syd = (await createSeries(owner, seriesBody(sydney, { startsOn: '2031-03-01', startTime: '18:30' }))).json();
@@ -248,7 +201,7 @@ describe('schedule.generate job', () => {
 
   it('is idempotent and extends the horizon as time passes', async () => {
     const owner = await registerOwner(h);
-    const locationId = await addLocation(owner, 'UTC');
+    const locationId = await addLocation(h, owner, 'UTC');
     const now = new Date();
     const today = localDate(now, 'UTC');
     const series = (await createSeries(owner, seriesBody(locationId, { startsOn: today }))).json();
@@ -275,12 +228,12 @@ describe('schedule.generate job', () => {
 
     const { rows } = await h.db.pool.query('select generated_through::text from class_series where id = $1', [series.id]);
     expect(rows[0].generated_through).toBe(addDays(today, 7 + GENERATION_HORIZON_DAYS));
-    expect(await eventsOf(owner.orgId, 'class_session.created')).toHaveLength(GENERATION_HORIZON_DAYS + 8);
+    expect(await eventsOf(h, owner.orgId, 'class_session.created')).toHaveLength(GENERATION_HORIZON_DAYS + 8);
   });
 
   it('skips inactive series and respects the end date', async () => {
     const owner = await registerOwner(h);
-    const locationId = await addLocation(owner, 'UTC');
+    const locationId = await addLocation(h, owner, 'UTC');
     const now = new Date();
     const today = localDate(now, 'UTC');
     const ending = (await createSeries(owner, seriesBody(locationId, { startsOn: today, endsOn: addDays(today, 30) }))).json();
@@ -300,7 +253,7 @@ describe('schedule.generate job', () => {
 describe('schedule.generate job across gyms', () => {
   it('goes on with the other gyms when one gym’s classes cannot be generated', async () => {
     const [broken, fine] = [await registerOwner(h), await registerOwner(h)];
-    const seriesOf = async (owner: Actor) => (await createSeries(owner, seriesBody(await addLocation(owner, 'UTC')))).json().id as string;
+    const seriesOf = async (owner: Actor) => (await createSeries(owner, seriesBody(await addLocation(h, owner, 'UTC')))).json().id as string;
     const [brokenSeries, fineSeries] = [await seriesOf(broken), await seriesOf(fine)];
     const before = (await sessionsOfSeries(fineSeries)).length;
     const withOrg = h.db.withOrg;
@@ -321,17 +274,17 @@ describe('changing a series', () => {
   it('applies name, capacity and coach to sessions that have not started, and fills new spots from the waitlist', async () => {
     const owner = await registerOwner(h);
     const coach = await addStaff(h, owner, 'Coach');
-    const locationId = await addLocation(owner, 'UTC');
+    const locationId = await addLocation(h, owner, 'UTC');
     const today = localDate(new Date(), 'UTC');
     // 00:00 today has already started; everything from tomorrow has not.
     const series = (await createSeries(owner, seriesBody(locationId, { startsOn: today, startTime: '00:00', capacity: 1 }))).json();
     const [started, next] = await sessionsOfSeries(series.id);
 
-    const first = await memberWithCredits(owner.orgId, 5);
-    const second = await memberWithCredits(owner.orgId, 5);
+    const first = await addMemberWithCredits(h, owner.orgId, 5);
+    const second = await addMemberWithCredits(h, owner.orgId, 5);
     expect((await bookSelf(first, next!.id)).json().status).toBe('booked');
     expect((await bookSelf(second, next!.id)).json().status).toBe('waitlisted');
-    expect(await creditsOf(second.subscriptionId)).toBe(5);
+    expect(await creditsOf(h, second.subscriptionId)).toBe(5);
 
     const res = await patchSeries(owner, series.id, { name: 'Sunrise WOD', capacity: 2, coachUserId: coach.userId });
     expect(res.statusCode).toBe(200);
@@ -343,8 +296,8 @@ describe('changing a series', () => {
 
     const roster = await h.app.inject({ url: `/v1/orgs/${owner.orgId}/class-sessions/${next!.id}/roster`, headers: owner.headers });
     expect(roster.json().map((r: { status: string }) => r.status)).toEqual(['booked', 'booked']);
-    expect(await creditsOf(second.subscriptionId)).toBe(4);
-    expect(await eventsOf(owner.orgId, 'reservation.promoted')).toHaveLength(1);
+    expect(await creditsOf(h, second.subscriptionId)).toBe(4);
+    expect(await eventsOf(h, owner.orgId, 'reservation.promoted')).toHaveLength(1);
 
     // Clearing the coach reaches the sessions too.
     expect((await patchSeries(owner, series.id, { coachUserId: null })).json().coachUserId).toBeNull();
@@ -354,7 +307,7 @@ describe('changing a series', () => {
 
   it('cancels sessions past a new end date, with their reservations and credits', async () => {
     const owner = await registerOwner(h);
-    const locationId = await addLocation(owner, 'America/New_York');
+    const locationId = await addLocation(h, owner, 'America/New_York');
     const today = localDate(new Date(), 'America/New_York');
     const series = (await createSeries(owner, seriesBody(locationId, { startsOn: today, startTime: '23:30' }))).json();
     const sessions = await sessionsOfSeries(series.id);
@@ -362,10 +315,10 @@ describe('changing a series', () => {
     const kept = sessions.find((s) => dateOf(s) === addDays(today, 5))!;
     const dropped = sessions.find((s) => dateOf(s) === addDays(today, 6))!;
 
-    const member = await memberWithCredits(owner.orgId, 3);
+    const member = await addMemberWithCredits(h, owner.orgId, 3);
     const keptBooking = (await bookSelf(member, kept.id)).json();
     const droppedBooking = (await bookSelf(member, dropped.id)).json();
-    expect(await creditsOf(member.subscriptionId)).toBe(1);
+    expect(await creditsOf(h, member.subscriptionId)).toBe(1);
 
     const res = await patchSeries(owner, series.id, { endsOn: addDays(today, 5) });
     expect(res.statusCode).toBe(200);
@@ -374,25 +327,25 @@ describe('changing a series', () => {
     for (const s of await sessionsOfSeries(series.id)) {
       expect(s.status).toBe(dateOf(s) <= addDays(today, 5) ? 'scheduled' : 'canceled');
     }
-    expect(await creditsOf(member.subscriptionId)).toBe(2);
+    expect(await creditsOf(h, member.subscriptionId)).toBe(2);
     const statuses = await h.db.pool.query('select id, status, credit_held from reservations where person_id = $1', [member.personId]);
     expect(statuses.rows.find((r) => r.id === keptBooking.id)).toMatchObject({ status: 'booked', credit_held: true });
     expect(statuses.rows.find((r) => r.id === droppedBooking.id)).toMatchObject({ status: 'canceled', credit_held: false });
-    expect(await eventsOf(owner.orgId, 'reservation.canceled')).toEqual([
+    expect(await eventsOf(h, owner.orgId, 'reservation.canceled')).toEqual([
       { reservationId: droppedBooking.id, sessionId: dropped.id, personId: member.personId },
     ]);
-    expect(await eventsOf(owner.orgId, 'class_session.canceled')).toHaveLength(sessions.length - 6);
+    expect(await eventsOf(h, owner.orgId, 'class_session.canceled')).toHaveLength(sessions.length - 6);
 
     expect((await patchSeries(owner, series.id, { endsOn: addDays(today, -1) })).statusCode).toBe(400);
   });
 
   it('cancels every upcoming session when deactivated and stops generating', async () => {
     const owner = await registerOwner(h);
-    const locationId = await addLocation(owner, 'UTC');
+    const locationId = await addLocation(h, owner, 'UTC');
     const today = localDate(new Date(), 'UTC');
     const series = (await createSeries(owner, seriesBody(locationId, { startsOn: today, startTime: '00:00' }))).json();
     const [started, next] = await sessionsOfSeries(series.id);
-    const member = await memberWithCredits(owner.orgId, 2);
+    const member = await addMemberWithCredits(h, owner.orgId, 2);
     expect((await bookSelf(member, next!.id)).statusCode).toBe(201);
 
     const res = await patchSeries(owner, series.id, { active: false });
@@ -400,7 +353,7 @@ describe('changing a series', () => {
     const after = await sessionsOfSeries(series.id);
     expect(after.find((s) => s.id === started!.id)!.status).toBe('scheduled');
     expect(after.filter((s) => s.id !== started!.id).every((s) => s.status === 'canceled')).toBe(true);
-    expect(await creditsOf(member.subscriptionId)).toBe(2);
+    expect(await creditsOf(h, member.subscriptionId)).toBe(2);
 
     await h.runJob('schedule.generate', new Date(Date.now() + 5 * DAY));
     expect(await sessionsOfSeries(series.id)).toHaveLength(after.length);
@@ -408,7 +361,7 @@ describe('changing a series', () => {
 
   it('generates the newly covered days when the end date moves out', async () => {
     const owner = await registerOwner(h);
-    const locationId = await addLocation(owner, 'UTC');
+    const locationId = await addLocation(h, owner, 'UTC');
     const today = localDate(new Date(), 'UTC');
     const series = (await createSeries(owner, seriesBody(locationId, { startsOn: today, endsOn: addDays(today, 2) }))).json();
     expect(await sessionsOfSeries(series.id)).toHaveLength(3);
@@ -425,15 +378,15 @@ describe('class sessions', () => {
   it('creates a one-off session and lists the schedule in order with counts', async () => {
     const owner = await registerOwner(h);
     const coach = await addStaff(h, owner, 'Coach');
-    const main = await addLocation(owner, 'UTC');
-    const annex = await addLocation(owner, 'UTC');
+    const main = await addLocation(h, owner, 'UTC');
+    const annex = await addLocation(h, owner, 'UTC');
     const base = Date.now() + 3 * DAY;
     const later = await createSession(owner, main, new Date(base + 2 * HOUR), { name: 'Later', capacity: 1, coachUserId: coach.userId });
     const earlier = await createSession(owner, annex, new Date(base + HOUR), { name: 'Earlier' });
     await createSession(owner, main, new Date(base + 30 * DAY), { name: 'Out of range' });
 
-    const a = await memberWithCredits(owner.orgId, null);
-    const b = await memberWithCredits(owner.orgId, null);
+    const a = await addMemberWithCredits(h, owner.orgId, null);
+    const b = await addMemberWithCredits(h, owner.orgId, null);
     await bookSelf(a, later);
     await bookSelf(b, later);
     await bookSelf(a, earlier);
@@ -462,14 +415,14 @@ describe('class sessions', () => {
     });
     expect(withOffset.json()).toHaveLength(2);
 
-    expect(await eventsOf(owner.orgId, 'class_session.created')).toHaveLength(3);
+    expect(await eventsOf(h, owner.orgId, 'class_session.created')).toHaveLength(3);
   });
 
   it('validates the range and who may create sessions', async () => {
     const owner = await registerOwner(h);
     const other = await registerOwner(h, 'Rival Gym');
     const frontDesk = await addStaff(h, owner, 'Front desk');
-    const locationId = await addLocation(owner, 'UTC');
+    const locationId = await addLocation(h, owner, 'UTC');
     const url = `/v1/orgs/${owner.orgId}/class-sessions`;
     const q = (from: string, to: string) => `${url}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
 
@@ -484,7 +437,7 @@ describe('class sessions', () => {
     const payload = { locationId, name: 'Workshop', startsAt: new Date(Date.now() + DAY).toISOString(), durationMinutes: 90, capacity: 8 };
     expect((await h.app.inject({ method: 'POST', url, headers: frontDesk.headers, payload })).statusCode).toBe(403);
     expect((await h.app.inject({ method: 'POST', url, headers: owner.headers, payload: { ...payload, coachUserId: other.userId } })).statusCode).toBe(400);
-    const foreignLocation = await addLocation(other, 'UTC');
+    const foreignLocation = await addLocation(h, other, 'UTC');
     expect((await h.app.inject({ method: 'POST', url, headers: owner.headers, payload: { ...payload, locationId: foreignLocation } })).statusCode).toBe(400);
     expect((await h.app.inject({ method: 'POST', url, headers: owner.headers, payload: { ...payload, capacity: 0 } })).statusCode).toBe(400);
   });
@@ -492,7 +445,7 @@ describe('class sessions', () => {
   it("hides one gym's sessions from another", async () => {
     const a = await registerOwner(h, 'Gym A');
     const b = await registerOwner(h, 'Gym B');
-    const locationA = await addLocation(a, 'UTC');
+    const locationA = await addLocation(h, a, 'UTC');
     const sessionId = await createSession(a, locationA, new Date(Date.now() + DAY));
     const range = `from=${encodeURIComponent(new Date().toISOString())}&to=${encodeURIComponent(new Date(Date.now() + 2 * DAY).toISOString())}`;
 
@@ -505,7 +458,7 @@ describe('class sessions', () => {
     expect((await h.app.inject({ url: `/v1/orgs/${a.orgId}/class-sessions?${range}`, headers: b.headers })).statusCode).toBe(404);
 
     // A member of B cannot book A's session through B.
-    const memberOfB = await memberWithCredits(b.orgId, null);
+    const memberOfB = await addMemberWithCredits(h, b.orgId, null);
     expect((await bookSelf(memberOfB, sessionId)).statusCode).toBe(404);
     expect((await h.app.inject({ url: `/v1/my/orgs/${a.orgId}/class-sessions?${range}`, headers: memberOfB.headers })).statusCode).toBe(404);
     const after = await h.db.pool.query("select status from class_sessions where id = $1", [sessionId]);
@@ -515,17 +468,17 @@ describe('class sessions', () => {
   it('cancels a session: reservations canceled, credits returned, events written', async () => {
     const owner = await registerOwner(h);
     const frontDesk = await addStaff(h, owner, 'Front desk');
-    const locationId = await addLocation(owner, 'UTC');
+    const locationId = await addLocation(h, owner, 'UTC');
     const startsAt = new Date(Date.now() + DAY);
     const sessionId = await createSession(owner, locationId, startsAt, { capacity: 2 });
 
-    const pack = await memberWithCredits(owner.orgId, 4);
-    const unlimited = await memberWithCredits(owner.orgId, null);
-    const waiting = await memberWithCredits(owner.orgId, 1);
+    const pack = await addMemberWithCredits(h, owner.orgId, 4);
+    const unlimited = await addMemberWithCredits(h, owner.orgId, null);
+    const waiting = await addMemberWithCredits(h, owner.orgId, 1);
     const bookings = [];
     for (const m of [pack, unlimited, waiting]) bookings.push((await bookSelf(m, sessionId)).json());
     expect(bookings.map((b) => b.status)).toEqual(['booked', 'booked', 'waitlisted']);
-    expect(await creditsOf(pack.subscriptionId)).toBe(3);
+    expect(await creditsOf(h, pack.subscriptionId)).toBe(3);
 
     const cancelUrl = `/v1/orgs/${owner.orgId}/class-sessions/${sessionId}/cancel`;
     expect((await h.app.inject({ method: 'POST', url: cancelUrl, headers: frontDesk.headers })).statusCode).toBe(403);
@@ -533,34 +486,34 @@ describe('class sessions', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ id: sessionId, status: 'canceled', bookedCount: 0, waitlistCount: 0 });
 
-    expect(await creditsOf(pack.subscriptionId)).toBe(4);
-    expect(await creditsOf(unlimited.subscriptionId)).toBeNull();
-    expect(await creditsOf(waiting.subscriptionId)).toBe(1);
+    expect(await creditsOf(h, pack.subscriptionId)).toBe(4);
+    expect(await creditsOf(h, unlimited.subscriptionId)).toBeNull();
+    expect(await creditsOf(h, waiting.subscriptionId)).toBe(1);
     const rows = await h.db.pool.query('select status, credit_held, canceled_at from reservations where session_id = $1', [sessionId]);
     expect(rows.rows).toHaveLength(3);
     for (const r of rows.rows) {
       expect(r).toMatchObject({ status: 'canceled', credit_held: false });
       expect(r.canceled_at).toBeInstanceOf(Date);
     }
-    expect(await eventsOf(owner.orgId, 'class_session.canceled')).toEqual([{ sessionId, name: 'Open Mat', startsAt: startsAt.toISOString() }]);
+    expect(await eventsOf(h, owner.orgId, 'class_session.canceled')).toEqual([{ sessionId, name: 'Open Mat', startsAt: startsAt.toISOString() }]);
     // One transaction, so the events share a timestamp and have no order among themselves.
-    expect((await eventsOf(owner.orgId, 'reservation.canceled')).map((e) => e.reservationId).sort()).toEqual(bookings.map((b) => b.id).sort());
+    expect((await eventsOf(h, owner.orgId, 'reservation.canceled')).map((e) => e.reservationId).sort()).toEqual(bookings.map((b) => b.id).sort());
 
     // Again: nothing more happens.
     expect((await h.app.inject({ method: 'POST', url: cancelUrl, headers: owner.headers })).statusCode).toBe(200);
-    expect(await creditsOf(pack.subscriptionId)).toBe(4);
-    expect(await eventsOf(owner.orgId, 'class_session.canceled')).toHaveLength(1);
-    expect(await eventsOf(owner.orgId, 'reservation.canceled')).toHaveLength(3);
+    expect(await creditsOf(h, pack.subscriptionId)).toBe(4);
+    expect(await eventsOf(h, owner.orgId, 'class_session.canceled')).toHaveLength(1);
+    expect(await eventsOf(h, owner.orgId, 'reservation.canceled')).toHaveLength(3);
     expect((await h.app.inject({ url: `/v1/orgs/${owner.orgId}/class-sessions/${sessionId}/roster`, headers: owner.headers })).json()).toEqual([]);
   });
 
   it('shows the roster: booked in booking order, then the waitlist, with check-in flags', async () => {
     const owner = await registerOwner(h);
     const coach = await addStaff(h, owner, 'Coach');
-    const locationId = await addLocation(owner, 'UTC');
+    const locationId = await addLocation(h, owner, 'UTC');
     const sessionId = await createSession(owner, locationId, new Date(Date.now() + HOUR), { capacity: 2 });
     const members = [];
-    for (let i = 0; i < 4; i++) members.push(await memberWithCredits(owner.orgId, null));
+    for (let i = 0; i < 4; i++) members.push(await addMemberWithCredits(h, owner.orgId, null));
     for (const m of members) expect((await bookSelf(m, sessionId)).statusCode).toBe(201);
     const checkin = await h.app.inject({
       method: 'POST',
@@ -582,7 +535,7 @@ describe('class sessions', () => {
 
   it('shows a member one class of their own gym, canceled or not', async () => {
     const [owner, other] = [await registerOwner(h), await registerOwner(h)];
-    const id = await createSession(owner, await addLocation(owner, 'UTC'), new Date(Date.now() + HOUR));
+    const id = await createSession(owner, await addLocation(h, owner, 'UTC'), new Date(Date.now() + HOUR));
     const [member, stranger] = [await addMemberWithAccount(h, owner.orgId), await addMemberWithAccount(h, other.orgId)];
     const view = (who: Actor) => h.app.inject({ url: `/v1/my/orgs/${who.orgId}/class-sessions/${id}`, headers: who.headers });
     expect((await view(member)).json()).toMatchObject({ id, name: 'Open Mat', status: 'scheduled' });
@@ -598,7 +551,7 @@ describe('class sessions', () => {
       return [...memberships, ...memberOf].map((m: { timezone: string }) => m.timezone);
     };
     expect(await zones(owner.headers)).toEqual(['UTC']);
-    const places = [await addLocation(owner, 'America/New_York'), await addLocation(owner, 'Asia/Tokyo')];
+    const places = [await addLocation(h, owner, 'America/New_York'), await addLocation(h, owner, 'Asia/Tokyo')];
     const member = await addMemberWithAccount(h, owner.orgId);
     // The first location's, not that of the latest.
     expect([await zones(owner.headers), await zones(member.headers)]).toEqual([['America/New_York'], ['America/New_York']]);
@@ -621,7 +574,7 @@ describe('class sessions', () => {
 
   it('shows members the schedule without canceled sessions', async () => {
     const owner = await registerOwner(h);
-    const locationId = await addLocation(owner, 'UTC');
+    const locationId = await addLocation(h, owner, 'UTC');
     const open = await createSession(owner, locationId, new Date(Date.now() + HOUR));
     const canceled = await createSession(owner, locationId, new Date(Date.now() + 2 * HOUR));
     await h.app.inject({ method: 'POST', url: `/v1/orgs/${owner.orgId}/class-sessions/${canceled}/cancel`, headers: owner.headers });

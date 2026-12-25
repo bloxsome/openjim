@@ -2,7 +2,7 @@ import { memberCode, STEP_SECONDS } from '@openjim/checkin-code';
 import { randomUUID } from 'node:crypto';
 import { expect } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
-import { addMemberWithAccount, ORIGIN, refusal, registerOwner, type Actor, type Harness } from './harness.js';
+import { addLocation, addMemberWithAccount, creditsOf, eventsOf, ORIGIN, refusal, registerOwner, type Actor, type Harness } from './harness.js';
 
 /** A gym, its members and its kiosks, for tests about checking in. */
 export function checkinWorld(h: Harness) {
@@ -15,12 +15,9 @@ export function checkinWorld(h: Harness) {
     return res.json();
   };
 
-  const addLocation = async (owner: Actor, name: string): Promise<string> =>
-    (await ok(call(owner, 'POST', `/orgs/${owner.orgId}/locations`, { name, timezone: 'UTC' }))).id;
-
   async function gym(settings?: object) {
     const owner = await registerOwner(h);
-    const locationId = await addLocation(owner, 'Main floor');
+    const locationId = await addLocation(h, owner, 'UTC', 'Main floor');
     if (settings) await ok(call(owner, 'PATCH', `/orgs/${owner.orgId}/checkin-settings`, settings));
     return { ...owner, locationId };
   }
@@ -67,15 +64,12 @@ export function checkinWorld(h: Harness) {
     };
   }
 
-  const credits = async (subscriptionId: string): Promise<number | null> =>
-    (await h.db.pool.query('select credits_remaining from subscriptions where id = $1', [subscriptionId])).rows[0].credits_remaining;
   const setSubscription = (subscriptionId: string, status: string) => h.db.pool.query('update subscriptions set status = $2 where id = $1', [subscriptionId, status]);
 
   /** A document everyone at the gym must sign. */
   const addWaiver = (g: Gym) => ok(call(g, 'POST', `/orgs/${g.orgId}/documents`, { name: 'Liability waiver', body: 'I accept the risks.', required: true }));
   const checkinRows = async (g: Gym) => (await h.db.pool.query('select * from checkins where org_id = $1 order by checked_in_at', [g.orgId])).rows;
-  const events = async (g: Gym, type: string) =>
-    (await h.db.pool.query('select payload from outbox_events where org_id = $1 and type = $2 order by occurred_at, id', [g.orgId, type])).rows.map((r) => r.payload);
+  const events = (g: Gym, type: string) => eventsOf(h, g.orgId, type);
 
   const device = (cookie: string) => ({
     cookie,
@@ -104,5 +98,9 @@ export function checkinWorld(h: Harness) {
     return { id: made.id as string, ...(await pairWith(made.pairingCode)) };
   }
 
-  return { call, ok, refusal, gym, addLocation, addClass, member, credits, setSubscription, addWaiver, checkinRows, events, device, pair, pairWith, kiosk };
+  return {
+    call, ok, refusal, gym, addClass, member, setSubscription, addWaiver, checkinRows, events, device, pair, pairWith, kiosk,
+    addLocation: (owner: Actor, name: string) => addLocation(h, owner, 'UTC', name),
+    credits: (subscriptionId: string) => creditsOf(h, subscriptionId),
+  };
 }

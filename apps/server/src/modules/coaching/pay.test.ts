@@ -1,17 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { toCsv } from '../../lib/csv.js';
 import { addDays } from '../../lib/time.js';
 import { coachingKit } from '../../test/coaching.js';
-import { addMemberWithAccount, addStaff, registerOwner, startHarness, type Harness } from '../../test/harness.js';
+import { addMemberWithAccount, addStaff, registerOwner, harnessForFile } from '../../test/harness.js';
 
-let h: Harness;
-let kit: ReturnType<typeof coachingKit>;
-beforeAll(async () => {
-  h = await startHarness();
-  kit = coachingKit(h);
-});
-afterAll(() => h.close());
+const h = harnessForFile();
+const kit = coachingKit(h);
 
 const day = (offset: number) => addDays(new Date().toISOString().slice(0, 10), offset);
 const at = (offset: number, time = '12:00') => new Date(`${day(offset)}T${time}:00Z`);

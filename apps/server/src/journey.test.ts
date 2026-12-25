@@ -1,16 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, expect, it } from 'vitest';
-import { registerOwner, startHarness, unique, type Harness } from './test/harness.js';
+import { expect, it } from 'vitest';
+import { registerOwner, harnessForFile, unique } from './test/harness.js';
 
 /**
  * One member's path through every phase 1 module using only the public API:
  * the modules are tested separately, this proves they fit together.
  */
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(() => h.close());
+const h = harnessForFile();
 
 it('a member joins, signs the waiver, buys a pack, books, checks in and is charged a credit', async () => {
   const owner = await registerOwner(h, 'Journey Gym');

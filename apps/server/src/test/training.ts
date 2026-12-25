@@ -3,19 +3,11 @@ import type { api } from '@openjim/contracts';
 import { expect } from 'vitest';
 import type { z } from 'zod';
 import { addDays, localDate } from '../lib/time.js';
-import { registerOwner, type Actor, type Harness } from './harness.js';
+import { registerOwner, caller, type Actor, type Harness } from './harness.js';
 
 export type Workout = z.infer<typeof api.Workout>;
 type PartInput = z.input<typeof api.WorkoutPartInput>;
 export type Score = z.infer<typeof api.Score>;
-
-/** Call the API; the path starts after /v1. */
-export const caller =
-  (h: Harness) =>
-  async (actor: Actor, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, payload?: object) => {
-    const res = await h.app.inject({ method, url: `/v1${path}`, headers: actor.headers, ...(payload ? { payload } : {}) });
-    return { status: res.statusCode, body: res.body ? res.json() : null };
-  };
 
 export const kg = (kilos: number) => ({ grams: kilos * 1000, unit: 'kg' as const });
 export const time = (ms: number | null, repsLeft: number | null = null): Score => ({ type: 'time', ms, repsLeft });
@@ -89,8 +81,3 @@ export async function trainingGym(h: Harness) {
 }
 
 export type TrainingGym = Awaited<ReturnType<typeof trainingGym>>;
-
-export async function eventsOf(h: Harness, orgId: string, type: string): Promise<Array<Record<string, unknown>>> {
-  const { rows } = await h.db.pool.query('select payload from outbox_events where org_id = $1 and type = $2 order by occurred_at, id', [orgId, type]);
-  return rows.map((r) => r.payload);
-}

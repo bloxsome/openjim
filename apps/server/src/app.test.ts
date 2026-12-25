@@ -8,9 +8,8 @@ import { loadConfig } from './config.js';
 import { createDatabase, type Database } from './db/client.js';
 import { locations, outboxEvents } from './db/schema.js';
 import { createTestDatabase, type TestDatabase } from './test/databases.js';
+import { addStaff, ORIGIN, registerOwner, unique } from './test/harness.js';
 import { startWorker } from './worker.js';
-
-const ORIGIN = 'http://localhost:3000';
 
 let app: FastifyInstance;
 let database: TestDatabase;
@@ -30,45 +29,7 @@ afterAll(async () => {
   await database.drop();
 });
 
-let counter = 0;
-const unique = () => `${Date.now()}-${++counter}`;
-
-async function register(orgName = 'Iron Works') {
-  const email = `owner-${unique()}@example.com`;
-  const res = await app.inject({
-    method: 'POST',
-    url: '/v1/auth/register',
-    payload: { email, password: 'correct horse battery', name: 'Olive Owner', orgName },
-  });
-  expect(res.statusCode).toBe(201);
-  const body = res.json();
-  return {
-    email,
-    token: body.token as string,
-    userId: body.user.id as string,
-    orgId: body.memberships[0].org.id as string,
-    headers: { authorization: `Bearer ${body.token}` },
-    cookie: res.cookies.find((c) => c.name === 'oj_session')!,
-  };
-}
-
-/** Invite a second person to the named default role and accept for them. */
-async function addMember(owner: Awaited<ReturnType<typeof register>>, roleName: string) {
-  const roles = (await app.inject({ url: `/v1/orgs/${owner.orgId}/roles`, headers: owner.headers })).json();
-  const role = roles.find((r: { name: string }) => r.name === roleName);
-  const email = `staff-${unique()}@example.com`;
-  const res = await app.inject({
-    method: 'POST',
-    url: `/v1/orgs/${owner.orgId}/invites`,
-    headers: owner.headers,
-    payload: { email, name: 'Sam Staff', roleId: role.id },
-  });
-  expect(res.statusCode).toBe(201);
-  const token = new URL(res.json().url).searchParams.get('token');
-  const accepted = await app.inject({ method: 'POST', url: '/v1/public/invites/accept', payload: { token, password: 'another long password' } });
-  expect(accepted.statusCode).toBe(200);
-  return { userId: accepted.json().user.id as string, roles, headers: { authorization: `Bearer ${accepted.json().token}` } };
-}
+const register = (orgName?: string) => registerOwner({ app }, orgName);
 
 describe('auth', () => {
   it('registers an owner with every permission and default roles', async () => {
@@ -242,7 +203,7 @@ describe('tenancy', () => {
 describe('roles and permissions', () => {
   it('lets a coach read but not manage', async () => {
     const owner = await register();
-    const coach = await addMember(owner, 'Coach');
+    const coach = await addStaff({ app }, owner, 'Coach');
     const url = `/v1/orgs/${owner.orgId}`;
     expect((await app.inject({ url: `${url}/locations`, headers: coach.headers })).statusCode).toBe(200);
     expect((await app.inject({ url: `${url}/members`, headers: coach.headers })).statusCode).toBe(200);
@@ -260,11 +221,12 @@ describe('roles and permissions', () => {
     expect((await app.inject({ method: 'POST', url, headers: owner.headers, payload: { name: 'Bogus', permissions: ['root.everything'] } })).statusCode).toBe(400);
 
     // Admin holds role.manage but not payments.configure, so cannot mint a role that has it...
-    const admin = await addMember(owner, 'Admin');
+    const admin = await addStaff({ app }, owner, 'Admin');
+    const roles = (await app.inject({ url, headers: owner.headers })).json();
     const escalate = await app.inject({ method: 'POST', url, headers: admin.headers, payload: { name: 'Sneaky', permissions: ['payments.configure'] } });
     expect(escalate.statusCode).toBe(403);
     // ...nor promote anyone to owner, nor edit the owner role.
-    const ownerRole = admin.roles.find((r: { isOwner: boolean }) => r.isOwner);
+    const ownerRole = roles.find((r: { isOwner: boolean }) => r.isOwner);
     const promote = await app.inject({
       method: 'PATCH',
       url: `/v1/orgs/${owner.orgId}/members/${admin.userId}`,
@@ -275,7 +237,7 @@ describe('roles and permissions', () => {
     expect((await app.inject({ method: 'PATCH', url: `${url}/${ownerRole.id}`, headers: owner.headers, payload: { name: 'King' } })).statusCode).toBe(403);
 
     // A role in use cannot be deleted; an unused one can.
-    const adminRole = admin.roles.find((r: { name: string }) => r.name === 'Admin');
+    const adminRole = roles.find((r: { name: string }) => r.name === 'Admin');
     expect((await app.inject({ method: 'DELETE', url: `${url}/${adminRole.id}`, headers: owner.headers })).statusCode).toBe(409);
     expect((await app.inject({ method: 'DELETE', url: `${url}/${custom.json().id}`, headers: owner.headers })).statusCode).toBe(204);
   });

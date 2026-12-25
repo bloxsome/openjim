@@ -1,16 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { FAKE_METHODS, type PaymentEvent, type RefundResult } from '@openjim/provider-kit';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addMemberWithAccount, registerOwner, startHarness, type Actor, type Harness } from '../test/harness.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { addMemberWithAccount, registerOwner, harnessForFile, type Actor } from '../test/harness.js';
 import { losingTheAnswerOf } from '../test/outages.js';
 
 /** What billing does when the provider, the network or the timing is not on its side. */
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(() => h.close());
+const h = harnessForFile();
 beforeEach(() => void h.errors.splice(0));
 
 type Json = Record<string, any>;

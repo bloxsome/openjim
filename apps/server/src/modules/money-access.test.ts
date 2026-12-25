@@ -1,14 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { FAKE_METHODS } from '@openjim/provider-kit';
-import { afterAll, beforeAll, expect, it } from 'vitest';
-import { addMemberWithAccount, addStaff, startHarness, type Harness } from '../test/harness.js';
+import { expect, it } from 'vitest';
+import { addMemberWithAccount, addStaff, harnessForFile } from '../test/harness.js';
 import { openShop } from '../test/shop.js';
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(() => h.close());
+const h = harnessForFile();
 
 type Role = 'Admin' | 'Front desk' | 'Coach';
 const ALL: Role[] = ['Admin', 'Front desk'];

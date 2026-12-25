@@ -1,16 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { registerOwner, startHarness, type Harness } from '../../test/harness.js';
+import { describe, expect, it } from 'vitest';
+import { registerOwner, harnessForFile } from '../../test/harness.js';
 import { leadKit } from '../../test/leads.js';
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(async () => {
-  await h.close();
-});
-const { ok, call, gym, addLead, eventsOf, enquire, addSession, addStaff } = leadKit(() => h);
+const h = harnessForFile();
+const { ok, call, gym, addLead, eventsOf, enquire, addSession, addStaff } = leadKit(h);
 
 type Entry = { kind: string; at: string; body: string | null; by: string | null; stage: object | null };
 const today = () => new Date().toISOString().slice(0, 10);

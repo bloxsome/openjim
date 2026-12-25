@@ -1,20 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { FAKE_METHODS } from '@openjim/provider-kit';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { addDays, localDate } from '../../lib/time.js';
-import { startHarness, type Harness } from '../../test/harness.js';
+import { harnessForFile } from '../../test/harness.js';
 import { membershipKit } from '../../test/memberships.js';
 import { firstCharge } from './purchasing.js';
 import { createHold } from './holds.service.js';
 import { payBackAgain, previewSwitch, switchPlan } from './switching.js';
 
-let h: Harness;
-let kit: ReturnType<typeof membershipKit>;
-beforeAll(async () => {
-  h = await startHarness();
-  kit = membershipKit(h);
-});
-afterAll(() => h.close());
+const h = harnessForFile();
+const kit = membershipKit(h);
 
 const at = (iso: string) => new Date(iso);
 const day = (n: number) => addDays(localDate(new Date(), 'America/New_York'), n);

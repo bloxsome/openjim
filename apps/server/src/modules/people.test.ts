@@ -1,25 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addMemberWithAccount, addStaff, registerOwner, startHarness, unique, type Actor, type Harness } from '../test/harness.js';
+import { describe, expect, it } from 'vitest';
+import { addMemberWithAccount, addStaff, registerOwner, harnessForFile, unique, eventsOf, type Actor } from '../test/harness.js';
 
-let h: Harness;
-
-beforeAll(async () => {
-  h = await startHarness();
-});
-
-afterAll(async () => {
-  await h.close();
-});
+const h = harnessForFile();
 
 async function createPerson(actor: Actor, payload: Record<string, unknown>) {
   const res = await h.app.inject({ method: 'POST', url: `/v1/orgs/${actor.orgId}/people`, headers: actor.headers, payload });
   expect(res.statusCode).toBe(201);
   return res.json();
-}
-
-async function eventsOf(orgId: string, type: string) {
-  const res = await h.db.pool.query('select payload from outbox_events where org_id = $1 and type = $2 order by occurred_at', [orgId, type]);
-  return res.rows.map((r) => r.payload);
 }
 
 describe('people (staff)', () => {
@@ -52,8 +39,8 @@ describe('people (staff)', () => {
     });
     expect(renamed.json()).toMatchObject({ firstName: 'Leigh', status: 'active' });
 
-    expect(await eventsOf(owner.orgId, 'person.created')).toEqual([{ personId: person.id, status: 'lead' }]);
-    expect(await eventsOf(owner.orgId, 'person.updated')).toEqual([
+    expect(await eventsOf(h, owner.orgId, 'person.created')).toEqual([{ personId: person.id, status: 'lead' }]);
+    expect(await eventsOf(h, owner.orgId, 'person.updated')).toEqual([
       { personId: person.id, status: 'active' },
       { personId: person.id, status: 'active' },
     ]);
@@ -193,7 +180,7 @@ describe('public join', () => {
       org: { id: owner.orgId, name: 'Join Gym', slug: owner.slug },
     });
 
-    expect(await eventsOf(owner.orgId, 'person.created')).toEqual([{ personId: body.memberOf[0].personId, status: 'lead' }]);
+    expect(await eventsOf(h, owner.orgId, 'person.created')).toEqual([{ personId: body.memberOf[0].personId, status: 'lead' }]);
 
     const login = await h.app.inject({ method: 'POST', url: '/v1/auth/login', payload: { email, password: 'a long new password' } });
     expect(login.statusCode).toBe(200);
@@ -232,7 +219,7 @@ describe('public join', () => {
     expect(people).toHaveLength(1);
     // The staff-entered record is kept as it was, now with an account.
     expect(people[0]).toMatchObject({ id: person.id, lastName: 'Walkin', status: 'active', hasAccount: true });
-    expect(await eventsOf(owner.orgId, 'person.created')).toHaveLength(1);
+    expect(await eventsOf(h, owner.orgId, 'person.created')).toHaveLength(1);
   });
 
   it('ends an invite sent to an address that was then corrected', async () => {
@@ -255,7 +242,7 @@ describe('public join', () => {
     expect([201, 409]).toContain(codes[1]);
     // Whoever was refused gets in by trying again.
     expect((await join(owner.slug, details)).statusCode).toBe(201);
-    expect(await eventsOf(owner.orgId, 'person.created')).toHaveLength(1);
+    expect(await eventsOf(h, owner.orgId, 'person.created')).toHaveLength(1);
   });
 
   it('cannot invite someone without an address, or from another gym', async () => {

@@ -13,7 +13,7 @@ import {
 } from '@openjim/provider-kit';
 import type { DomainEvent } from '@openjim/contracts';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { expect } from 'vitest';
+import { afterAll, beforeAll, expect } from 'vitest';
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { createDatabase, type Database } from '../db/client.js';
@@ -65,7 +65,7 @@ export interface HarnessOptions {
   sameDatabaseAs?: Harness;
 }
 
-/** Start the API against a database of its own. Call in beforeAll, and close() in afterAll. */
+/** Start the API against a database of its own, and close() it afterwards. A test file that needs one for all its tests calls harnessForFile. */
 export async function startHarness(options: HarnessOptions = {}): Promise<Harness> {
   const database = options.sameDatabaseAs ? { url: options.sameDatabaseAs.databaseUrl, drop: async () => {} } : await createTestDatabase();
   const config = loadConfig({ NODE_ENV: 'test', DATABASE_URL: database.url, WEB_ORIGINS: ORIGIN, AUTH_RATE_LIMIT_PER_MINUTE: '10000', ...options.env });
@@ -102,12 +102,10 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     async processEvents(orgId) {
       // Handling an event can emit more, so go round until nothing is new.
       for (;;) {
-        const { rows } = await db.pool.query<Pick<DomainEvent, 'id' | 'type' | 'payload'> & { occurred_at: Date }>('select * from outbox_events where org_id = $1 order by occurred_at, id', [orgId]);
-        const fresh = rows.filter((r) => !handled.has(r.id));
+        const fresh = (await domainEvents({ db }, orgId)).filter((event) => !handled.has(event.id));
         if (!fresh.length) return;
-        for (const r of fresh) {
-          handled.add(r.id);
-          const event: DomainEvent = { id: r.id, type: r.type, orgId, occurredAt: r.occurred_at.toISOString(), payload: r.payload };
+        for (const event of fresh) {
+          handled.add(event.id);
           for (const s of subscribers) if (wants(s, event.type)) await s.handle(event);
         }
       }
@@ -138,6 +136,28 @@ export async function refusal(reply: Promise<LightMyRequestResponse>): Promise<[
   return [res.statusCode, res.json().error?.code];
 }
 
+/**
+ * The API for all the tests of the file that calls this, started before the first and closed after the last.
+ * Nothing is in it until then, so read from it inside tests and helpers, not while the file loads.
+ */
+export function harnessForFile(options: HarnessOptions = {}): Harness {
+  const h = {} as Harness;
+  beforeAll(async () => {
+    Object.assign(h, await startHarness(options));
+  });
+  afterAll(() => h.close());
+  return h;
+}
+
+/** A gym's events as a subscriber is handed them, the earliest first: all of them, or those of one type. */
+export async function domainEvents(h: Pick<Harness, 'db'>, orgId: string, type?: DomainEvent['type']): Promise<DomainEvent[]> {
+  const { rows } = await h.db.pool.query<Pick<DomainEvent, 'id' | 'type' | 'payload'> & { occurred_at: Date }>(
+    'select * from outbox_events where org_id = $1 and ($2::text is null or type = $2) order by occurred_at, id',
+    [orgId, type ?? null],
+  );
+  return rows.map((r): DomainEvent => ({ id: r.id, type: r.type, orgId, occurredAt: r.occurred_at.toISOString(), payload: r.payload }));
+}
+
 let counter = 0;
 export const unique = () => `${Date.now()}-${process.pid}-${++counter}`;
 
@@ -148,8 +168,15 @@ export interface Actor {
   headers: { authorization: string };
 }
 
+export interface Owner extends Actor {
+  email: string;
+  slug: string;
+  /** The session as a browser holds it. */
+  cookie: { value: string; httpOnly?: boolean };
+}
+
 /** Register a new gym and return its owner. Every test should use its own gym. */
-export async function registerOwner(h: Harness, orgName = 'Iron Works'): Promise<Actor & { email: string; slug: string }> {
+export async function registerOwner(h: Pick<Harness, 'app'>, orgName = 'Iron Works'): Promise<Owner> {
   const email = `owner-${unique()}@example.com`;
   const res = await h.app.inject({
     method: 'POST',
@@ -165,11 +192,12 @@ export async function registerOwner(h: Harness, orgName = 'Iron Works'): Promise
     orgId: body.memberships[0].org.id,
     slug: body.memberships[0].org.slug,
     headers: { authorization: `Bearer ${body.token}` },
+    cookie: res.cookies.find((c) => c.name === 'oj_session')!,
   };
 }
 
 /** Invite a staff member with one of the default roles ("Admin", "Coach", "Front desk") and accept, which signs them in. */
-export async function addStaff(h: Harness, owner: Actor, roleName: string): Promise<Actor> {
+export async function addStaff(h: Pick<Harness, 'app'>, owner: Actor, roleName: string): Promise<Actor> {
   const roles = (await h.app.inject({ url: `/v1/orgs/${owner.orgId}/roles`, headers: owner.headers })).json();
   const role = roles.find((r: { name: string }) => r.name === roleName);
   if (!role) throw new Error(`No role named ${roleName}`);
@@ -209,4 +237,73 @@ export async function addMemberWithAccount(
   expect(login.statusCode).toBe(200);
   const { token } = login.json<{ token: string }>();
   return { userId, orgId, personId: person.rows[0].id, email, token, headers: { authorization: `Bearer ${token}` } };
+}
+
+export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+/** Call the API; the path starts after /v1. */
+export const caller = (h: Harness) => async (actor: Actor, method: Method, path: string, payload?: object) => {
+  const res = await h.app.inject({ method, url: `/v1${path}`, headers: actor.headers, ...(payload ? { payload } : {}) });
+  return { status: res.statusCode, body: res.body ? res.json() : null };
+};
+
+/** POST what must then exist, and get it back; the path starts after /v1. */
+export const maker = (h: Harness) => async (actor: Actor, path: string, payload: object): Promise<Record<string, any>> => {
+  const { status, body } = await caller(h)(actor, 'POST', path, payload);
+  expect(status, JSON.stringify(body)).toBe(201);
+  return body;
+};
+
+export type OrgCaller = (actor: Actor, method: Method, path: string, payload?: object) => Promise<LightMyRequestResponse>;
+
+/** Call the API inside the actor's gym, for the whole reply; the path starts after /v1/orgs/:orgId. */
+export const orgCaller =
+  (h: Harness): OrgCaller =>
+  (actor, method, path, payload) =>
+    h.app.inject({ method, url: `/v1/orgs/${actor.orgId}${path}`, headers: actor.headers, ...(payload ? { payload } : {}) });
+
+export async function addLocation(h: Harness, owner: Actor, timezone = 'UTC', name = `Gym ${timezone}`): Promise<string> {
+  const res = await h.app.inject({ method: 'POST', url: `/v1/orgs/${owner.orgId}/locations`, headers: owner.headers, payload: { name, timezone } });
+  expect(res.statusCode).toBe(201);
+  return res.json().id;
+}
+
+export interface SubscriptionOptions {
+  /** Null means unlimited. */
+  credits: number | null;
+  status?: 'active' | 'past_due' | 'canceled' | 'expired';
+  periodEnd?: Date | null;
+}
+
+/** A membership or pack created straight in the database; the billing module is not involved. */
+export async function addSubscription(h: Harness, orgId: string, personId: string, opts: SubscriptionOptions): Promise<string> {
+  const unlimited = opts.credits === null;
+  const plan = await h.db.pool.query(
+    `insert into plans (org_id, name, kind, price_amount, currency, interval_unit, interval_count, class_credits)
+     values ($1, $2, $3, 1000, 'USD', $4, $5, $6) returning id`,
+    [orgId, unlimited ? 'Unlimited' : '10-class pack', unlimited ? 'recurring' : 'pack', unlimited ? 'month' : null, unlimited ? 1 : null, unlimited ? null : 10],
+  );
+  const sub = await h.db.pool.query(
+    `insert into subscriptions (org_id, person_id, plan_id, status, price_amount, currency, credits_remaining, current_period_end)
+     values ($1, $2, $3, $4, 1000, 'USD', $5, $6) returning id`,
+    [orgId, personId, plan.rows[0].id, opts.status ?? 'active', opts.credits, opts.periodEnd ?? null],
+  );
+  return sub.rows[0].id;
+}
+
+/** A member with an account and an unlimited membership (`credits` null) or a pack with that many credits left. */
+export async function addMemberWithCredits(h: Harness, orgId: string, credits: number | null) {
+  const member = await addMemberWithAccount(h, orgId);
+  return { ...member, subscriptionId: await addSubscription(h, orgId, member.personId, { credits }) };
+}
+
+export async function creditsOf(h: Harness, subscriptionId: string): Promise<number | null> {
+  const res = await h.db.pool.query('select credits_remaining from subscriptions where id = $1', [subscriptionId]);
+  return res.rows[0].credits_remaining;
+}
+
+/** What the events of one type said, the earliest first. */
+export async function eventsOf(h: Harness, orgId: string, type: string): Promise<Array<Record<string, unknown>>> {
+  const { rows } = await h.db.pool.query('select payload from outbox_events where org_id = $1 and type = $2 order by occurred_at, id', [orgId, type]);
+  return rows.map((r) => r.payload);
 }
