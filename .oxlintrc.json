@@ -35,5 +35,5 @@
     // Playwright's fixtures are functions of `{}` and a callback it calls `use`.
     { "files": ["e2e/**"], "rules": { "eslint/no-empty-pattern": "off", "react/rules-of-hooks": "off" } }
   ],
-  "ignorePatterns": ["**/dist/**", "**/.next/**", "**/next-env.d.ts", "packages/api-client/src/schema.d.ts", "coverage/**"]
+  "ignorePatterns": [".claude/**", "**/dist/**", "**/.next/**", "**/next-env.d.ts", "packages/api-client/src/schema.d.ts", "coverage/**"]
 }
