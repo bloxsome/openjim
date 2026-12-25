@@ -132,6 +132,8 @@ export type DeclineReason =
   | 'invalid_method'
   /** Given up by the buyer or by staff, at a card reader. */
   | 'canceled'
+  /** The provider never charges this amount, or this currency, to such a method. */
+  | 'amount_refused'
   | 'unknown';
 
 export type ChargeResult =
