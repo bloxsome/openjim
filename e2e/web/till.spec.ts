@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, loseNextAnswer, test } from '../support/test.ts';
+import { apiPath, expect, expectNoSidewaysScroll, loseNextAnswer, test } from '../support/test.ts';
 import type { Gym } from '../support/gym.ts';
 import { alert, dialog, item, row } from '../support/web.ts';
 
@@ -94,6 +94,64 @@ test('a sale whose answer is lost is made once', async ({ owner, gym }) => {
   await expect(key(owner, 'Water')).toContainText('2 left');
 });
 
+test('a failed reload in the background does not make the till forget a payment it is unsure about', async ({ owner, gym }) => {
+  await shop(gym);
+  await owner.goto('/till');
+  await key(owner, 'Water').click();
+  // The first sale goes well, but the shelves it reads again afterwards never arrive.
+  let lose: () => void = () => undefined;
+  const lost = new Promise<void>((resolve) => (lose = resolve));
+  let reads = 0;
+  await owner.route(apiPath('/orgs/*/till'), async (route) => {
+    if (reads++ > 0) return route.continue();
+    await lost;
+    await route.abort();
+  });
+  await pay(owner, 'Take $2.50 in cash').click();
+  await expect(cart(owner).getByRole('heading', { name: 'Sold for $2.50' })).toBeVisible();
+
+  await key(owner, 'Water').click();
+  await expect(pay(owner, 'Take $2.50 in cash')).toBeEnabled();
+  await loseNextAnswer(owner, '/orgs/*/sales');
+  await pay(owner, 'Take $2.50 in cash').click();
+  await expect(cart(owner)).toContainText('It is not known whether this was sold');
+  lose();
+  await expect(alert(owner).filter({ hasText: 'Could not reach the server.' })).toBeVisible();
+  await expect(cart(owner)).toContainText('It is not known whether this was sold');
+  await owner.getByRole('button', { name: 'Try again' }).click();
+  await expect(key(owner, 'Water')).toContainText('1 left');
+
+  await pay(owner, 'Check again').click();
+  await expect(cart(owner).getByRole('heading', { name: 'Sold for $2.50' })).toBeVisible();
+  await owner.goto('/shop');
+  await expect(row(owner, 'Water')).toHaveCount(2);
+});
+
+test('the location cannot be changed while a payment is unresolved or at the reader', async ({ owner, gym }) => {
+  await gym.addReader(await shop(gym), 'fake-reader-wait', 'Slow reader');
+  await gym.addLocation('Second Floor');
+  await owner.goto('/till');
+  const location = owner.getByLabel('Location');
+  await location.selectOption({ label: 'Main Floor' });
+  await key(owner, 'Water').click();
+  await expect(location).toBeEnabled();
+  await loseNextAnswer(owner, '/orgs/*/sales');
+  await pay(owner, 'Cash').click();
+  await expect(cart(owner)).toContainText('It is not known whether this was sold');
+  await expect(location).toBeDisabled();
+  await pay(owner, 'Check again').click();
+  await expect(cart(owner).getByRole('heading', { name: 'Sold for $2.50' })).toBeVisible();
+  await expect(location).toBeEnabled();
+
+  await key(owner, 'Water').click();
+  await pay(owner, 'Take $2.50 on Slow reader').click();
+  await expect(cart(owner)).toContainText('Waiting for the card');
+  await expect(location).toBeDisabled();
+  await pay(owner, 'Cancel the payment').click();
+  await expect(cart(owner).getByRole('heading', { name: 'Not sold' })).toBeVisible();
+  await expect(location).toBeEnabled();
+});
+
 test('a declined card sells nothing, and another way to pay does', async ({ owner, gym }) => {
   await shop(gym);
   const { id } = await gym.addPerson('Dora', 'Declined');
@@ -107,6 +165,24 @@ test('a declined card sells nothing, and another way to pay does', async ({ owne
   await expect(key(owner, 'Water')).toContainText('3 left');
   await pay(owner, 'Cash').click();
   await expect(cart(owner).getByRole('heading', { name: 'Sold for $2.50' })).toBeVisible();
+});
+
+test.describe('in a browser that writes decimals with a comma', () => {
+  test.use({ locale: 'de-DE' });
+
+  test('a discount opens as it was given', async ({ owner, gym }) => {
+    await shop(gym);
+    await owner.goto('/till');
+    await key(owner, 'M, black').click();
+    const discount = cart(owner).getByRole('button', { name: 'Discount on T-shirt (M, black)' });
+    await discount.click();
+    await dialog(owner).getByLabel('Discount').fill('1.50');
+    await dialog(owner).getByLabel('Reason').fill('Staff');
+    await dialog(owner).getByRole('button', { name: 'Apply' }).click();
+    await expect(discount).toContainText('1,50');
+    await discount.click();
+    await expect(dialog(owner).getByLabel('Discount')).toHaveValue('1.50');
+  });
 });
 
 test('a card reader is connected in Settings, takes a card, and can be canceled', async ({ owner, gym }) => {
@@ -185,4 +261,23 @@ test('on a phone the cart is one tap away', async ({ owner, gym }) => {
   await owner.getByRole('link', { name: 'Go to the cart (1)' }).click();
   await expect(pay(owner, 'Take $2.50 in cash')).toBeInViewport();
   await expectNoSidewaysScroll(owner);
+});
+
+test('the sales of one location are not left standing under the name of another', async ({ owner, gym }) => {
+  await shop(gym);
+  await gym.addLocation('Second Floor');
+  await owner.goto('/till');
+  await owner.getByLabel('Location').selectOption({ label: 'Main Floor' });
+  await key(owner, 'Water').click();
+  await pay(owner, 'Take $2.50 in cash').click();
+  await expect(cart(owner).getByRole('heading', { name: 'Sold for $2.50' })).toBeVisible();
+  await owner.goto('/shop');
+  await expect(row(owner, 'Water')).toBeVisible();
+  await expect(owner.getByText('$2.50 in 1 sale')).toBeVisible();
+  await owner.route(apiPath('/orgs/*/sales'), (route) => route.abort());
+  await owner.route(apiPath('/orgs/*/sales/summary'), (route) => route.abort());
+  await owner.getByLabel('Location').selectOption({ label: 'Second Floor' });
+  await expect(alert(owner)).toHaveCount(2);
+  await expect(row(owner, 'Water')).toHaveCount(0);
+  await expect(owner.getByText('$2.50 in 1 sale')).toHaveCount(0);
 });

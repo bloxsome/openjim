@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
-import { classSeries, locations } from '../db/schema.js';
-import { generateSessions } from '../modules/schedule.service.js';
+import { classSeries } from '../db/schema.js';
+import { assertLocation, generateSessions } from '../modules/schedule.service.js';
 import type { ScheduledJob } from './index.js';
 
 /**
@@ -13,18 +13,20 @@ const generate: ScheduledJob = {
   cron: '20 3 * * *',
   async run({ db, log }, now) {
     const due = await db.system
-      .select({ id: classSeries.id, orgId: classSeries.orgId, timezone: locations.timezone })
+      .select({ id: classSeries.id, orgId: classSeries.orgId })
       .from(classSeries)
-      .innerJoin(locations, eq(locations.id, classSeries.locationId))
       .where(eq(classSeries.active, true));
 
     let created = 0;
-    for (const { id, orgId, timezone } of due) {
+    for (const { id, orgId } of due) {
       try {
         created += await db.withOrg(orgId, async (tx) => {
           // Re-read under a lock: the series may have been edited, or another worker may be generating it right now.
           const [series] = await tx.select().from(classSeries).where(eq(classSeries.id, id)).for('update');
-          return series ? generateSessions(tx, series, timezone, now) : 0;
+          if (!series) return 0;
+          // Read after the lock, which a change of time zone also takes.
+          const location = await assertLocation(tx, series.locationId);
+          return generateSessions(tx, series, location.timezone, now);
         });
       } catch (err) {
         // One gym's broken series must not stop the schedule of every other gym.

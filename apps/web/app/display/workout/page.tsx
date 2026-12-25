@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { PartView } from '@/components/training';
 import { api, type Leaderboard, type WorkoutDisplay } from '@/lib/api';
 import { formatCalendarDate } from '@/lib/format';
-import { useLoad } from '@/lib/hooks';
+import { useLoad, usePoll } from '@/lib/hooks';
 import { DARK_THEME } from '@/components/fixed-theme';
 import { LinkButton } from '../../ui';
 
@@ -70,7 +70,7 @@ export default function WorkoutDisplayPage() {
           {boards && scored.length > 0 && (
             <div className="space-y-8">
               {scored.map((p) => (
-                <Board key={p.id} orgId={ids!.orgId} partId={p.id} title={p.title} tick={tick} />
+                <Board key={p.id} orgId={ids!.orgId} partId={p.id} title={p.title} />
               ))}
             </div>
           )}
@@ -80,11 +80,12 @@ export default function WorkoutDisplayPage() {
   );
 }
 
-function Board({ orgId, partId, title, tick }: { orgId: string; partId: string; title: string; tick: number }) {
+function Board({ orgId, partId, title }: { orgId: string; partId: string; title: string }) {
   const board = useLoad<Leaderboard>(
     () => api.GET('/v1/orgs/{orgId}/workout-parts/{partId}/leaderboard', { params: { path: { orgId, partId }, query: {} } }),
-    [orgId, partId, tick],
+    [orgId, partId],
   );
+  usePoll(true, board, REFRESH_MS);
   const entries = board.data?.entries ?? [];
   return (
     <section aria-label={`Leaderboard for ${title}`}>

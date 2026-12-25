@@ -21,7 +21,7 @@ import { api, failure, type Invoice, type Person, type PersonInvite } from '@/li
 import { formatDate, formatDateTime, formatMoney, fullName, text } from '@/lib/format';
 import { useLoad, useTab } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Avatar, Badge, Button, Card, EmptyState, ErrorNote, Form, LinkButton, Loading, Modal, PageHeader, Table, Tabs, Td, Th } from '../../../ui';
+import { ActionButton, Avatar, Badge, Button, Card, EmptyState, ErrorNote, Form, LinkButton, LoadError, Loading, Modal, PageHeader, Table, Tabs, Td, Th } from '../../../ui';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -60,7 +60,7 @@ export default function PersonPage() {
   const allowed: Partial<Record<TabId, boolean>> = { memberships: billing, invoices: billing, messages: messaging, workouts: can('result.manage') };
   const tabs = TABS.filter((t) => allowed[t.id] ?? true);
 
-  if (person.error) {
+  if (!person.data && person.error) {
     return (
       <>
         <PageHeader title="Person" actions={<LinkButton href="/people">Back to people</LinkButton>} />
@@ -144,6 +144,11 @@ export default function PersonPage() {
         </p>
       )}
 
+      {person.error && (
+        <div className="mb-4">
+          <LoadError error={person.error} onRetry={person.reload} />
+        </div>
+      )}
       <Tabs tabs={tabs} value={tab} onChange={(next) => open(next)} label="Sections" />
 
       {tab === 'overview' && (
@@ -199,7 +204,7 @@ function InviteDetails({ invite, person, onClose }: { invite: PersonInvite; pers
       <InviteLink emailed={invite.emailed} url={invite.url} email={person.email ?? ''} name={person.firstName} />
       <div>
         <p className="font-medium">Invite code</p>
-        <p data-testid="invite-code" className="mt-1 rounded-md border border-border bg-background px-3 py-2 font-mono text-sm break-all select-all">
+        <p data-testid="invite-code" className="mt-1 rounded-control border border-border bg-sunken px-3 py-2 font-mono text-sm break-all select-all">
           {invite.code}
         </p>
         <p className="mt-1 text-xs text-muted">Already in the link. Needed only by someone who opens the gym’s public join page instead.</p>

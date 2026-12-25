@@ -4,7 +4,7 @@ import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
 import { coachNotes, coachPayRates, coachProfiles, orgs, payCorrections, payLines, payPeriods } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
-import { badRequest, conflict, HttpError, notFound } from '../../lib/errors.js';
+import { alreadySent, badRequest, conflict, HttpError, notFound } from '../../lib/errors.js';
 import { toCsv } from '../../lib/csv.js';
 import { formatDates } from '../../lib/format.js';
 import { addDays, localDate, localTime } from '../../lib/time.js';
@@ -239,8 +239,13 @@ export async function workBetween(tx: Tx, orgId: string, { startsOn, endsOn }: D
 export async function correct(tx: Tx, orgId: string, periodId: string, body: z.infer<typeof api.AddPayCorrectionBody>, byUserId: string): Promise<void> {
   await lockPay(tx, orgId);
   const period = await getPeriod(tx, periodId);
-  const [earlier] = await tx.select({ id: payCorrections.id }).from(payCorrections).where(eq(payCorrections.requestId, body.requestId));
-  if (earlier) return;
+  const [earlier] = await tx.select().from(payCorrections).where(eq(payCorrections.requestId, body.requestId));
+  if (earlier) {
+    const { userId, minutes, amount, reason } = body;
+    const same = earlier.periodId === periodId && earlier.userId === userId && earlier.minutes === minutes && earlier.amount === amount && earlier.reason === reason;
+    if (!same) throw alreadySent();
+    return;
+  }
   if (period.closedAt) throw conflict('This period is closed. Enter the correction in the next one');
   const [coach] = await tx.select({ name: coachProfiles.name }).from(coachProfiles).where(eq(coachProfiles.userId, body.userId));
   if (!coach) throw notFound('Coach not found');

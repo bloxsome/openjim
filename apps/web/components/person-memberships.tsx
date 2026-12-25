@@ -238,7 +238,7 @@ export function MembershipsTab({
       </Card>
 
       {selling && (
-        <Modal title={`Sell a plan to ${person.firstName}`} onClose={() => setSelling(false)}>
+        <Modal title={`Sell a plan to ${person.firstName}`} onClose={() => (setSelling(false), reloadAll())}>
           {plans.error && <ErrorNote>{plans.error}</ErrorNote>}
           {!plans.data && !plans.error && <Loading />}
           {plans.data && sellable.length === 0 && (
@@ -251,7 +251,7 @@ export function MembershipsTab({
               plans={sellable}
               methods={choices}
               personId={person.id}
-              onCancel={() => setSelling(false)}
+              onCancel={() => (setSelling(false), reloadAll())}
               onAttempted={reloadAll}
               onSold={() => {
                 setSelling(false);
@@ -337,7 +337,7 @@ function SellForm({
         const result = await api.POST('/v1/orgs/{orgId}/people/{personId}/subscriptions', {
           params: { path: { orgId, personId } },
           body: {
-            requestId: request.idFor(`${planId}/${startsOn}`),
+            requestId: request.idFor(),
             planId,
             ...(plan.kind === 'recurring' && startsOn ? { startsOn } : {}),
             payment: payment === 'manual' ? { type: 'manual', ...(note ? { note } : {}) } : { type: 'method', paymentMethodId: payment },

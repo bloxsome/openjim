@@ -24,9 +24,27 @@ export interface Database {
   close(): Promise<void>;
 }
 
-export function createDatabase(databaseUrl: string): Database {
+export function createDatabase(databaseUrl: string, log: { error(obj: object, msg: string): void } = console): Database {
   const pool = new pg.Pool({ connectionString: databaseUrl, max: 10 });
+  // PostgreSQL drops connections when it restarts, and an 'error' event nobody listens for ends the process.
+  // The pool removes its own listener while a client is checked out, and a client can report one loss twice.
+  pool.on('connect', (client) => {
+    client.once('error', (err) => log.error({ err }, 'database connection lost'));
+    client.on('error', () => undefined);
+  });
+  // Repeats what the client reported.
+  pool.on('error', () => undefined);
   const system = drizzle(pool, { schema });
+  // Drizzle's own version keeps the client for good when "begin" fails, as it does on a connection that has just
+  // died, and ten of those would leave the pool empty.
+  system.transaction = async (fn, config) => {
+    const client = await pool.connect();
+    try {
+      return await drizzle(client, { schema }).transaction(fn, config);
+    } finally {
+      client.release();
+    }
+  };
   return {
     pool,
     system,

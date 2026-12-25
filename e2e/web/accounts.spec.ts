@@ -26,6 +26,16 @@ async function inviteStaff(page: Page, name: string, email: string, role: string
   return link;
 }
 
+test('the way to set up a gym is only shown where the server allows it', async ({ page }) => {
+  const link = page.getByRole('link', { name: 'Set up your gym' });
+  await page.goto('/login');
+  await expect(link).toBeVisible();
+  await page.route('**/v1/auth/registration', (route) => route.fulfill({ json: { open: false } }));
+  await page.reload();
+  await expect(link).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+});
+
 test('a new gym owner registers, confirms their email and signs out', async ({ page, context }) => {
   const gymName = unique('Iron Temple');
   const email = newEmail('olive');
@@ -184,6 +194,14 @@ test('links that carry a secret send no referrer', async ({ page, gym }) => {
   await page.goto(`${WEB}/booking/secret-token`);
   await page.goto(`${WEB}/join/${gym.slug}?code=secret-token`);
   expect(referrers.filter((r) => r.includes('secret-token'))).toEqual([]);
+});
+
+test('no answer leaves its type for the browser to guess', async ({ request }) => {
+  const script = /\/_next\/static\/[^"]+\.js/.exec(await (await request.get('/login')).text())![0];
+  for (const path of ['/login', '/', '/nothing-here', script, '/embed.js', '/v1/openapi.json', '/v1/nothing-here']) {
+    const answer = await request.get(path, { maxRedirects: 0 });
+    expect(answer.headers()['x-content-type-options'], path).toBe('nosniff');
+  }
 });
 
 test('signing out that did not reach the server is not shown as done', async ({ open, gym }) => {

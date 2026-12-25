@@ -19,7 +19,7 @@ async function outbox(env: Record<string, string>) {
     html: '<p class="x">Hi</p>',
   });
   await sms.send(account, { messageId: 'm2', to: '+15550101234', webhookUrl: '', body: 'See you <b>soon</b>' });
-  const config = loadConfig({ DATABASE_URL, LOG_LEVEL: 'silent', ...env });
+  const config = loadConfig({ NODE_ENV: 'development', DATABASE_URL, LOG_LEVEL: 'silent', ...env });
   const app = await buildApp({ config, db, payments: new PaymentProviderRegistry(), messaging: new MessagingRegistry().register(email).register(sms) });
   const res = await app.inject({ url: '/v1/dev/outbox' });
   await app.close();

@@ -3,6 +3,8 @@ import { StatusBar } from 'expo-status-bar';
 import { SessionProvider } from '@/lib/session';
 import { headerOptions, theme } from '@/lib/theme';
 
+export { Failure as ErrorBoundary } from '@/components/Failure';
+
 export default function RootLayout() {
   return (
     <SessionProvider>

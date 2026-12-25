@@ -21,8 +21,7 @@ export default function AppointmentsPage() {
   const [tab, setTab] = useTab(TABS, 'calendar');
   const setup = useAppointmentSetup();
   const { can } = useStaff();
-  if (setup.error) return <ErrorNote>{setup.error}</ErrorNote>;
-  if (setup.loading) return <Loading />;
+  if (setup.loading) return setup.error ? <ErrorNote>{setup.error}</ErrorNote> : <Loading />;
   if (!setup.locations.length) {
     return (
       <EmptyState title="Add a location first" action={<LinkButton href="/settings" variant="primary">Open settings</LinkButton>}>

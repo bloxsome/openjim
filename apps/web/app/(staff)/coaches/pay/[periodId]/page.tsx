@@ -212,7 +212,10 @@ export default function PayPeriodPage() {
       {dialog === 'correct' && (
         <CorrectionDialog
           report={load.data}
-          onClose={() => setDialog(undefined)}
+          onClose={() => {
+            setDialog(undefined);
+            load.reload();
+          }}
           onDone={(report) => {
             load.set(report);
             setDialog(undefined);

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   api,
+  errorCode,
   failure,
   type BillingSettings,
   type ClassCoach,
@@ -709,7 +710,7 @@ function BuyForm({
         const result = await api.POST('/v1/my/orgs/{orgId}/subscriptions', {
           params: { path: { orgId } },
           body: {
-            requestId: request.idFor(`${plan.id}/${startsOn}`),
+            requestId: request.idFor(),
             planId: plan.id,
             payment: { type: 'method', paymentMethodId: String(form.get('paymentMethodId')) },
             ...(plan.kind === 'recurring' && startsOn ? { startsOn } : {}),
@@ -719,6 +720,8 @@ function BuyForm({
         const message = failure(result, 'Could not complete the purchase');
         if (message) {
           onAttempted();
+          // This form cannot be closed and opened again.
+          if (errorCode(result.error) === 'already_sent') return `${message}. Reload this page to buy something else.`;
           return message;
         }
         setBought(plan.name);

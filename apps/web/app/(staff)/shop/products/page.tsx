@@ -139,8 +139,8 @@ export default function ProductsPage() {
         </Modal>
       )}
       {stocking && (
-        <Modal title={`Stock of ${stocking.name}`} onClose={() => setStocking(undefined)}>
-          <StockForm product={stocking} places={places} onCancel={() => setStocking(undefined)} onDone={close} />
+        <Modal title={`Stock of ${stocking.name}`} onClose={close}>
+          <StockForm product={stocking} places={places} onCancel={close} onDone={close} />
         </Modal>
       )}
       {sorting && (

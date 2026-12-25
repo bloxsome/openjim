@@ -8,7 +8,7 @@ import { classSeries, classSeriesAssistants, classSessions, locations } from '..
 import { emit } from '../events/outbox.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { addDays, zonedTimeToUtc } from '../lib/time.js';
-import { classAccess } from './eligibility.js';
+import { classAccess, lockMembershipsOf } from './eligibility.js';
 import { coachesOfSeries, everyone, forStaff, refuseAppointmentClash, sameCoaches, setSeriesCoaches } from './coaching/assignments.js';
 import { promoteWaitlist, roster } from './attendance.service.js';
 import {
@@ -88,6 +88,8 @@ export const scheduleRoutes =
         const body = req.body;
         if (body.endsOn && body.endsOn < body.startsOn) throw badRequest('endsOn must not be before startsOn');
         const series = await db.withOrg(ctx.orgId, async (tx) => {
+          // Held so that its time zone does not change before the classes made in it can be seen.
+          await tx.select({ id: locations.id }).from(locations).where(eq(locations.id, body.locationId)).for('share');
           const location = await assertLocation(tx, body.locationId);
           await assertCoaches(tx, ctx.orgId, body.coachUserId, body.assistantUserIds);
           if (body.classTypeId) await assertClassTypes(tx, [body.classTypeId]);
@@ -173,6 +175,8 @@ export const scheduleRoutes =
             : series!.endsOn
               ? zonedTimeToUtc(addDays(series!.endsOn, 1), '00:00', location!.timezone)
               : undefined;
+          // Locked once for all of them: class by class, their order would again depend on who booked what.
+          if (cancelFrom || body.capacity !== undefined) await lockMembershipsOf(tx, (await lockUpcomingSessionsOfSeries(tx, series!.id, now)).map((s) => s.id));
           if (cancelFrom) {
             for (const session of await lockUpcomingSessionsOfSeries(tx, series!.id, now, cancelFrom)) {
               await cancelSession(tx, session, now);

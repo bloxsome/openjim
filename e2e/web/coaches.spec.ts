@@ -1,8 +1,8 @@
 import { ok } from '../support/gym.ts';
 import { expectSent } from '../support/outbox.ts';
-import { expect, expectNoSidewaysScroll, test } from '../support/test.ts';
+import { expect, expectNoSidewaysScroll, loseNextAnswer, test } from '../support/test.ts';
 import { inDays, wallClock } from '../support/time.ts';
-import { dialog } from '../support/web.ts';
+import { alert, dialog } from '../support/web.ts';
 
 const day = (n: number) => wallClock(inDays(n)).date;
 
@@ -128,7 +128,14 @@ test('a pay period is corrected, closed and exported, and coaches cannot open it
   await dialog(owner).getByLabel('Coach', { exact: true }).selectOption({ label: 'Ann Archer' });
   await dialog(owner).getByLabel('Amount').fill('5.25');
   await dialog(owner).getByLabel('Reason').fill('Set up the hall');
+  await loseNextAnswer(owner, '/orgs/*/pay-periods/*/corrections');
   await dialog(owner).getByRole('button', { name: 'Add correction' }).click();
+  await expect(alert(dialog(owner))).toContainText('Could not reach the server');
+  await dialog(owner).getByLabel('Amount').fill('52.50');
+  await dialog(owner).getByRole('button', { name: 'Add correction' }).click();
+  await expect(alert(dialog(owner))).toContainText('We already received this, with different details');
+  // Closing it shows what was saved.
+  await dialog(owner).getByRole('button', { name: 'Cancel' }).click();
   await expect(owner.getByRole('cell', { name: '$5.25' }).first()).toBeVisible();
   await owner.getByRole('button', { name: 'Close period' }).click();
   await dialog(owner).getByRole('button', { name: 'Close period' }).click();

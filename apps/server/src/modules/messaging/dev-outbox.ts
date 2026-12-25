@@ -1,9 +1,8 @@
 import { FakeEmailProvider, FakeSmsProvider } from '@openjim/provider-kit';
 import type { FastifyPluginAsync } from 'fastify';
 import type { AppDeps } from '../../app.js';
+import { isLocal } from '../../config.js';
 import { escapeHtml } from './render.js';
-
-const isLocal = (url: string) => ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname);
 
 /**
  * Development only: a page showing what the fake providers "sent", so a

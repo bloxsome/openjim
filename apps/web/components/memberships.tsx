@@ -90,7 +90,7 @@ function BookingChoice({ bookings }: { bookings: HoldPreview['bookings'] }) {
   if (!bookings.length) return null;
   const one = bookings.length === 1;
   return (
-    <fieldset className="space-y-2 rounded-md border border-border p-3">
+    <fieldset className="space-y-2 rounded-control border border-border p-3">
       <legend className="px-1 text-sm font-medium">{one ? 'One booking in this time' : `${bookings.length} bookings in this time`}</legend>
       <BookingList bookings={bookings} />
       <Select label={one ? 'What happens to it' : 'What happens to them'} name="bookings" required defaultValue="" hint="The membership does not pay for a visit while it is on hold. Someone who keeps a booking needs another way to pay for it.">
@@ -148,7 +148,7 @@ export function HoldDialog({ orgId, sub, member, onClose, onDone }: { orgId: str
           const note = text(form, 'note');
           const bookings = chosenBookings(form);
           const body = {
-            requestId: request.idFor(`${startsOn}/${endsOn}/${bookings}/${waiveFee}`),
+            requestId: request.idFor(),
             startsOn,
             reason: String(form.get('reason')) as NonNullable<Hold['reason']>,
             ...(endsOn ? { endsOn } : {}),
@@ -331,7 +331,7 @@ export function StaffHoldActions({ orgId, sub, onChanged }: { orgId: string; sub
           </ActionButton>
         </>
       )}
-      {dialog === 'new' && <HoldDialog orgId={orgId} sub={sub} onClose={close} onDone={done} />}
+      {dialog === 'new' && <HoldDialog orgId={orgId} sub={sub} onClose={done} onDone={done} />}
       {dialog === 'end' && <ChangeEndDialog orgId={orgId} sub={sub} hold={hold!} onClose={close} onDone={done} />}
       {dialog === 'approve' && <ApproveDialog orgId={orgId} sub={sub} hold={hold!} onClose={close} onDone={done} />}
     </>
@@ -341,6 +341,7 @@ export function StaffHoldActions({ orgId, sub, onChanged }: { orgId: string; sub
 /** What a member can do about a hold on their own membership. */
 export function MemberHoldActions({ orgId, sub, settings, onChanged }: { orgId: string; sub: Subscription; settings: BillingSettings | undefined; onChanged: () => void }) {
   const [asking, setAsking] = useState(false);
+  const done = () => (setAsking(false), onChanged());
   const { hold } = sub;
   if (!settings || settings.memberHolds === 'off') return null;
   if (!hold) {
@@ -349,7 +350,7 @@ export function MemberHoldActions({ orgId, sub, settings, onChanged }: { orgId: 
         <Button small variant="secondary" onClick={() => setAsking(true)}>
           {settings.memberHolds === 'request' ? 'Ask for a hold' : 'Put on hold'}
         </Button>
-        {asking && <HoldDialog orgId={orgId} sub={sub} member={settings} onClose={() => setAsking(false)} onDone={() => (setAsking(false), onChanged())} />}
+        {asking && <HoldDialog orgId={orgId} sub={sub} member={settings} onClose={done} onDone={done} />}
       </>
     );
   }
@@ -580,7 +581,7 @@ function SwitchDialog({
         <ErrorNote>{preview.error}</ErrorNote>
         {!quote && !preview.error && <Loading />}
         {quote && (
-          <div className="space-y-3 rounded-md border border-border p-3 text-sm" data-testid="switch-preview">
+          <div className="space-y-3 rounded-control border border-border p-3 text-sm" data-testid="switch-preview">
             <dl className="space-y-1">
               {quote.lines.map((line) => (
                 <PreviewLine key={line.description} label={line.description} value={money(line.amount)} />

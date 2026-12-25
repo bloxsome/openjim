@@ -329,6 +329,7 @@ function ProviderCard() {
 function RolesCard() {
   const { orgId, can, reloadMe } = useStaff();
   const manage = can('role.manage');
+  const outranks = useOutranks();
   const [dialog, setDialog] = useState<'new' | Role>();
   const roles = useLoad<Role[]>(() => api.GET('/v1/orgs/{orgId}/roles', { params: { path: { orgId } } }), [orgId]);
   const catalogue = useLoad<PermissionInfo[]>(() => api.GET('/v1/permissions'), []);
@@ -378,9 +379,11 @@ function RolesCard() {
               </div>
               {manage && !role.isOwner && (
                 <span className="flex flex-wrap gap-2">
-                  <Button small variant="secondary" onClick={() => setDialog(role)}>
-                    Edit
-                  </Button>
+                  {outranks(role) && (
+                    <Button small variant="secondary" onClick={() => setDialog(role)}>
+                      Edit
+                    </Button>
+                  )}
                   <ActionButton
                     variant="danger"
                     confirm={{
@@ -420,6 +423,12 @@ function RolesCard() {
       )}
     </Card>
   );
+}
+
+/** Whether the signed-in person holds all that a role grants. The API lets only them change it, or whoever has it. */
+function useOutranks() {
+  const { can, membership } = useStaff();
+  return (role: Role | undefined) => membership.role.isOwner || (role !== undefined && !role.isOwner && role.permissions.every(can));
 }
 
 function RoleForm({ role, catalogue, onCancel, onDone }: { role?: Role; catalogue: PermissionInfo[]; onCancel: () => void; onDone: () => void }) {
@@ -475,7 +484,8 @@ function StaffCard() {
   const manage = can('member.manage');
   const members = useLoad<OrgMember[]>(allowed ? () => api.GET('/v1/orgs/{orgId}/members', { params: { path: { orgId } } }) : null, [orgId, allowed]);
   const roles = useLoad<Role[]>(() => api.GET('/v1/orgs/{orgId}/roles', { params: { path: { orgId } } }), [orgId]);
-  const roleName = new Map((roles.data ?? []).map((r) => [r.id, r.name]));
+  const roleOf = new Map((roles.data ?? []).map((r) => [r.id, r]));
+  const outranks = useOutranks();
 
   if (!allowed) return null;
 
@@ -504,7 +514,7 @@ function StaffCard() {
               </Td>
               <Td className="hidden sm:table-cell">{member.user.email}</Td>
               <Td>
-                {manage ? (
+                {manage && outranks(roleOf.get(member.roleId)) ? (
                   <RoleChanger
                     member={member}
                     roles={roles.data!}
@@ -514,12 +524,12 @@ function StaffCard() {
                     }}
                   />
                 ) : (
-                  (roleName.get(member.roleId) ?? '—')
+                  (roleOf.get(member.roleId)?.name ?? '—')
                 )}
               </Td>
               {manage && (
                 <Td>
-                  {member.user.id !== me.user.id && (
+                  {member.user.id !== me.user.id && outranks(roleOf.get(member.roleId)) && (
                     <ActionButton
                       confirm={{
                         title: `Take ${member.user.name} off the staff?`,

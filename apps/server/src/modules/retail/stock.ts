@@ -4,7 +4,7 @@ import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
 import { invoices, locations, products, productVariants, saleReturns, sales, stockMovements, users } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
-import { badRequest, conflict, notFound } from '../../lib/errors.js';
+import { alreadySent, badRequest, conflict, notFound } from '../../lib/errors.js';
 import type { InvoiceRow } from '../billing/invoices.js';
 import { assertLocation } from '../schedule.service.js';
 
@@ -119,36 +119,44 @@ export async function undoReturn(tx: Tx, refund: { id: string; orgId: string }):
 
 // By hand ------------------------------------------------------------------------
 
-export async function changeStock(tx: Tx, orgId: string, userId: string, change: z.infer<typeof api.StockChangeBody>): Promise<void> {
+type StockChange = z.infer<typeof api.StockChangeBody>;
+
+/** The movements a change by hand comes to. */
+function movesOf(change: StockChange) {
+  const { locationId } = change;
+  if (change.kind === 'adjust') return [{ kind: 'adjusted' as const, variantId: change.variantId, locationId, quantity: change.quantity }];
+  if (change.kind === 'receive') return change.lines.map((line) => ({ ...line, kind: 'received' as const, locationId }));
+  return change.lines.flatMap(({ variantId, quantity }) => [
+    { kind: 'transferred' as const, variantId, locationId, quantity: -quantity },
+    { kind: 'transferred' as const, variantId, locationId: change.toLocationId, quantity },
+  ]);
+}
+
+/** Movements as one text, whatever order they come in, to tell whether two changes are the same. */
+const inWords = (moves: Pick<Move, 'kind' | 'variantId' | 'locationId' | 'quantity' | 'reason'>[]): string =>
+  JSON.stringify(moves.map((m) => [m.kind, m.variantId, m.locationId, m.quantity, m.reason ?? null].join(' ')).sort());
+
+export async function changeStock(tx: Tx, orgId: string, userId: string, change: StockChange): Promise<void> {
   const { requestId, locationId } = change;
+  const moves = movesOf(change).map((m) => ({ ...m, requestId, byUserId: userId, reason: change.reason ?? null }));
   // Held until this is committed, so that the same request sent twice at once is seen the second time.
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${requestId}, 0))`);
-  const [repeated] = await tx.select({ id: stockMovements.id }).from(stockMovements).where(eq(stockMovements.requestId, requestId)).limit(1);
-  if (repeated) return;
+  const earlier = await tx.select().from(stockMovements).where(eq(stockMovements.requestId, requestId));
+  if (earlier.length) {
+    if (inWords(earlier) !== inWords(moves)) throw alreadySent();
+    return;
+  }
 
   await assertLocation(tx, locationId);
-  const lines = change.kind === 'adjust' ? [{ variantId: change.variantId, quantity: change.quantity }] : change.lines;
-  const variantIds = lines.map((l) => l.variantId);
+  const variantIds = change.kind === 'adjust' ? [change.variantId] : change.lines.map((l) => l.variantId);
   if (new Set(variantIds).size !== variantIds.length) throw badRequest('Each product can be listed once');
   const uncounted = (await lockVariants(tx, variantIds)).find((r) => !r.product.trackStock);
   if (uncounted) throw conflict(`The stock of ${uncounted.product.name} is not counted`);
-  const common = { requestId, byUserId: userId, reason: change.reason ?? null };
   if (change.kind === 'transfer') {
-    const { toLocationId } = change;
-    if (toLocationId === locationId) throw badRequest('Choose two different locations');
-    await assertLocation(tx, toLocationId);
-    await moveStock(
-      tx,
-      orgId,
-      lines.flatMap(({ variantId, quantity }) => [
-        { ...common, kind: 'transferred', variantId, locationId, quantity: -quantity },
-        { ...common, kind: 'transferred', variantId, locationId: toLocationId, quantity },
-      ]),
-    );
-    return;
+    if (change.toLocationId === locationId) throw badRequest('Choose two different locations');
+    await assertLocation(tx, change.toLocationId);
   }
-  const kind = change.kind === 'receive' ? 'received' : 'adjusted';
-  await moveStock(tx, orgId, lines.map((line) => ({ ...common, ...line, kind, locationId })));
+  await moveStock(tx, orgId, moves);
 }
 
 /** The ledger, newest first. */

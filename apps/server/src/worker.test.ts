@@ -79,6 +79,51 @@ describe('worker', () => {
     expect(attempts).toBe(2);
   }, 30_000);
 
+  it('handles the events around one that keeps failing once, and logs every failure until it gives up', async () => {
+    const received: string[] = [];
+    const subscriber = collector(received, (event) => {
+      if ((event.payload as { name: string }).name === 'Poison') throw new Error('always fails');
+    });
+    const worker = await start({ subscribers: [subscriber] });
+    const names = Array.from({ length: 20 }, (_, i) => `Name ${i}`);
+    for (const name of [...names.slice(0, 10), 'Poison', ...names.slice(10)]) await rename(name);
+    await worker.relayNow();
+    await expect.poll(() => received.length, soon).toBeGreaterThanOrEqual(names.length);
+    const failure = (attempt: number) => ({
+      err: new Error('always fails'),
+      subscriber: subscriber.name,
+      eventId: expect.any(String),
+      type: 'org.updated',
+      orgId,
+      attempt,
+    });
+    await expect.poll(() => log.error.mock.calls, soon).toEqual([[failure(1), 'event not handled, will try again']]);
+
+    // Its last retry, now instead of hours later.
+    const queue = `events.${subscriber.name}`;
+    const jobs = async (state: string) => (await db.pool.query('select 1 from pgboss.job where name = $1 and state = $2', [queue, state])).rowCount;
+    await expect.poll(() => jobs('retry'), soon).toBe(1);
+    await db.pool.query("update pgboss.job set retry_limit = 1, start_after = now() where name = $1 and state = 'retry'", [queue]);
+    await expect.poll(() => log.error.mock.calls[1], soon).toEqual([failure(2), 'event not handled, giving up']);
+    await expect.poll(() => jobs('failed'), soon).toBe(1);
+    expect([...received].sort()).toEqual([...names].sort());
+  }, 30_000);
+
+  it('tries for over an hour, also in a queue that an earlier version made', async () => {
+    const subscriber = collector([], () => {
+      throw new Error('not now');
+    });
+    const queue = `events.${subscriber.name}`;
+    await (await start({ subscribers: [subscriber] })).stop();
+    workers = [];
+    await db.pool.query('update pgboss.queue set retry_limit = 5 where name = $1', [queue]);
+    const worker = await start({ subscribers: [subscriber] });
+    await rename('Late');
+    await worker.relayNow();
+    const { rows } = await db.pool.query('select retry_limit, retry_backoff from pgboss.job where name = $1', [queue]);
+    expect(rows).toEqual([{ retry_limit: 12, retry_backoff: true }]);
+  }, 30_000);
+
   it('keeps events when they cannot be queued', async () => {
     const worker = await start({ subscribers: [collector([])] });
     await worker.stop();

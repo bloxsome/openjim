@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { api, failure } from '@/lib/api';
 import { Card, Field, Form } from '../ui';
 import { TextLink } from '@/components/account';
@@ -8,6 +9,11 @@ import { AuthFrame } from '@/components/auth-frame';
 
 export default function LoginPage() {
   const router = useRouter();
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    // Unanswered, the link stays: the server refuses by itself.
+    void api.GET('/v1/auth/registration').then(({ data }) => setClosed(data?.open === false), () => undefined);
+  }, []);
 
   async function onSubmit(form: FormData) {
     const result = await api.POST('/v1/auth/login', {
@@ -29,12 +35,14 @@ export default function LoginPage() {
             <dt className="font-semibold text-text">Joining a gym as a member?</dt>
             <dd>Use the join link your gym gave you. It makes your account.</dd>
           </div>
-          <div className="py-3">
-            <dt className="font-semibold text-text">Running a gym?</dt>
-            <dd>
-              <TextLink href="/register">Set up your gym</TextLink> to take bookings and payments with OpenJim.
-            </dd>
-          </div>
+          {closed ? null : (
+            <div className="py-3">
+              <dt className="font-semibold text-text">Running a gym?</dt>
+              <dd>
+                <TextLink href="/register">Set up your gym</TextLink> to take bookings and payments with OpenJim.
+              </dd>
+            </div>
+          )}
         </dl>
       }
     >
