@@ -1,7 +1,7 @@
 import { memberCode } from '@openjim/checkin-code';
-import { Gym, ok, PASSWORD, unique } from '../support/gym.ts';
+import { Gym, ok, unique } from '../support/gym.ts';
 import { openPhone, type Phone } from '../support/phone.ts';
-import { addClassWithWorkout, addCoachedClass, askForCover, holdUpToCamera } from '../support/staff.ts';
+import { addClassWithWorkout, askForCover, holdUpToCamera } from '../support/staff.ts';
 import { expect, expectNoSidewaysScroll, loseNextAnswer, test } from '../support/test.ts';
 import { clockTime, inDays, inMinutes, wallClock, ZONE } from '../support/time.ts';
 
@@ -60,15 +60,13 @@ test('staff of two gyms work at one at a time', async ({ open, gym }) => {
 test('a coach signs in, sees today’s classes and checks a member in, past a refusal with a reason', async ({ open, gym }) => {
   const { id: locationId } = await gym.addLocation();
   const alex = await gym.addCoach('Alex Coach');
-  const session = await addCoachedClass(gym, locationId, 'Lunch HIIT', inMinutes(20), alex.userId);
+  const session = await gym.addClass(locationId, 'Lunch HIIT', inMinutes(20), 8, alex.userId);
   await gym.addClass(locationId, 'Yoga Flow', inMinutes(40));
   await gym.addClass(locationId, 'Tomorrow’s class', inDays(1));
   const [bob, cara] = [await gym.addPerson('Bob', 'Signed'), await gym.addPerson('Cara', 'Unsigned')];
   await gym.book(session.id, bob.id);
   const phone = await openPhone(open);
-  await phone.field('Email').fill(alex.email);
-  await phone.field('Password').fill(PASSWORD);
-  await phone.button('Sign in').click();
+  await phone.signIn(alex.email);
   await expect(phone.button(/^Lunch HIIT,.*1 of 8 booked/)).toBeVisible();
   await expect(phone.button(/^Yoga Flow,/)).toBeHidden();
   await phone.radio('All classes').click();
@@ -182,8 +180,8 @@ test('without leave to use the camera, typing a card number still works', async 
 test('a coach takes a colleague’s class; one that was taken meanwhile is said to be gone', async ({ open, gym }) => {
   const { id: locationId } = await gym.addLocation();
   const [alex, blair, casey] = [await gym.addCoach('Alex Away'), await gym.addCoach('Blair Backup'), await gym.addCoach('Casey Quick')];
-  const first = await addCoachedClass(gym, locationId, 'Morning Strength', inDays(1), alex.userId);
-  const second = await addCoachedClass(gym, locationId, 'Evening Strength', inDays(2), alex.userId);
+  const first = await gym.addClass(locationId, 'Morning Strength', inDays(1), 8, alex.userId);
+  const second = await gym.addClass(locationId, 'Evening Strength', inDays(2), 8, alex.userId);
   await askForCover(gym, alex, first.id, 'Dentist');
   const lost = await askForCover(gym, alex, second.id, 'Still the dentist');
   const phone = await openPhone(open, blair);
@@ -203,7 +201,7 @@ test('a coach takes a colleague’s class; one that was taken meanwhile is said 
 test('a coach declines to cover', async ({ open, gym }) => {
   const { id: locationId } = await gym.addLocation();
   const [alex, blair] = [await gym.addCoach('Alex Away'), await gym.addCoach('Blair Backup')];
-  const cover = await askForCover(gym, alex, (await addCoachedClass(gym, locationId, 'Morning Strength', inDays(1), alex.userId)).id, 'Dentist');
+  const cover = await askForCover(gym, alex, (await gym.addClass(locationId, 'Morning Strength', inDays(1), 8, alex.userId)).id, 'Dentist');
   const phone = await openPhone(open, blair, '/staff/classes');
   await phone.button('I cannot take Morning Strength').click();
   await expect(phone.text('Can you cover?')).toBeHidden();

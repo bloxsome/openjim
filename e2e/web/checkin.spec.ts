@@ -1,7 +1,7 @@
 import { ok, PASSWORD, type Gym } from '../support/gym.ts';
 import { expect, expectNoSidewaysScroll, test } from '../support/test.ts';
 import { inMinutes } from '../support/time.ts';
-import { alert, dialog, item, scan } from '../support/web.ts';
+import { alert, dialog, item, PHONE, scan } from '../support/web.ts';
 
 const joined = async (gym: Gym, first: string, last: string) => {
   const member = await gym.addMember(first, last);
@@ -134,7 +134,7 @@ test('a member scans the poster, signs in and checks in; the member page asks fo
   const poster = (await owner.getByTestId('poster-code').innerText()).replace(/\s/g, '');
 
   const phone = await open();
-  await phone.setViewportSize({ width: 390, height: 844 });
+  await phone.setViewportSize(PHONE);
   await phone.goto(`/check-in#${poster}`);
   await phone.getByLabel('Email').fill(finn.email);
   await phone.getByLabel('Password', { exact: true }).fill(PASSWORD);

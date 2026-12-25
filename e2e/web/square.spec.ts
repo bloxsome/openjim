@@ -1,7 +1,7 @@
 import { API } from '../support/env.ts';
 import { blockSquareFieldsOnce, CARDS, serveSquareFields, SQUARE, squareCalls } from '../support/square.ts';
 import { chooseOption, expect, expectNoSidewaysScroll, test } from '../support/test.ts';
-import { alert, item } from '../support/web.ts';
+import { alert, item, PHONE } from '../support/web.ts';
 
 test('a gym connects Square: the webhook address comes first, mistakes are explained, keys are not shown again', async ({ owner, gym }) => {
   await owner.goto('/settings');
@@ -26,7 +26,7 @@ test('a gym connects Square: the webhook address comes first, mistakes are expla
   await expect(owner.getByText('These are test keys: Square moves no real money.')).toBeVisible();
   await expect(keys).toContainText('Must be registered at Square');
   await expect(owner.getByText(SQUARE.accessToken)).toHaveCount(0);
-  await owner.setViewportSize({ width: 390, height: 844 });
+  await owner.setViewportSize(PHONE);
   await expectNoSidewaysScroll(owner);
 });
 
@@ -35,7 +35,7 @@ test('a member saves a card in Square’s fields and pays with it', async ({ ope
   await gym.addPack('2-class pack', 2);
   const mia = await gym.addMember('Mia', 'Member');
   const page = await open(mia);
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize(PHONE);
   await serveSquareFields(page);
   await blockSquareFieldsOnce(page);
   await page.goto('/member');

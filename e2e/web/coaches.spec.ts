@@ -1,10 +1,8 @@
 import { ok } from '../support/gym.ts';
 import { expectSent } from '../support/outbox.ts';
 import { expect, expectNoSidewaysScroll, test } from '../support/test.ts';
-import { inDays, wallClock } from '../support/time.ts';
-import { dialog } from '../support/web.ts';
-
-const day = (n: number) => wallClock(inDays(n)).date;
+import { dateIn, inDays } from '../support/time.ts';
+import { dialog, PHONE } from '../support/web.ts';
 
 test('the owner sets up a coach, sees which class needs one and assigns against a warning', async ({ owner, gym }) => {
   const { id: locationId } = await gym.addLocation('Main Street');
@@ -19,13 +17,13 @@ test('the owner sets up a coach, sees which class needs one and assigns against 
   await expect(owner.getByText('Profile saved.')).toBeVisible();
   await owner.getByRole('button', { name: 'Add a qualification' }).click();
   await owner.getByLabel('Name', { exact: true }).fill('First aid');
-  await owner.getByLabel('Valid until (optional)').fill(day(1));
+  await owner.getByLabel('Valid until (optional)').fill(dateIn(1));
   await owner.getByRole('button', { name: 'Save qualifications' }).click();
   await expect(owner.getByText('Qualifications saved.')).toBeVisible();
   await owner.getByRole('button', { name: 'Add a rate' }).click();
   await owner.getByLabel('Amount').fill('45.50');
   await owner.getByLabel('Paid').selectOption('hour');
-  await owner.getByLabel('From', { exact: true }).fill(day(-60));
+  await owner.getByLabel('From', { exact: true }).fill(dateIn(-60));
   await owner.getByRole('button', { name: 'Add rate' }).click();
   await expect(owner.getByRole('cell', { name: '$45.50 per hour' })).toBeVisible();
   await owner.getByRole('button', { name: 'Change Monday at Main Street' }).click();
@@ -57,7 +55,7 @@ test('a coach asks for cover on a phone; the first colleague to accept gets the 
 
   const phone = async (who: typeof ann, path: string) => {
     const page = await open(who);
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize(PHONE);
     await page.goto(path);
     return page;
   };
@@ -95,8 +93,8 @@ test('time off is asked for, approved with cover, and the calendar address stops
   await a.goto('/coaching');
   await a.getByRole('tab', { name: 'Hours and time off' }).click();
   await a.getByRole('button', { name: 'Ask for time off' }).click();
-  await a.getByLabel('First day').fill(day(4));
-  await a.getByLabel('Last day').fill(day(5));
+  await a.getByLabel('First day').fill(dateIn(4));
+  await a.getByLabel('Last day').fill(dateIn(5));
   await a.getByRole('button', { name: 'Send request' }).click();
   await expect(a.getByText('Waiting for an answer')).toBeVisible();
 
@@ -120,8 +118,8 @@ test('a pay period is corrected, closed and exported, and coaches cannot open it
   const ann = await gym.addCoach('Ann Archer');
   await owner.goto('/coaches?tab=pay');
   await owner.getByRole('button', { name: 'New period' }).click();
-  await owner.getByLabel('First day').fill(day(-10));
-  await owner.getByLabel('Last day').fill(day(-1));
+  await owner.getByLabel('First day').fill(dateIn(-10));
+  await owner.getByLabel('Last day').fill(dateIn(-1));
   await owner.getByRole('button', { name: 'Create period' }).click();
   await owner.getByRole('list', { name: 'Pay periods' }).getByRole('link').click();
   await owner.getByRole('button', { name: 'Add a correction' }).click();

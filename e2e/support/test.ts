@@ -31,13 +31,15 @@ class Problems {
   }
 }
 
+/** Opens a browser of its own, signed in as `who` or signed out, where the gyms are or in another zone. */
+export type Open = (who?: Actor, timezoneId?: string) => Promise<Page>;
+
 interface Fixtures {
   /** Page errors, console errors and 5xx answers in any browser fail the test. */
   problems: Problems;
   /** A gym nobody else uses, with nothing in it but its owner. */
   gym: Gym;
-  /** Opens a browser of its own, signed in as `who` or signed out, where the gyms are or in another zone. */
-  open: (who?: Actor, timezoneId?: string) => Promise<Page>;
+  open: Open;
   /** The gym's owner, signed in. */
   owner: Page;
 }

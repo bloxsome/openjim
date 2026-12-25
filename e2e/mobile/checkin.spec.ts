@@ -1,4 +1,4 @@
-import { ok, PASSWORD } from '../support/gym.ts';
+import { ok } from '../support/gym.ts';
 import { openPhone } from '../support/phone.ts';
 import { expect, test } from '../support/test.ts';
 import { inMinutes } from '../support/time.ts';
@@ -42,9 +42,7 @@ test('the next person to sign in on a phone never gets the code of the one befor
   // Even one that was left behind is not shown to someone else.
   await phone.page.evaluate((key) => localStorage.setItem(key, JSON.stringify({ id: crypto.randomUUID(), secret: '00'.repeat(32), ahead: 0 })), `openjim.checkin.${gym.id}`);
   await phone.page.route('**/checkin-code', (route) => route.abort());
-  await phone.field('Email').fill(ben.email);
-  await phone.field('Password').fill(PASSWORD);
-  await phone.button('Sign in').click();
+  await phone.signIn(ben.email);
   await phone.tab('Check in').click();
   await expect(phone.text(/Could not reach the server/)).toBeVisible();
   await expect(phone.text(/New code in/)).toBeHidden();
@@ -77,10 +75,10 @@ test('the gym asks for the code on its poster, and can turn off check-in from ph
   const phone = await openPhone(open, mia, '/bookings');
   await phone.button('Check in to Rowing').click();
   await phone.field('Check-in code').fill('NOPE');
-  await phone.page.getByRole('button', { name: 'Check in to Rowing' }).filter({ visible: true }).last().click();
+  await phone.topButton('Check in to Rowing').click();
   await expect(phone.text(/not the check-in code/)).toBeVisible();
   await phone.field('Check-in code').fill(code);
-  await phone.page.getByRole('button', { name: 'Check in to Rowing' }).filter({ visible: true }).last().click();
+  await phone.topButton('Check in to Rowing').click();
   await expect(phone.text('You are checked in to Rowing.')).toBeVisible();
 
   // The link behind the poster's QR code.
@@ -92,9 +90,7 @@ test('the gym asks for the code on its poster, and can turn off check-in from ph
   // Someone who is signed out signs in first, and their code is still there.
   await gym.book((await gym.addClass(locationId, 'Yoga', inMinutes(19))).id, mia.personId);
   const signedOut = await openPhone(open, undefined, `/check-in-code?code=${code}`);
-  await signedOut.field('Email').fill(mia.email);
-  await signedOut.field('Password').fill(PASSWORD);
-  await signedOut.button('Sign in').click();
+  await signedOut.signIn(mia.email);
   await expect(signedOut.field('Check-in code')).toHaveValue(code);
 
   await gym.setCheckin({ appCheckin: 'off' });

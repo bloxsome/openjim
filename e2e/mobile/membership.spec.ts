@@ -1,18 +1,30 @@
-import { openPhone } from '../support/phone.ts';
-import { expect, loseNextAnswer, test } from '../support/test.ts';
+import { openPhone, type Phone } from '../support/phone.ts';
+import { expect, loseNextAnswer, test, type Open } from '../support/test.ts';
 import { Gym, ok, PASSWORD } from '../support/gym.ts';
-import { inDays, wallClock } from '../support/time.ts';
+import { dateIn, inDays } from '../support/time.ts';
 
-test('a declined card, then another one that pays for the pack', async ({ open, gym }) => {
+/** A new member at the checkout of a pack of two classes for $30.00. */
+async function buyingPack(open: Open, gym: Gym): Promise<Phone> {
   await gym.takePayments();
   await gym.addPack('2-class pack', 2, 3000);
   const phone = await openPhone(open, await gym.addMember());
   await phone.tab('Membership').click();
   await phone.button('Buy 2-class pack').click();
+  return phone;
+}
+
+/** At the checkout, by someone who has nothing saved to pay with yet. */
+async function saveFirstMethod(phone: Phone, label: string): Promise<void> {
+  // The screen below has a button of the same name until this one covers it.
+  await expect(phone.text(/^You have no saved payment method yet/)).toBeVisible();
+  await phone.topButton('Add payment method').click();
+  await phone.saveTestMethod(label);
+}
+
+test('a declined card, then another one that pays for the pack', async ({ open, gym }) => {
+  const phone = await buyingPack(open, gym);
   await expect(phone.text(/\$30\.00/)).toBeVisible();
-  await expect(phone.text('You have no saved payment method yet')).toBeVisible();
-  await phone.page.getByRole('button', { name: 'Add payment method' }).filter({ visible: true }).last().click();
-  await phone.saveTestMethod('Test card: always declined');
+  await saveFirstMethod(phone, 'Test card: always declined');
   await phone.button(/^Pay /).click();
   await expect(phone.text('Payment failed')).toBeVisible();
   await expect(phone.text(/The payment was declined/)).toBeVisible();
@@ -29,15 +41,8 @@ test('a declined card, then another one that pays for the pack', async ({ open, 
 });
 
 test('paying again after a lost answer buys the pack once', async ({ open, gym }) => {
-  await gym.takePayments();
-  await gym.addPack('2-class pack', 2, 3000);
-  const phone = await openPhone(open, await gym.addMember());
-  await phone.tab('Membership').click();
-  await phone.button('Buy 2-class pack').click();
-  // The screen below has a button of the same name until this one covers it.
-  await expect(phone.text(/^You have no saved payment method yet/)).toBeVisible();
-  await phone.page.getByRole('button', { name: 'Add payment method' }).filter({ visible: true }).last().click();
-  await phone.saveTestMethod('Test card: always succeeds');
+  const phone = await buyingPack(open, gym);
+  await saveFirstMethod(phone, 'Test card: always succeeds');
   await loseNextAnswer(phone.page, '/my/orgs/*/subscriptions');
   await phone.button(/^Pay /).click();
   await expect(phone.text(/Could not reach the server/)).toBeVisible();
@@ -112,7 +117,7 @@ test('ask for a hold, have it approved, and see when the membership renews then'
   const mia = await gym.addMember('Mia', 'Member');
   const { subscription } = await gym.sell(mia.personId, plan.id);
   const session = await gym.addClass(locationId, 'Yoga', inDays(3));
-  await ok(mia.api.POST('/v1/my/orgs/{orgId}/reservations', { params: { path: { orgId: gym.id } }, body: { sessionId: session.id } }));
+  await gym.reserve(mia, session.id);
   const phone = await openPhone(open, mia);
   await phone.tab('Membership').click();
   await phone.button('Ask for a hold').click();
@@ -148,11 +153,9 @@ test('buy a membership that starts later, at a gym that bills everyone on one da
   const phone = await openPhone(open, await gym.addMember());
   await phone.tab('Membership').click();
   await phone.button('Buy Monthly unlimited').click();
-  await expect(phone.text(/^You have no saved payment method yet/)).toBeVisible();
-  await phone.page.getByRole('button', { name: 'Add payment method' }).filter({ visible: true }).last().click();
-  await phone.saveTestMethod('Test card: always succeeds');
+  await saveFirstMethod(phone, 'Test card: always succeeds');
   // The first of a month at least ten days ahead: a whole month, whatever today is.
-  const first = `${wallClock(inDays(40)).date.slice(0, 7)}-01`;
+  const first = `${dateIn(40).slice(0, 7)}-01`;
   await phone.field('First day').fill(`${first.slice(0, 7)}-02`);
   await expect(phone.text(/for (2[78]|29|30) days/)).toBeVisible();
   await phone.field('First day').fill(first);
@@ -174,7 +177,7 @@ test('change the plan at the renewal, withdraw that, and change at once instead'
   await gym.addCard(mia.personId);
   await gym.sell(mia.personId, basic.id);
   const session = await gym.addClass(locationId, 'Yoga', inDays(3));
-  const booking = await ok(mia.api.POST('/v1/my/orgs/{orgId}/reservations', { params: { path: { orgId: gym.id } }, body: { sessionId: session.id } }));
+  const booking = await gym.reserve(mia, session.id);
 
   const phone = await openPhone(open, mia);
   await phone.tab('Membership').click();

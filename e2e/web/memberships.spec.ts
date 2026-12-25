@@ -1,9 +1,7 @@
 import { ok } from '../support/gym.ts';
 import { chooseOption, expect, expectNoSidewaysScroll, test } from '../support/test.ts';
-import { inDays, wallClock } from '../support/time.ts';
-import { dialog, item, row } from '../support/web.ts';
-
-const day = (n: number) => wallClock(inDays(n)).date;
+import { dateIn, inDays } from '../support/time.ts';
+import { dialog, item, PHONE, row, startSale } from '../support/web.ts';
 
 test('put a membership on hold with a fee, decide about its bookings, and end the hold', async ({ owner, gym }) => {
   const { id: locationId } = await gym.addLocation();
@@ -11,7 +9,7 @@ test('put a membership on hold with a fee, decide about its bookings, and end th
   const mia = await gym.addMember('Mia', 'Member');
   await gym.sell(mia.personId, plan.id);
   const session = await gym.addClass(locationId, 'Yoga', inDays(3));
-  await ok(mia.api.POST('/v1/my/orgs/{orgId}/reservations', { params: { path: { orgId: gym.id } }, body: { sessionId: session.id } }));
+  await gym.reserve(mia, session.id);
 
   await owner.goto('/plans');
   await row(owner, 'Monthly Unlimited').getByRole('button', { name: 'Edit' }).click();
@@ -22,7 +20,7 @@ test('put a membership on hold with a fee, decide about its bookings, and end th
   await owner.goto(`/people/${mia.personId}?tab=memberships`);
   const membership = row(owner, 'Monthly Unlimited');
   await membership.getByRole('button', { name: 'Put on hold' }).click();
-  await dialog(owner).getByLabel('Runs again on (optional)').fill(day(10));
+  await dialog(owner).getByLabel('Runs again on (optional)').fill(dateIn(10));
   await dialog(owner).getByLabel('Reason').selectOption('injury');
   await expect(dialog(owner).getByTestId('hold-effect')).toContainText('$10.00 is charged when the hold begins');
   await expect(dialog(owner).getByText('One booking in this time')).toBeVisible();
@@ -38,7 +36,7 @@ test('put a membership on hold with a fee, decide about its bookings, and end th
   await expect(row(owner, 'Monthly Unlimited: hold fee')).toContainText('$10.00');
   await held.getByRole('link', { name: 'Mia Member' }).click();
   await membership.getByRole('button', { name: 'Change hold' }).click();
-  await dialog(owner).getByLabel('Runs again on (optional)').fill(day(20));
+  await dialog(owner).getByLabel('Runs again on (optional)').fill(dateIn(20));
   await expect(dialog(owner).getByTestId('hold-effect')).toContainText('$10.00');
   await dialog(owner).getByRole('button', { name: 'Save' }).click();
   await expect(dialog(owner)).toBeHidden();
@@ -59,12 +57,12 @@ test('a member asks for a hold on a phone, and staff approve it', async ({ owner
   await gym.sell(mia.personId, plan.id);
 
   const page = await open(mia);
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize(PHONE);
   await page.goto('/member');
   await page.getByRole('button', { name: 'Ask for a hold' }).click();
   await expect(dialog(page).getByRole('button', { name: 'Send request' })).toBeDisabled();
-  await dialog(page).getByLabel('First day on hold').fill(day(2));
-  await dialog(page).getByLabel('Runs again on').fill(day(12));
+  await dialog(page).getByLabel('First day on hold').fill(dateIn(2));
+  await dialog(page).getByLabel('Runs again on').fill(dateIn(12));
   await dialog(page).getByLabel('Message to the gym (optional)').fill('Off to the sea');
   await expect(dialog(page).getByTestId('hold-effect')).toContainText('then runs until');
   await dialog(page).getByRole('button', { name: 'Send request' }).click();
@@ -110,7 +108,7 @@ test('change the plan now for the exact amount shown, and at the renewal', async
   await expect(preview).toContainText(/To pay on .*\$60\.00/);
   await dialog(owner).getByRole('button', { name: 'Change plan', exact: true }).click();
   await expect(row(owner, 'Plus')).toContainText('Changes to Basic when it renews');
-  await owner.setViewportSize({ width: 390, height: 844 });
+  await owner.setViewportSize(PHONE);
   await expectNoSidewaysScroll(owner);
   await row(owner, 'Plus').getByRole('button', { name: 'Call off change' }).click();
   await dialog(owner).getByRole('button', { name: 'Keep Plus' }).click();
@@ -123,9 +121,8 @@ test('sell a membership that starts later at a gym with one billing day', async 
   await gym.addMonthlyPlan('Monthly Unlimited', 31_000);
   const { id } = await gym.addPerson('Robin', 'Regular');
   await owner.goto(`/people/${id}?tab=memberships`);
-  await owner.getByRole('button', { name: 'Sell a plan' }).click();
-  await chooseOption(dialog(owner).getByLabel('Plan'), 'Monthly Unlimited');
-  const month = wallClock(inDays(40)).date.slice(0, 7);
+  await startSale(owner, 'Monthly Unlimited');
+  const month = dateIn(40).slice(0, 7);
   await dialog(owner).getByLabel('First day').fill(`${month}-02`);
   await expect(dialog(owner).getByTestId('first-charge')).toContainText(/covers (2[78]|29|30) days/);
   await dialog(owner).getByLabel('First day').fill(`${month}-01`);
@@ -146,7 +143,7 @@ test('members change their own plan as the gym allows, and staff see who did', a
   await gym.addCard(mia.personId);
   await gym.sell(mia.personId, basic.id);
   const session = await gym.addClass(locationId, 'Rowing', inDays(3));
-  await ok(mia.api.POST('/v1/my/orgs/{orgId}/reservations', { params: { path: { orgId: gym.id } }, body: { sessionId: session.id } }));
+  await gym.reserve(mia, session.id);
   const page = await open(mia);
   await page.goto('/member');
   const membership = item(page, 'Basic').first();
@@ -178,7 +175,7 @@ test('members change their own plan as the gym allows, and staff see who did', a
   await expect(page.getByText(/Changes to Yoga Plus/)).toHaveCount(0);
 
   // At once, on a phone: the booking that the new plan does not pay for goes first.
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize(PHONE);
   await page.getByRole('button', { name: 'Change plan' }).click();
   await dialog(page).getByLabel('When').selectOption('now');
   await expect(dialog(page).getByText(/^Yoga Plus does not pay for this booking/)).toBeVisible();

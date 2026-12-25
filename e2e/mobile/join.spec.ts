@@ -44,9 +44,7 @@ test('join from a pasted link, sign the waiver, and land on the schedule', async
 test('sign out, a wrong password, and sign in again', async ({ open, gym }) => {
   const member = await gym.addMember();
   const phone = await openPhone(open);
-  await phone.field('Email').fill(member.email);
-  await phone.field('Password').fill('wrong-password-1');
-  await phone.button('Sign in').click();
+  await phone.signIn(member.email, 'wrong-password-1');
   await expect(phone.text('Incorrect email or password')).toBeVisible();
   await phone.field('Password').fill(PASSWORD);
   await phone.button('Sign in').click();

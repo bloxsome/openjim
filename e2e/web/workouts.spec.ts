@@ -1,7 +1,7 @@
 import { ok } from '../support/gym.ts';
 import { expect, expectNoSidewaysScroll, test } from '../support/test.ts';
-import { inDays, inMinutes, wallClock } from '../support/time.ts';
-import { alert, dialog } from '../support/web.ts';
+import { dateIn, inMinutes, wallClock } from '../support/time.ts';
+import { alert, dialog, PHONE } from '../support/web.ts';
 
 test('write a workout, publish it, log results and see who is ahead', async ({ owner, open, gym }) => {
   await gym.addLocation();
@@ -62,7 +62,7 @@ test('write a workout, publish it, log results and see who is ahead', async ({ o
   await dialog(member).getByText('Rx', { exact: true }).click();
   await dialog(member).getByRole('button', { name: 'Save result' }).click();
   await expect(conditioning.getByText('4:05')).toBeVisible();
-  await member.setViewportSize({ width: 390, height: 844 });
+  await member.setViewportSize(PHONE);
   await expectNoSidewaysScroll(member);
 
   await conditioning.getByRole('button', { name: 'Leaderboard' }).click();
@@ -82,19 +82,12 @@ test('write a workout, publish it, log results and see who is ahead', async ({ o
 
 test('a coach enters results for the class, and copies the week', async ({ owner, open, gym }) => {
   const { id: locationId } = await gym.addLocation();
-  const [program] = await ok(gym.owner.api.GET('/v1/orgs/{orgId}/programs', { params: { path: { orgId: gym.id } } }));
-  const session = await ok(
-    gym.owner.api.POST('/v1/orgs/{orgId}/class-series', {
-      params: { path: { orgId: gym.id } },
-      body: {
-        locationId, name: 'Evening', weekdays: [0, 1, 2, 3, 4, 5, 6], startTime: wallClock(inMinutes(30)).time, durationMinutes: 60, capacity: 9,
-        startsOn: wallClock(new Date()).date, programId: program!.id,
-      },
-    }),
-  ).then(async () => (await gym.sessions(2))[0]!);
+  const program = await gym.program();
+  await gym.addDaily(locationId, 'Evening', { startTime: wallClock(inMinutes(30)).time, capacity: 9, startsOn: dateIn(0), programId: program.id });
+  const session = (await gym.sessions(2))[0]!;
   const ben = await gym.addPerson('Ben', 'Barbell');
   await gym.book(session.id, ben.id);
-  await gym.addWorkout(wallClock(new Date()).date, 'Row day', [
+  await gym.addWorkout(dateIn(0), 'Row day', [
     { kind: 'conditioning', title: 'Row', description: '2 km', scoring: 'time', timeCapSeconds: 600, repsPerRound: null, prescription: [], movementId: null, benchmarkId: null, levels: [] },
   ]);
   const coach = await open(await gym.addStaff('Coach'));
@@ -113,7 +106,7 @@ test('a coach enters results for the class, and copies the week', async ({ owner
   await dialog(owner).getByRole('button', { name: 'Close' }).last().click();
   await owner.getByRole('button', { name: 'Next week' }).click();
   await expect(owner.getByRole('button', { name: /Publish 1 draft/ })).toBeVisible();
-  await owner.goto(`/display/workout?org=${gym.id}&program=${program!.id}`);
+  await owner.goto(`/display/workout?org=${gym.id}&program=${program.id}`);
   await expect(owner.getByText('2 km')).toBeVisible();
 });
 
@@ -126,7 +119,7 @@ test('lifts added by hand make records, percentages and a chart', async ({ open,
     await dialog(page).getByLabel('Movement').selectOption({ label: 'Back squat' });
     await dialog(page).getByLabel('Reps').fill('1');
     await dialog(page).getByLabel('Weight').fill(weight);
-    await dialog(page).getByLabel('Date').fill(wallClock(inDays(days)).date);
+    await dialog(page).getByLabel('Date').fill(dateIn(days));
     await dialog(page).getByRole('button', { name: 'Add lift' }).click();
     await expect(dialog(page)).toHaveCount(0);
   }
@@ -140,11 +133,10 @@ test('lifts added by hand make records, percentages and a chart', async ({ open,
 });
 
 test('of two people editing one workout, the second is told instead of overwriting the first', async ({ open, gym }) => {
-  const [program] = await ok(gym.owner.api.GET('/v1/orgs/{orgId}/programs', { params: { path: { orgId: gym.id } } }));
   const { id } = await ok(
     gym.owner.api.POST('/v1/orgs/{orgId}/workouts', {
       params: { path: { orgId: gym.id } },
-      body: { programId: program!.id, date: wallClock(inDays(1)).date, title: 'Heavy day', description: null, coachNotes: null, parts: [] },
+      body: { programId: (await gym.program()).id, date: dateIn(1), title: 'Heavy day', description: null, coachNotes: null, parts: [] },
     }),
   );
   const [first, second] = [await open(gym.owner), await open(await gym.addStaff('Coach'))];
@@ -157,7 +149,7 @@ test('of two people editing one workout, the second is told instead of overwriti
   await second.getByRole('button', { name: 'Save workout' }).click();
   await expect(alert(second)).toContainText('Someone else has changed this workout');
   await expect(second.getByLabel('Description (optional)')).toHaveValue('Written meanwhile');
-  await second.setViewportSize({ width: 390, height: 844 });
+  await second.setViewportSize(PHONE);
   await expectNoSidewaysScroll(second);
   await first.reload();
   await expect(first.getByRole('heading', { name: 'Light day' })).toBeVisible();
