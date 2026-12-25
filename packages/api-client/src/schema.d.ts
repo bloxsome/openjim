@@ -895,7 +895,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update a location */
+        /**
+         * Update a location
+         * @description With another time zone, upcoming recurring classes keep their local date and time, with their bookings. Single classes and appointments stay at the moment they were entered for, and so does a class that people have checked in to or whose new time has passed. Refused with `coach_booked` (409) when a class would move onto an appointment of its coach.
+         */
         patch: {
             parameters: {
                 query?: never;

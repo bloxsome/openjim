@@ -88,6 +88,8 @@ export const scheduleRoutes =
         const body = req.body;
         if (body.endsOn && body.endsOn < body.startsOn) throw badRequest('endsOn must not be before startsOn');
         const series = await db.withOrg(ctx.orgId, async (tx) => {
+          // Held so that its time zone does not change before the classes made in it can be seen.
+          await tx.select({ id: locations.id }).from(locations).where(eq(locations.id, body.locationId)).for('share');
           const location = await assertLocation(tx, body.locationId);
           await assertCoaches(tx, ctx.orgId, body.coachUserId, body.assistantUserIds);
           if (body.classTypeId) await assertClassTypes(tx, [body.classTypeId]);
