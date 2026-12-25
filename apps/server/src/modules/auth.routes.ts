@@ -4,10 +4,11 @@ import { eq, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppDeps } from '../app.js';
+import type { Db, Tx } from '../db/client.js';
 import { orgMembers, orgs, roles, users } from '../db/schema.js';
 import { emit } from '../events/outbox.js';
 import { hashPassword, verifyPassword } from '../lib/crypto.js';
-import { conflict, unauthorized } from '../lib/errors.js';
+import { conflict, forbidden, unauthorized } from '../lib/errors.js';
 import { uniquely } from '../lib/pg.js';
 import { newSlug } from '../lib/slug.js';
 import { authLimit, hasSystemSender, queueVerification, requestPasswordReset, resetPassword, signIn, verifyEmail } from './accounts.service.js';
@@ -20,6 +21,14 @@ const EMAIL_TAKEN = 'An account with this email already exists';
 const sessionRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, deps) => {
   const { db, auth, config, limitGuesses } = deps;
 
+  const hasGym = async (tx: Tx | Db) => (await tx.select({ id: orgs.id }).from(orgs).limit(1)).length > 0;
+
+  app.get(
+    '/auth/registration',
+    { schema: { tags: ['auth'], summary: 'Whether a new gym can be set up on this server', response: { 200: api.Registration } } },
+    async () => ({ open: config.openRegistration || !(await hasGym(db.system)) }),
+  );
+
   app.post(
     '/auth/register',
     {
@@ -27,18 +36,26 @@ const sessionRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, deps) => {
       schema: {
         tags: ['auth'],
         summary: 'Create an account and its first organization',
+        description: 'Refused once there is a gym, unless the server is open for registration.',
         body: api.RegisterBody,
-        response: { 201: api.SessionResponse, 409: api.ErrorResponse },
+        response: { 201: api.SessionResponse, 403: api.ErrorResponse, 409: api.ErrorResponse },
       },
     },
     async (req, reply) => {
       const { email, password, name, orgName, defaultCurrency } = req.body;
+      const closed = () => forbidden('This server is not open for new gyms');
+      if (!config.openRegistration && (await hasGym(db.system))) throw closed();
       const passwordHash = await hashPassword(password);
 
       // Two sign-ups for the same email at once: the check inside lets both through.
       const user = await uniquely(
         EMAIL_TAKEN,
         db.system.transaction(async (tx) => {
+          if (!config.openRegistration) {
+            // Of two that come first at the same time, only one may.
+            await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('first-gym', 0))`);
+            if (await hasGym(tx)) throw closed();
+          }
           const [existing] = await tx.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = lower(${email})`);
           if (existing) throw conflict(EMAIL_TAKEN);
 

@@ -57,7 +57,7 @@ export default defineConfig({
       command: `${turbo} build --filter=@openjim/web && cp -r apps/web/.next/static apps/web/.next/standalone/apps/web/.next/ && node apps/web/.next/standalone/apps/web/server.js`,
       url: `${WEB}/login`,
       timeout: 300_000,
-      env: { API_URL: API, PORT: String(WEB_PORT), HOSTNAME: '0.0.0.0', NEXT_TELEMETRY_DISABLED: '1' },
+      env: { API_URL: API, OPENJIM_APP_SCHEME: 'irontemple', PORT: String(WEB_PORT), HOSTNAME: '0.0.0.0', NEXT_TELEMETRY_DISABLED: '1' },
     },
     {
       name: 'mobile',

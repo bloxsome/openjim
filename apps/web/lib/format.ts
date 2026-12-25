@@ -28,16 +28,17 @@ export function minorToInput(minor: number, currency: string): string {
 }
 
 /**
- * A typed amount in major units ("49", "49.5", "49.99") to minor units, exactly.
+ * A typed amount in major units ("49", "49.5", "1,234.56") to minor units, exactly.
  * Works on the digits, never on a float. Returns null if it is not a valid amount for the currency.
+ * A comma may only set off thousands: whoever writes 49,50 means 49.50, and must not be taken to mean 4950.
  */
 export function parseMoney(input: string, currency: string): number | null {
   const digits = currencyDigits(currency);
-  const match = /^(\d+)(?:\.(\d*))?$/.exec(input.trim().replace(/,/g, ''));
+  const match = /^(\d+|[1-9]\d{0,2}(?:,\d{3})+)(?:\.(\d*))?$/.exec(input.trim());
   if (!match) return null;
   const fraction = match[2] ?? '';
   if (fraction.length > digits) return null;
-  const minor = Number(match[1] + fraction.padEnd(digits, '0'));
+  const minor = Number(match[1]!.replaceAll(',', '') + fraction.padEnd(digits, '0'));
   return Number.isSafeInteger(minor) ? minor : null;
 }
 

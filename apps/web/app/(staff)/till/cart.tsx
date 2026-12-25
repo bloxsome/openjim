@@ -33,7 +33,7 @@ function useQuote(cart: CartBody) {
       : null,
     [orgId, key],
   );
-  return { quote: some ? quoted.data?.quote : undefined, current: quoted.data?.key === key && !quoted.loading, error: quoted.error, reload: quoted.reload };
+  return { quote: some ? quoted.data?.quote : undefined, current: quoted.data?.key === key && !quoted.loading && !quoted.error, error: quoted.error, reload: quoted.reload };
 }
 
 /**

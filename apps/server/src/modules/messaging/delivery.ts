@@ -1,5 +1,5 @@
-import type { DeliveryEvent, SendResult, SmsEvent } from '@openjim/provider-kit';
-import { and, asc, desc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import type { DeliveryEvent, MessagingAccountRef, SendResult, SmsEvent } from '@openjim/provider-kit';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import type { Database, Db, Tx } from '../../db/client.js';
 import { automations, broadcasts, inboundTexts, messageConsents, messages, messageSuppressions } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
@@ -118,6 +118,40 @@ function sendThrough(deps: MessengerDeps, { provider, account, from, fromName, r
   });
 }
 
+/**
+ * Note on the message which account it goes out through, which is what counts it for the gym's daily limit on the server's
+ * own. False when the gym has used that up. One at a time for each gym, so that two workers cannot both take the last place.
+ */
+async function takePlace({ db, config }: MessengerDeps, m: MessageRow, providerId: string, account: MessagingAccountRef, now: Date): Promise<boolean> {
+  const set = { provider: providerId, senderOrgId: account.orgId };
+  const { orgId } = m;
+  const limit = config.systemSender.dailyLimit;
+  if (limit === null || orgId === null || account.orgId !== null) {
+    await db.system.update(messages).set(set).where(eq(messages.id, m.id));
+    return true;
+  }
+  return db.system.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`daily-limit:${orgId}`}, 0))`);
+    const sent = await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          eq(messages.channel, m.channel),
+          ne(messages.id, m.id),
+          isNull(messages.senderOrgId),
+          isNotNull(messages.provider),
+          gt(messages.claimedAt, new Date(now.getTime() - 24 * 3_600_000)),
+        ),
+      )
+      .limit(limit);
+    if (sent.length >= limit) return false;
+    await tx.update(messages).set(set).where(eq(messages.id, m.id));
+    return true;
+  });
+}
+
 async function deliverOne(deps: MessengerDeps, m: MessageRow, now: Date): Promise<void> {
   const { db, log } = deps;
   const sender = m.orgId === null ? await accountSender(deps, m, now) : await gymSender(deps, m, m.orgId, now);
@@ -125,7 +159,7 @@ async function deliverOne(deps: MessengerDeps, m: MessageRow, now: Date): Promis
 
   const { provider, account } = sender;
   // Written first: a delivery report can arrive before the provider's own answer does.
-  await db.system.update(messages).set({ provider: provider.id, senderOrgId: account.orgId }).where(eq(messages.id, m.id));
+  if (!(await takePlace(deps, m, provider.id, account, now))) return finish(db, m, { status: 'skipped', detail: SKIP.dailyLimit }, now);
   let result: SendResult;
   try {
     result = await sendThrough(deps, sender, m);

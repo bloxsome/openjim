@@ -12,7 +12,7 @@ Requires Docker.
 docker compose up --build
 ```
 
-Open http://localhost:3000, choose **Set up your gym**, and create an account.
+Open http://localhost:3000, choose **Set up your gym**, and create an account. Do so before others can reach the server: whoever comes first gets it, and after that nobody can set up another gym unless you set `REGISTRATION=open`.
 
 To take payments, send email and texts, or put an enquiry form on your website, follow the [setup guide](docs/setup.md).
 
@@ -38,9 +38,11 @@ To take payments, send email and texts, or put an enquiry form on your website, 
 
 The [full list](docs/known-gaps.md) covers smaller limits in each area.
 
+Before a gym relies on it, read [Running OpenJim yourself](docs/self-hosting.md): passwords and keys, HTTPS, backups, restores and upgrades.
+
 ## Develop
 
-Requires Node.js 22+, pnpm 10 and PostgreSQL 16 (or `pnpm db:up` to start one in Docker).
+Requires Node.js 22.13+, pnpm 10 and PostgreSQL 16 (or `pnpm db:up` to start one in Docker).
 
 ```bash
 pnpm install
@@ -54,10 +56,10 @@ cp .env.example .env
 pnpm build
 ```
 
-Start the API and worker (applies database migrations on start):
+Start the API and worker (reads `.env`, and applies database migrations on start):
 
 ```bash
-DATABASE_URL=postgres://openjim:openjim-dev-password@localhost:5432/openjim pnpm --filter @openjim/server dev
+pnpm --filter @openjim/server dev
 ```
 
 Start the web app on http://localhost:3000:

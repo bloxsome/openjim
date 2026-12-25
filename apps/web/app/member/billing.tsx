@@ -5,7 +5,7 @@ import { AddMyPaymentMethod, CancelMembershipButton, InvoiceBreakdown, InvoiceSt
 import { MemberHoldActions } from '@/components/membership-holds';
 import { MemberPlanActions } from '@/components/membership-plan-change';
 import { membershipOutlook, StartDay, useFirstCharge } from '@/components/memberships';
-import { api, failure, type BillingSettings, type Invoice, type InvoiceDetail, type PaymentMethod, type Plan, type Subscription } from '@/lib/api';
+import { api, errorCode, failure, type BillingSettings, type Invoice, type InvoiceDetail, type PaymentMethod, type Plan, type Subscription } from '@/lib/api';
 import { formatDate, formatMoney, planHint } from '@/lib/format';
 import { useLoad, useRequestId, type Loaded } from '@/lib/hooks';
 import { useMembership } from '@/lib/session';
@@ -235,7 +235,7 @@ function BuyForm({
         const result = await api.POST('/v1/my/orgs/{orgId}/subscriptions', {
           params: { path: { orgId } },
           body: {
-            requestId: request.idFor(`${plan.id}/${startsOn}`),
+            requestId: request.idFor(),
             planId: plan.id,
             payment: { type: 'method', paymentMethodId: String(form.get('paymentMethodId')) },
             ...(plan.kind === 'recurring' && startsOn ? { startsOn } : {}),
@@ -245,6 +245,8 @@ function BuyForm({
         const message = failure(result, 'Could not complete the purchase');
         if (message) {
           onAttempted();
+          // This form cannot be closed and opened again.
+          if (errorCode(result.error) === 'already_sent') return `${message}. Reload this page to buy something else.`;
           return message;
         }
         setBought(plan.name);

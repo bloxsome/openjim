@@ -5,7 +5,7 @@ import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
 import { invoiceLines, invoices, locations, paymentMethods, payments, people, plans, refunds, saleReturnLines, saleReturns, sales, subscriptions, users } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
-import { badRequest, conflict, notFound } from '../../lib/errors.js';
+import { alreadySent, badRequest, conflict, notFound } from '../../lib/errors.js';
 import { collect, DECLINE_MESSAGES, interruptedAttempt, startAttempt, type Attempt } from '../billing/charging.js';
 import { afterHold, agreedHolds } from '../billing/holds.js';
 import { createInvoice, linesOf, type InvoiceLineRow, type InvoiceRow, type PaymentRow } from '../billing/invoices.js';
@@ -176,6 +176,14 @@ export async function requireSale(tx: Tx, saleId: string): Promise<SaleRow> {
 const partOf = (line: InvoiceLineRow, what: 'amount' | 'taxAmount', returned: number, quantity: number): number =>
   share(line[what], returned + quantity, line.quantity) - share(line[what], returned, line.quantity);
 
+/** Whether a repeated request asks for the return it made. A refund without an amount given is not looked at: how much that was depended on what was left then. */
+async function sameReturn(tx: Tx, made: typeof saleReturns.$inferSelect, refund: typeof refunds.$inferSelect | null, input: ReturnInput): Promise<boolean> {
+  if (made.reason !== (input.reason ?? null)) return false;
+  if (input.refundAmount !== undefined && input.refundAmount !== (refund?.amount ?? 0)) return false;
+  const lines = await tx.select().from(saleReturnLines).where(eq(saleReturnLines.returnId, made.id));
+  return lines.length === input.lines.length && input.lines.every((sent) => lines.some((l) => l.invoiceLineId === sent.lineId && l.quantity === sent.quantity && l.restocked === sent.restock));
+}
+
 /**
  * Take goods back. The refund is reserved in the same transaction that writes
  * the return and the stock, and then sent like any other. Goods that have not
@@ -193,13 +201,14 @@ export async function returnSale(deps: BillingDeps, who: Who, saleId: string, in
     const sale = await requireSale(tx, saleId);
     const { invoice } = (await lockInvoice(tx, sale.invoiceId))!;
     const [earlier] = await tx
-      .select({ saleId: saleReturns.saleId, refund: refunds })
+      .select({ made: saleReturns, refund: refunds })
       .from(saleReturns)
       .leftJoin(refunds, eq(refunds.id, saleReturns.refundId))
       .where(eq(saleReturns.requestId, input.requestId));
     if (earlier) {
-      if (earlier.saleId !== saleId) throw conflict('This request id was already used for something else');
+      if (earlier.made.saleId !== saleId) throw conflict('This request id was already used for something else');
       if (earlier.refund?.status === 'failed') throw conflict('The payment provider rejected the refund, so nothing was returned');
+      if (!(await sameReturn(tx, earlier.made, earlier.refund, input))) throw alreadySent();
       return earlier.refund?.status === 'pending' && !earlier.refund.providerRefundId ? earlier.refund.id : null;
     }
 

@@ -8,7 +8,7 @@ import { api, failure, type Person, type Workout } from '@/lib/api';
 import { formatCalendarDate, todayIn } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Button, Card, EmptyState, ErrorNote, LinkButton, Loading, Notice, PageHeader, Select, Tabs } from '../../../ui';
+import { ActionButton, Button, Card, EmptyState, ErrorNote, LinkButton, LoadError, Loading, Notice, PageHeader, Select, Tabs } from '../../../ui';
 
 const TABS = [
   { id: 'workout', label: 'Workout' },
@@ -59,6 +59,11 @@ export default function WorkoutPage() {
           </>
         }
       />
+      {workout.error && (
+        <div className="mb-4">
+          <LoadError error={workout.error} onRetry={workout.reload} />
+        </div>
+      )}
       <Tabs tabs={tabs} value={tab} onChange={setTab} label="Sections" />
       {tab === 'workout' && (
         <div className="space-y-6">

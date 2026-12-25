@@ -160,6 +160,17 @@ test('buy a membership that starts later, at a gym that bills everyone on one da
   await expect(phone.text(/for (2[78]|29|30) days/)).toBeVisible();
   await phone.field('First day').fill(first);
   await expect(phone.button('Pay $310.00')).toBeVisible();
+  await loseNextAnswer(phone.page, '/my/orgs/*/subscriptions');
+  await phone.button('Pay $310.00').click();
+  await expect(phone.text(/Could not reach the server/)).toBeVisible();
+  // It was bought; paying for another first day must neither look like that worked nor buy a second one.
+  await phone.field('First day').fill(`${first.slice(0, 7)}-02`);
+  for (let i = 0; i < 2; i++) {
+    const [answer] = await Promise.all([phone.page.waitForResponse((r) => r.url().endsWith('/subscriptions') && r.request().method() === 'POST'), phone.button(/^Pay /).click()]);
+    expect(answer.status()).toBe(409);
+    await expect(phone.text(/We already received this, with different details/)).toBeVisible();
+  }
+  await phone.field('First day').fill(first);
   await phone.button('Pay $310.00').click();
   await expect(phone.text('Payment received')).toBeVisible();
   await phone.button('Back to membership').click();

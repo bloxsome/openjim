@@ -6,7 +6,7 @@ import { AddMethodFlow } from '@/components/AddMethodFlow';
 import { useHostedSetupPending } from '@/components/HostedSetupReturn';
 import { DateField } from '@/components/DateField';
 import { Button, Card, Choice, Empty, ErrorNotice, Loading, Muted, Notice, Screen } from '@/components/ui';
-import { toApiError, unwrap, type Ok, type PaymentMethod, type Plan } from '@/lib/api';
+import { isOver, toApiError, unwrap, type Ok, type PaymentMethod, type Plan } from '@/lib/api';
 import { dateIn, dayIn, methodLabel, money, planCredits, planLimits, planTax, planTerms, shiftDay } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
@@ -71,8 +71,7 @@ export default function BuyPlanScreen() {
           ),
         );
       } catch (err) {
-        const { status } = toApiError(err);
-        if (status > 0 && status < 500) requestId.current = undefined;
+        if (isOver(toApiError(err))) requestId.current = undefined;
         throw err;
       }
     });

@@ -90,7 +90,7 @@ function HoldDialog({ orgId, sub, member, onClose, onDone }: { orgId: string; su
           const note = text(form, 'note');
           const bookings = chosenBookings(form);
           const body = {
-            requestId: request.idFor(`${startsOn}/${endsOn}/${bookings}/${waiveFee}`),
+            requestId: request.idFor(),
             startsOn,
             reason,
             ...(endsOn ? { endsOn } : {}),
@@ -273,7 +273,7 @@ export function StaffHoldActions({ orgId, sub, onChanged }: { orgId: string; sub
           </ActionButton>
         </>
       )}
-      {dialog === 'new' && <HoldDialog orgId={orgId} sub={sub} onClose={close} onDone={done} />}
+      {dialog === 'new' && <HoldDialog orgId={orgId} sub={sub} onClose={done} onDone={done} />}
       {dialog === 'end' && <ChangeEndDialog orgId={orgId} sub={sub} hold={hold!} onClose={close} onDone={done} />}
       {dialog === 'approve' && <ApproveDialog orgId={orgId} sub={sub} hold={hold!} onClose={close} onDone={done} />}
     </>
@@ -283,6 +283,7 @@ export function StaffHoldActions({ orgId, sub, onChanged }: { orgId: string; sub
 /** What a member can do about a hold on their own membership. */
 export function MemberHoldActions({ orgId, sub, settings, onChanged }: { orgId: string; sub: Subscription; settings: BillingSettings | undefined; onChanged: () => void }) {
   const [asking, setAsking] = useState(false);
+  const done = () => (setAsking(false), onChanged());
   const { hold } = sub;
   if (!settings || settings.memberHolds === 'off') return null;
   if (!hold) {
@@ -291,7 +292,7 @@ export function MemberHoldActions({ orgId, sub, settings, onChanged }: { orgId: 
         <Button small variant="secondary" onClick={() => setAsking(true)}>
           {settings.memberHolds === 'request' ? 'Ask for a hold' : 'Put on hold'}
         </Button>
-        {asking && <HoldDialog orgId={orgId} sub={sub} member={settings} onClose={() => setAsking(false)} onDone={() => (setAsking(false), onChanged())} />}
+        {asking && <HoldDialog orgId={orgId} sub={sub} member={settings} onClose={done} onDone={done} />}
       </>
     );
   }

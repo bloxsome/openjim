@@ -406,6 +406,68 @@ describe('waitlist', () => {
 
 // Canceling and staff actions ---------------------------------------------------
 
+describe('two classes with the same people', () => {
+  /** Two members with a pack each, the one whose membership is locked first coming first. */
+  async function pair(g: Owner) {
+    const members = [await addMemberWithCredits(h, g.orgId, 5), await addMemberWithCredits(h, g.orgId, 5)] as const;
+    const [low, high] = members[0].subscriptionId < members[1].subscriptionId ? members : ([members[1], members[0]] as const);
+    return { low, high };
+  }
+
+  /** Do `change` while something else has one membership locked, and see that it does not hold the other as it waits. */
+  async function whileLocked(held: Awaited<ReturnType<typeof addMemberWithCredits>>, other: { subscriptionId: string }, change: () => ReturnType<typeof bookSelf>) {
+    const elsewhere = await h.db.pool.connect();
+    try {
+      await elsewhere.query('begin');
+      const { pid } = (await elsewhere.query('select pg_backend_pid() as pid')).rows[0];
+      const lock = 'select 1 from subscriptions where id = $1 for update nowait';
+      await elsewhere.query(lock, [held.subscriptionId]);
+      const changing = Promise.resolve(change());
+      await expect.poll(async () => (await h.db.pool.query('select 1 from pg_stat_activity where $1 = any(pg_blocking_pids(pid))', [pid])).rowCount).toBe(1);
+      await elsewhere.query(lock, [other.subscriptionId]);
+      await elsewhere.query('commit');
+      expect((await changing).statusCode).toBe(200);
+    } finally {
+      await elsewhere.query('rollback');
+      elsewhere.release();
+    }
+  }
+
+  it('locks memberships in the same order whoever booked first, when a class is canceled or a place goes to the waitlist', async () => {
+    const g = await gym();
+    const { low, high } = await pair(g);
+    const canceled = await addSession(g, DAY);
+    for (const m of [high, low]) expect((await bookSelf(m, canceled)).statusCode).toBe(201);
+    await whileLocked(low, high, () => h.app.inject({ method: 'POST', url: `/v1/orgs/${g.orgId}/class-sessions/${canceled}/cancel`, headers: g.headers }));
+
+    const full = await addSession(g, DAY, 1);
+    const place = (await bookSelf(high, full)).json();
+    expect((await bookSelf(low, full)).json().status).toBe('waitlisted');
+    await whileLocked(low, high, () => cancelSelf(high, place.id));
+    expect([await creditsOf(h, low.subscriptionId), await creditsOf(h, high.subscriptionId)]).toEqual([4, 5]);
+  });
+
+  it('does so for all the classes of a series at once', async () => {
+    const g = await gym();
+    const { low, high } = await pair(g);
+    const first = await addMemberWithCredits(h, g.orgId, null);
+    const at = `/v1/orgs/${g.orgId}/class-series`;
+    const payload = { locationId: g.locationId, name: 'WOD', weekdays: [0, 1, 2, 3, 4, 5, 6], startTime: '12:00', durationMinutes: 60, capacity: 1, startsOn: '2020-01-01' };
+    const series = (await h.app.inject({ method: 'POST', url: at, headers: g.headers, payload })).json();
+    const { rows } = await h.db.pool.query("select id from class_sessions where series_id = $1 and starts_at > now() + interval '1 day' order by starts_at", [series.id]);
+    const change = (body: object) => () => h.app.inject({ method: 'PATCH', url: `${at}/${series.id}`, headers: g.headers, payload: body });
+    // The sooner class is dealt with first.
+    for (const [i, waiting] of [high, low].entries()) {
+      expect((await bookSelf(first, rows[i].id)).json().status).toBe('booked');
+      expect((await bookSelf(waiting, rows[i].id)).json().status).toBe('waitlisted');
+    }
+    await whileLocked(low, high, change({ capacity: 2 }));
+    expect([await creditsOf(h, low.subscriptionId), await creditsOf(h, high.subscriptionId)]).toEqual([4, 4]);
+    await whileLocked(low, high, change({ active: false }));
+    expect([await creditsOf(h, low.subscriptionId), await creditsOf(h, high.subscriptionId)]).toEqual([5, 5]);
+  });
+});
+
 describe('canceling and staff booking', () => {
   it("does not let a member touch someone else's reservation", async () => {
     const g = await gym();

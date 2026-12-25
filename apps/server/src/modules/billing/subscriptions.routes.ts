@@ -11,7 +11,7 @@ import { usableMethod } from '../families/relations.js';
 import { toInvoices } from './invoices.js';
 import { requirePerson } from './person.js';
 import type { BillingDeps } from './provider.js';
-import { firstCharge, purchase, retryInvoice } from './purchasing.js';
+import { assertFewCardsTried, firstCharge, purchase, retryInvoice } from './purchasing.js';
 import { forMember, loadSubscriptions, paidWithMethodOf } from './subscription-views.js';
 import { cancelSubscription, lockSubscription, resumeSubscription } from './subscriptions.js';
 
@@ -78,6 +78,7 @@ async function sell(billing: BillingDeps, orgId: string, personId: string, body:
  * overdue, try the open invoice on it now. A member chooses among their own.
  */
 async function changeMethod(billing: BillingDeps, orgId: string, subscriptionId: string, paymentMethodId: string, by?: Managing) {
+  const now = new Date();
   const overdueInvoiceId = await billing.db.withOrg(orgId, async (tx) => {
     const [peek] = await tx.select({ personId: subscriptions.personId }).from(subscriptions).where(eq(subscriptions.id, subscriptionId));
     // Locks the family, which every change of it does before it locks memberships.
@@ -91,12 +92,13 @@ async function changeMethod(billing: BillingDeps, orgId: string, subscriptionId:
       .select({ id: invoices.id })
       .from(invoices)
       .where(and(eq(invoices.subscriptionId, sub.id), eq(invoices.status, 'open')));
+    if (open && by) await assertFewCardsTried(tx, sub.id, now);
     return open?.id;
   });
   if (overdueInvoiceId) {
     // A decline or an outage here is not an error for this request: the method was changed,
-    // and the normal retry schedule carries on with it.
-    await retryInvoice(billing, orgId, overdueInvoiceId, new Date()).catch(() => {});
+    // and the normal retry schedule carries on with it, from where it was.
+    await retryInvoice(billing, orgId, overdueInvoiceId, now, by ? 'member' : 'staff').catch(() => {});
   }
   return billing.db.withOrg(orgId, (tx) => viewOf(tx, orgId, subscriptionId, by));
 }
@@ -311,6 +313,7 @@ const paymentMethodRoutes =
         schema: {
           tags: ['subscriptions'],
           summary: 'Change the payment method a subscription is charged to',
+          description: 'An overdue invoice is charged to it at once. If that fails, the retry schedule goes on from where it was.',
           params: SubscriptionParams,
           body: api.ChangePaymentMethodBody,
           response: { 200: api.Subscription, 409: api.ErrorResponse, ...errors },
@@ -328,9 +331,10 @@ const paymentMethodRoutes =
         schema: {
           tags: ['subscriptions'],
           summary: 'Change the payment method my membership is charged to',
+          description: 'An overdue invoice is charged to it at once. If that fails, the retry schedule goes on from where it was. While one is overdue, this can be done five times a day.',
           params: SubscriptionParams,
           body: api.ChangePaymentMethodBody,
-          response: { 200: api.Subscription, 409: api.ErrorResponse, ...memberErrors },
+          response: { 200: api.Subscription, 409: api.ErrorResponse, 429: api.ErrorResponse, ...memberErrors },
         },
       },
       async (req) => {

@@ -97,6 +97,16 @@ describe('logging a result', () => {
 
     const again = await g.log(member, first, time(900));
     expect(again).toMatchObject({ status: 409, body: { error: { code: 'already_logged' } } });
+    const changed = async (ms: number, extra: object = {}) => {
+      const res = await g.log(member, first, time(ms), { requestId, ...extra });
+      return res.status === 409 ? res.body.error.code : res.status;
+    };
+    for (const extra of [{ note: 'Hot' }, { private: true }, { sessionId: randomUUID() }]) expect(await changed(1000, extra)).toBe('already_sent');
+    expect(await changed(900)).toBe('already_sent');
+    // Edited since, it no longer tells what was sent first.
+    await call(member, 'PATCH', `${g.my}/results/${a.body.result.id}`, { score: time(800) });
+    expect(await changed(1000)).toBe(201);
+
     expect((await g.log(member, second, time(900), { requestId })).status).toBe(409);
     expect((await g.log(other, first, time(900), { requestId })).status).toBe(409);
   });
@@ -353,6 +363,9 @@ describe('personal records', () => {
     const first = await send();
     expect(made(first)).toEqual(['2 first']);
     expect((await send()).body).toEqual(first.body);
+    for (const score of [lifted([2, 85]), lifted([3, 80]), lifted([2, 80], [2, 80])]) {
+      expect(await g.log(member, workout.parts[0]!.id, score, { requestId })).toMatchObject({ status: 409, body: { error: { code: 'already_sent' } } });
+    }
     expect(await eventsOf(h, g.owner.orgId, 'record.set')).toHaveLength(1);
   });
 
@@ -371,6 +384,9 @@ describe('personal records', () => {
     const added = await call(member, 'POST', `${g.my}/lifts`, lift);
     expect(added).toMatchObject({ status: 201, body: { records: [{ kind: 'improved', reps: 1, name: 'Back squat' }] } });
     expect((await call(member, 'POST', `${g.my}/lifts`, lift)).body).toEqual(added.body);
+    for (const change of [{ reps: 2 }, kg(140), { performedOn: g.day(-401) }]) {
+      expect(await call(member, 'POST', `${g.my}/lifts`, { ...lift, ...change })).toMatchObject({ status: 409, body: { error: { code: 'already_sent' } } });
+    }
     expect(await maxes()).toEqual({ 1: 130 });
     const history = (await call(member, 'GET', `${g.my}/records/movements/${movementId}`)).body;
     expect(history.lifts).toMatchObject([{ grams: 100_000, workoutTitle: 'Tuesday', manualLiftId: null }, { grams: 130_000, workoutTitle: null, manualLiftId: added.body.id }]);

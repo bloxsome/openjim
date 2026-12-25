@@ -361,6 +361,8 @@ export const payments = pgTable('payments', {
   offSession: boolean('off_session').notNull().default(true),
   tender: text('tender', { enum: ['cash', 'terminal', 'reader'] }),
   providerReaderId: text('provider_reader_id'),
+  /** Set when an overdue invoice was charged because the payment method changed, which is not one of the scheduled retries. */
+  methodChangedBy: text('method_changed_by', { enum: ['member', 'staff'] }),
   createdAt,
 });
 

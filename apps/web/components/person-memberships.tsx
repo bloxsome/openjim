@@ -91,7 +91,7 @@ export function MembershipsTab({ person, family, onChanged }: { person: Person; 
           person={person}
           plans={plans}
           methods={choices}
-          onClose={() => setSelling(false)}
+          onClose={() => (setSelling(false), reloadAll())}
           onAttempted={reloadAll}
           onSold={() => {
             setSelling(false);
@@ -398,7 +398,7 @@ function SellForm({
         const result = await api.POST('/v1/orgs/{orgId}/people/{personId}/subscriptions', {
           params: { path: { orgId, personId } },
           body: {
-            requestId: request.idFor(`${planId}/${startsOn}`),
+            requestId: request.idFor(),
             planId,
             ...(plan.kind === 'recurring' && startsOn ? { startsOn } : {}),
             payment: payment === 'manual' ? { type: 'manual', ...(note ? { note } : {}) } : { type: 'method', paymentMethodId: payment },

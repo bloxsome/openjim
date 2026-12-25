@@ -141,6 +141,8 @@ test('a member scans the poster, signs in and checks in; the member page asks fo
   await phone.getByRole('button', { name: 'Sign in' }).click();
   await item(phone, 'Spin').getByRole('button', { name: 'Check in' }).click();
   await expect(item(phone, 'Spin').getByText('Checked in')).toBeVisible();
+  // To the gym's own build of the app: playwright.config.ts gives it this scheme.
+  await expect(phone.getByRole('link', { name: 'Open in the app' })).toHaveAttribute('href', `irontemple://check-in-code?code=${poster}`);
 
   await phone.goto('/member');
   await phone.getByRole('button', { name: 'Show code' }).click();

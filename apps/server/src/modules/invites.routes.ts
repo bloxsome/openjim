@@ -80,11 +80,16 @@ const staffInviteRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, { db, auth
     return { url: `${config.publicWebUrl}/invite?token=${token}`, tokenHash, expiresAt: new Date(Date.now() + INVITE_TTL_DAYS * 86_400_000) };
   };
 
-  async function send(tx: Tx, ctx: OrgContext, invite: InviteRow, roleName: string, url: string) {
+  async function send(tx: Tx, ctx: OrgContext, invite: InviteRow, role: { name: string; isOwner: boolean }, url: string) {
+    // As for an owner's password reset: others than owners may have access to the gym's email account.
+    if (role.isOwner && messenger.senderFor('email', await messenger.orgContext(tx, ctx.orgId))?.account.orgId) {
+      const detail = 'An invite to become an owner is not sent through the gym’s own email account';
+      return { invite: toInvite(invite), url, emailed: { sent: false, detail } };
+    }
     const message = await messenger.enqueue(tx, ctx.orgId, {
       template: { key: 'staff.invite' },
       to: { address: invite.email, name: invite.name },
-      data: { link: { url, expires: `${INVITE_TTL_DAYS} days` }, invite: { role: roleName, by: ctx.user.name } },
+      data: { link: { url, expires: `${INVITE_TTL_DAYS} days` }, invite: { role: role.name, by: ctx.user.name } },
       key: `staff.invite:${invite.tokenHash}`,
       sentByUserId: ctx.user.id,
     });
@@ -136,7 +141,7 @@ const staffInviteRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, { db, auth
           .values({ orgId: ctx.orgId, email, ...values })
           .onConflictDoUpdate({ target: [staffInvites.orgId, staffInvites.email], targetWhere: isNull(staffInvites.acceptedAt), set: values })
           .returning();
-        return send(tx, ctx, invite!, role.name, url);
+        return send(tx, ctx, invite!, role, url);
       });
       return reply.code(201).send(issued);
     },
@@ -165,7 +170,7 @@ const staffInviteRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, { db, auth
         // Still for the role that was just checked: someone may have replaced the invite meanwhile.
         const [invite] = await tx.update(staffInvites).set({ ...link, invitedBy: ctx.user.id }).where(and(open, eq(staffInvites.roleId, role.id))).returning();
         if (!invite) throw conflict('This invite was just changed or accepted. Reload and try again.');
-        return send(tx, ctx, invite, role.name, url);
+        return send(tx, ctx, invite, role, url);
       });
     },
   );

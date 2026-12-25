@@ -7,6 +7,7 @@ import { emit } from '../../events/outbox.js';
 import { HttpError } from '../../lib/errors.js';
 import { applyPaymentOutcome } from './charging.js';
 import type { BillingDeps } from './provider.js';
+import { followReaderPayment } from './reader-payments.js';
 import { refundTax, releaseRefund } from './refunds.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -33,7 +34,7 @@ export async function handleProviderEvent(
     inScope(
       (
         await db.system
-          .select({ id: payments.id, orgId: payments.orgId })
+          .select({ id: payments.id, orgId: payments.orgId, tender: payments.tender })
           .from(payments)
           .where(
             and(
@@ -52,13 +53,18 @@ export async function handleProviderEvent(
       // The webhook can overtake the provider's direct answer, before the
       // provider's id is stored. The metadata sent with the charge identifies the payment.
       [payment] = await db.system
-        .select({ id: payments.id, orgId: payments.orgId })
+        .select({ id: payments.id, orgId: payments.orgId, tender: payments.tender })
         .from(payments)
         .where(and(eq(payments.id, ownId), eq(payments.provider, provider), isNull(payments.providerPaymentId)));
       payment = inScope(payment);
     }
     if (!payment) return;
     const paymentId = payment.id;
+    if (event.type === 'payment.failed' && payment.tender === 'reader') {
+      // One card was declined. The reader may still take another for the same payment, so this is only a reason to ask.
+      await followReaderPayment(deps, payment.orgId, paymentId, 'look', now);
+      return;
+    }
     await db.withOrg(payment.orgId, async (tx) => {
       if (event.type === 'payment.failed') {
         const outcome = { status: 'failed', providerPaymentId: event.providerPaymentId, reason: event.reason, retryable: event.retryable } as const;

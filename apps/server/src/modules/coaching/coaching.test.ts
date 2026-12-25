@@ -236,6 +236,11 @@ describe('time off', () => {
     const body = { requestId: randomUUID(), startsOn: from, endsOn: to, startTime: '13:00', reason: 'Surgery' };
     const asked = await kit.ok(ann, 'POST', '/time-off', body);
     expect((await kit.ok(ann, 'POST', '/time-off', body)).id).toBe(asked.id);
+    for (const change of [{ startsOn: today() }, { endsOn: addDays(to, 1) }, { startTime: null }, { endTime: '15:00' }, { reason: undefined }]) {
+      const changed = await kit.call(ann, 'POST', '/time-off', { ...body, ...change });
+      expect([changed.statusCode, changed.json().error.code]).toEqual([409, 'already_sent']);
+    }
+    expect(await kit.ok(ann, 'GET', '/time-off')).toHaveLength(1);
     expect(asked).toMatchObject({ status: 'requested', coachName: 'Ann', startTime: '13:00', endTime: null });
     // She leaves at 13:00 on the first day, as that day's class ends.
     expect(asked.classes.map((c: { startsAt: string }) => c.startsAt)).toEqual([noon(4).toISOString(), noon(5).toISOString()]);
@@ -252,6 +257,7 @@ describe('time off', () => {
     expect(await kit.ok(ben, 'GET', '/time-off')).toEqual([]);
     const approved = await kit.ok(owner, 'POST', `/time-off/${asked.id}/decision`, { approve: true, note: 'Get well' });
     expect(approved).toMatchObject({ status: 'approved', decisionNote: 'Get well', classes: [{ coverRequested: false }, { coverRequested: false }] });
+    expect(await kit.ok(ann, 'POST', '/time-off', body)).toMatchObject({ id: asked.id, status: 'approved' });
     const flagged = (await sessionsOf(owner)).filter((s) => s.coachIssues.length);
     expect(flagged.map((s) => [s.startsAt, s.coachIssues[0]!.kind])).toEqual([[noon(4).toISOString(), 'on_leave'], [noon(5).toISOString(), 'on_leave']]);
     expect(await kit.inbox(ann)).toContainEqual(expect.stringMatching(/^Your time off, .*: approved$/));
@@ -269,6 +275,31 @@ describe('time off', () => {
     const approved = await kit.ok(owner, 'POST', `/time-off/${asked.id}/decision`, { approve: true, askForCover: true });
     expect(approved.classes.map((c: { coverRequested: boolean }) => c.coverRequested)).toEqual([true, true]);
     for (const coach of [ben, cat]) expect(await kit.ok(coach, 'GET', '/cover-requests?status=open')).toHaveLength(2);
+  });
+
+  it('waits for someone who is changing one of the classes without holding up the coach, and overlooks no class', async () => {
+    const { owner, ann, ben, locationId } = await gym();
+    const [first, second] = [await kit.addClass(owner, locationId, noon(3), { coachUserId: ann.userId }), await kit.addClass(owner, locationId, noon(4), { coachUserId: ben.userId })];
+    const asked = await kit.ok(ann, 'POST', '/time-off', { requestId: randomUUID(), startsOn: addDays(today(), 3), endsOn: addDays(today(), 4) });
+    const approve = () => kit.call(owner, 'POST', `/time-off/${asked.id}/decision`, { approve: true, askForCover: true });
+    const elsewhere = await h.db.pool.connect();
+    try {
+      await elsewhere.query('begin');
+      const { pid } = (await elsewhere.query('select pg_backend_pid() as pid')).rows[0];
+      await elsewhere.query('select 1 from class_sessions where id = $1 for update', [first]);
+      const approving = approve();
+      await expect.poll(async () => (await h.db.pool.query('select 1 from pg_stat_activity where $1 = any(pg_blocking_pids(pid))', [pid])).rowCount).toBe(1);
+      // What assigning coaches takes next. If the approval held it already, each would wait for the other.
+      await elsewhere.query('select 1 from coach_profiles where user_id = $1 for update nowait', [ann.userId]);
+      await elsewhere.query('update class_sessions set coach_user_id = $1 where id = $2', [ann.userId, second]);
+      await elsewhere.query('commit');
+      const res = await approving;
+      expect([res.statusCode, res.json().error.message]).toEqual([409, 'Their classes have just been changed. Look at the request again, then approve it']);
+    } finally {
+      await elsewhere.query('rollback');
+      elsewhere.release();
+    }
+    expect((await approve()).json().classes.map((c: { coverRequested: boolean }) => c.coverRequested)).toEqual([true, true]);
   });
 
   it('refuses dates that make no sense and answers a declined request', async () => {

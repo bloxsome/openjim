@@ -50,6 +50,34 @@ describe('the first charge', () => {
     await kit.expectOk(book(12));
   });
 
+  it('is made once, and says so when the request is repeated with something else in it', async () => {
+    const g = await kit.gym();
+    const mia = await g.member();
+    const other = await mia.card(FAKE_METHODS.decline);
+    const [plan, plus] = [await g.plan(), await g.plan({ name: 'Plus' })];
+    const byCard = (paymentMethodId: string) => ({ type: 'method', paymentMethodId });
+    const send = (body: object) => kit.my(mia, 'POST', '/subscriptions', body);
+    const later = { requestId: randomUUID(), planId: plan.id, payment: byCard(mia.methodId!), startsOn: day(10) };
+    const { subscription } = await kit.expectOk(send(later));
+    for (const change of [{ startsOn: day(11) }, { startsOn: undefined }, { planId: plus.id }, { payment: byCard(other) }]) {
+      expect(await kit.refusal(send({ ...later, ...change }))).toEqual([409, 'already_sent']);
+    }
+    expect((await kit.expectOk(send(later))).subscription.id).toBe(subscription.id);
+    // Billed to another card since, it is still what the first request asked for.
+    await kit.rows('update subscriptions set payment_method_id = $2 where id = $1', subscription.id, other);
+    expect((await kit.expectOk(send(later))).subscription.id).toBe(subscription.id);
+
+    const now = { ...later, requestId: randomUUID(), startsOn: undefined };
+    const { subscription: running } = await kit.expectOk(send(now));
+    expect(await kit.refusal(send({ ...now, startsOn: day(3) }))).toEqual([409, 'already_sent']);
+    for (const again of [now, { ...now, startsOn: day(0) }]) expect((await kit.expectOk(send(again))).subscription.id).toBe(running.id);
+    expect(await kit.rows('select 1 from subscriptions where person_id = $1', mia.personId)).toHaveLength(2);
+
+    // One that was declined sold nothing, so there is nothing to check first.
+    const declined = { ...now, requestId: randomUUID(), payment: byCard(other) };
+    for (const again of [declined, { ...declined, planId: plus.id }]) expect((await kit.refusal(send(again)))[0]).toBe(402);
+  });
+
   it('refuses a day that is past or too far ahead, and any for a pack', async () => {
     const g = await kit.gym();
     const mia = await g.member();

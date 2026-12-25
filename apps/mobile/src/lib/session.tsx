@@ -1,5 +1,5 @@
 import { createApiClient, type ApiClient } from '@openjim/api-client';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { unwrap, type Gym, type Me, type SessionResponse, type StaffGym } from './api';
 import { forgetFamily } from './family';
 import type { Mode } from './mode';
@@ -89,11 +89,36 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     acting.current = child;
   }, []);
 
+  /** The gyms whose codes and family may be kept on this device. */
+  const memberOf = useRef<Gym[]>([]);
   const know = useCallback((known: Me) => {
+    memberOf.current = known.memberOf;
     setMe(known);
     setOffline(false);
     void remember(known);
   }, []);
+
+  /** End the session on this device, however it came to its end: the check-in codes kept here go with it. */
+  const end = useCallback(async () => {
+    token.current = null;
+    await forget(memberOf.current);
+    memberOf.current = [];
+    setMe(null);
+  }, []);
+
+  // A layout effect, so that it is in place before the first request.
+  useLayoutEffect(() => {
+    const watch: Parameters<ApiClient['use']>[0] = {
+      async onResponse({ request, response, schemaPath }) {
+        // There a 401 is about the password that was sent along.
+        if (response.status !== 401 || /^\/v1\/(auth|public)\//.test(schemaPath)) return;
+        // An answer to an earlier session says nothing about whoever has signed in since.
+        if (token.current && request.headers.get('authorization') === `Bearer ${token.current}`) await end();
+      },
+    };
+    api.use(watch);
+    return () => api.eject(watch);
+  }, [api, end]);
 
   useEffect(() => {
     void (async () => {
@@ -105,11 +130,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (!token.current) return setMe(null);
       const { data, response } = await api.GET('/v1/me').catch(() => ({ data: undefined, response: undefined }));
       if (data) return know(data);
-      if (response?.status === 401) {
-        token.current = null;
-        await forget([]);
-        return setMe(null);
-      }
+      // The session is over, and has been ended above.
+      if (response?.status === 401) return;
       // The server cannot be asked. Whoever was signed in still is: at the gym's door they need their check-in code, not a sign-in form.
       setOffline(true);
       setMe(await remembered());
@@ -158,10 +180,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     // The local session ends even if the server cannot be reached; the token then simply expires there.
     await api.POST('/v1/auth/logout').catch(() => {});
-    token.current = null;
-    await forget(me?.memberOf ?? []);
-    setMe(null);
-  }, [api, me]);
+    await end();
+  }, [api, end]);
 
   const refreshMe = useCallback(async () => {
     const asked = token.current;

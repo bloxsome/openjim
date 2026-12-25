@@ -465,6 +465,31 @@ describe('members and their payment methods', () => {
     expect((await call(m.mia, 'PUT', url, { paymentMethodId: m.card.id })).statusCode).toBe(409);
   });
 
+  it('a member can try five cards a day on an overdue membership, also when they are sent at once; staff any number', async () => {
+    const m = await membership();
+    const url = `${m.my}/subscriptions/${m.subscriptionId}/payment-method`;
+    const [bad, expired] = [await saveMethod(m.mia, FAKE_METHODS.decline), await saveMethod(m.mia, FAKE_METHODS.expired)];
+    const change = (card: Json) => call(m.mia, 'PUT', url, { paymentMethodId: card.id });
+    // Nothing is charged while nothing is owed, so nothing is counted.
+    for (let i = 0; i < 6; i++) expect((await change(bad)).statusCode).toBe(200);
+    await h.runJob('billing.renewals', later(32 * DAY));
+    const [, renewal] = await invoicesOf(m.subscriptionId);
+    const tried = async () => (await rows('select count(*)::int as n from payments where invoice_id = $1', [renewal!.id]))[0]!.n;
+
+    for (let i = 0; i < 3; i++) expect((await change(bad)).json()).toMatchObject({ status: 'past_due' });
+    await Promise.all(Array.from({ length: 6 }, () => change(bad)));
+    // The renewal itself and five cards.
+    expect(await tried()).toBe(6);
+    const refused = await change(expired);
+    expect([refused.statusCode, refused.json().error.message]).toEqual([429, 'That was a lot of payment methods for one day. Try again tomorrow or ask the gym']);
+    expect(await rows('select payment_method_id as id from subscriptions where id = $1', [m.subscriptionId])).toEqual([{ id: bad.id }]);
+
+    expect((await call(m.owner, 'PUT', `${m.org}/subscriptions/${m.subscriptionId}/payment-method`, { paymentMethodId: expired.id })).statusCode).toBe(200);
+    expect(await tried()).toBe(7);
+    await rows("update payments set created_at = created_at - interval '1 day' where invoice_id = $1", [renewal!.id]);
+    expect((await change(m.card)).json()).toMatchObject({ status: 'active' });
+  });
+
   it('are told what this gym accepts', async () => {
     const { owner, mia, org, my } = await gymWithMember();
     expect((await call(mia, 'GET', `${my}/payment-options`)).json()).toEqual({ provider: 'fake', hostedSetup: false, webFormUrl: null, methods: ['card', 'bank_debit'] });

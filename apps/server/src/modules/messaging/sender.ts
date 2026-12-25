@@ -49,6 +49,8 @@ export function senderFor({ messaging, config }: Pick<MessengerDeps, 'messaging'
   const { settings } = org;
   const system = config.systemSender;
   const own = channel === 'email' ? settings.emailProvider : settings.smsProvider;
+  // A gym that may send nothing through the server is as good as without a sender.
+  if (!own && system.dailyLimit === 0) return undefined;
   const id = own ?? (channel === 'email' ? system.emailProvider : system.smsProvider);
   const provider = id ? providerOn(messaging, channel, id) : undefined;
   const from = own ? settings.emailFrom : system.emailFrom;

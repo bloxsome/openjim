@@ -121,3 +121,25 @@ test('a refund whose answer is lost is made once when it is sent again', async (
   await expect(dialog(owner)).toBeHidden();
   await expect(row(owner, 'Outside OpenJim')).toContainText('$10.00');
 });
+
+test('a refund corrected after a lost answer says that the first went through, and is not added to it', async ({ owner, gym }) => {
+  const plan = await gym.addMonthlyPlan();
+  const { id } = await gym.addPerson('Alex', 'Member');
+  const { invoice } = await gym.sell(id, plan.id);
+  await owner.goto(`/billing/${invoice.id}`);
+  await owner.getByRole('button', { name: 'Refund' }).click();
+  const amount = dialog(owner).getByLabel('Amount to refund (USD)');
+  const refund = dialog(owner).getByRole('button', { name: 'Refund' });
+  await amount.fill('40');
+  await loseNextAnswer(owner, '/orgs/*/payments/*/refund');
+  await refund.click();
+  await expect(alert(dialog(owner))).toContainText('Could not reach the server');
+  await amount.fill('4');
+  for (let i = 0; i < 2; i++) {
+    const [answer] = await Promise.all([owner.waitForResponse((r) => r.url().endsWith('/refund')), refund.click()]);
+    expect(answer.status()).toBe(409);
+    await expect(alert(dialog(owner))).toContainText('We already received this, with different details');
+  }
+  await dialog(owner).getByRole('button', { name: 'Close' }).click();
+  await expect(row(owner, 'Outside OpenJim')).toContainText('$40.00');
+});

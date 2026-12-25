@@ -67,7 +67,14 @@ export default function PayPeriodPage() {
         )}
       </div>
       {dialog === 'correct' && (
-        <CorrectionDialog report={load.data} onClose={() => setDialog(undefined)} onDone={done} />
+        <CorrectionDialog
+          report={load.data}
+          onClose={() => {
+            setDialog(undefined);
+            load.reload();
+          }}
+          onDone={done}
+        />
       )}
       {dialog === 'close' && (
         <CloseDialog report={load.data} onClose={() => setDialog(undefined)} onDone={done} />

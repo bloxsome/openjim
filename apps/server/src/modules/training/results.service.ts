@@ -24,7 +24,7 @@ import {
   workouts,
 } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
-import { badRequest, conflict, forbidden, HttpError, notFound } from '../../lib/errors.js';
+import { alreadySent, badRequest, conflict, forbidden, HttpError, notFound } from '../../lib/errors.js';
 import { isUniqueViolation } from '../../lib/pg.js';
 import { localDate } from '../../lib/time.js';
 import { liftsOf, recordsOfResult, recordsOfSets, setsOf, type RecordMade } from './records.service.js';
@@ -244,6 +244,18 @@ const oneResult = async (tx: Tx, id: string): Promise<ApiResult> => (await readR
 
 const requestReused = () => conflict('This request id was already used for something else');
 
+/** Whether a repeated request carries the result it logged. One that was edited since no longer tells what was sent. */
+async function sameResult(tx: Tx, logged: ResultRow, body: LogBody): Promise<boolean> {
+  if (logged.updatedAt.getTime() !== logged.createdAt.getTime()) return true;
+  const sent = { ...scoreColumns(body.score), levelId: body.levelId ?? null, note: body.note || null, private: body.private ?? false };
+  if (Object.entries(sent).some(([key, value]) => logged[key as keyof typeof sent] !== value)) return false;
+  // Left out, the class was looked up.
+  if (body.sessionId !== undefined && body.sessionId !== logged.sessionId) return false;
+  if (body.score.type !== 'load') return true;
+  const sets = (await setsOf(tx, [logged.id])).get(logged.id) ?? [];
+  return sets.length === body.score.sets.length && body.score.sets.every((s, i) => s.reps === sets[i]!.reps && s.grams === sets[i]!.grams && s.unit === sets[i]!.unit);
+}
+
 export async function logResult(
   tx: Tx,
   input: { orgId: string; personId: string; partId: string; byUserId: string; body: LogBody; now: Date },
@@ -254,6 +266,7 @@ export async function logResult(
   const [repeated] = await tx.select().from(results).where(eq(results.requestId, body.requestId));
   if (repeated) {
     if (repeated.partId !== partId || repeated.personId !== personId) throw requestReused();
+    if (!(await sameResult(tx, repeated, body))) throw alreadySent();
     const [part] = await tx.select().from(workoutParts).where(eq(workoutParts.id, partId));
     const result = await oneResult(tx, repeated.id);
     return { result, records: await recordsOfResult(tx, personId, repeated.id, part!, result.score) };
@@ -378,7 +391,9 @@ export async function addLift(
   const recordsOf = (id: string) => recordsOfSets(tx, personId, body.movementId, [body], (l) => l.manualLiftId === id);
   const [repeated] = await tx.select().from(manualLifts).where(eq(manualLifts.requestId, body.requestId));
   if (repeated) {
-    if (repeated.personId !== personId || repeated.movementId !== body.movementId) throw requestReused();
+    if (repeated.personId !== personId) throw requestReused();
+    const sent = ['movementId', 'reps', 'grams', 'unit', 'performedOn'] as const;
+    if (sent.some((key) => repeated[key] !== body[key])) throw alreadySent();
     return { id: repeated.id, records: await recordsOf(repeated.id) };
   }
 

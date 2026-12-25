@@ -20,6 +20,12 @@ export function stripeMessage(err: InstanceType<typeof Stripe.errors.StripeError
   return typeof message === 'string' && message ? message : undefined;
 }
 
+/**
+ * Refusals of the amount or its currency, made before any money moves. Asking again gets the same answer. Only codes
+ * that say so for certain belong here: a limit over a stretch of time, for one, can let the same charge through later.
+ */
+const AMOUNT_REFUSALS = new Set(['amount_too_small', 'amount_too_large', 'payment_method_currency_mismatch']);
+
 /** For `.catch`: undefined when Stripe no longer has what was asked for. */
 export function unlessMissing(err: unknown): undefined {
   if (!isInvalidRequest(err) || err.code !== 'resource_missing') throw err;
@@ -37,7 +43,7 @@ export async function knownCustomer<T>({ providerCustomerId }: ProviderCustomerR
 
 /**
  * Turn a thrown Stripe error into a failed charge when it is the customer's
- * payment method that was refused. Returns undefined for everything else.
+ * payment method or the amount that was refused. Returns undefined for everything else.
  */
 export function chargeFailure(err: unknown): ChargeResult | undefined {
   if (!isStripeError(err)) return undefined;
@@ -55,6 +61,10 @@ export function chargeFailure(err: unknown): ChargeResult | undefined {
   // Retrying cannot help; the member has to add a new one.
   if (isInvalidRequest(err) && err.code === 'resource_missing' && (err.param === 'payment_method' || err.param === 'customer')) {
     return { status: 'failed', reason: 'invalid_method', retryable: false, message: 'This payment method is no longer available' };
+  }
+  if (isInvalidRequest(err) && AMOUNT_REFUSALS.has(err.code ?? '')) {
+    const message = stripeMessage(err);
+    return { status: 'failed', reason: 'amount_refused', retryable: false, ...(message ? { message } : {}) };
   }
   return undefined;
 }

@@ -87,6 +87,11 @@ describe('hours and pay', () => {
     const once = await kit.ok(owner, 'POST', `/pay-periods/${id}/corrections`, correction);
     expect(once.corrections).toHaveLength(1);
     expect(once.totals).toMatchObject([{ minutes: 90, classAmount: 3000, correctionAmount: -500, amount: 2500 }]);
+    for (const change of [{ amount: -50 }, { minutes: 31 }, { reason: 'Left late' }, { userId: ben.userId }]) {
+      const changed = await kit.call(owner, 'POST', `/pay-periods/${id}/corrections`, { ...correction, ...change });
+      expect([changed.statusCode, changed.json().error.code]).toEqual([409, 'already_sent']);
+    }
+    expect((await kit.ok(owner, 'GET', `/pay-periods/${id}`)).corrections).toEqual(once.corrections);
     expect((await kit.call(owner, 'POST', `/pay-periods/${id}/corrections`, { ...correction, requestId: randomUUID(), reason: ' ' })).statusCode).toBe(400);
     expect((await kit.call(owner, 'DELETE', `/pay-periods/${id}`)).json().error.message).toContain('has corrections');
 
@@ -97,6 +102,7 @@ describe('hours and pay', () => {
     await kit.ok(owner, 'PUT', `/class-sessions/${sessionId}/coaches`, { coachUserId: ben.userId });
     await kit.makeCoach(owner, ann, 'Renamed');
     await kit.ok(owner, 'POST', `/pay-periods/${id}/close`, {}); // Again does nothing.
+    expect(await kit.ok(owner, 'POST', `/pay-periods/${id}/corrections`, correction)).toEqual(closed);
     expect(await kit.ok(owner, 'GET', `/pay-periods/${id}`)).toEqual(closed);
     expect((await kit.call(owner, 'GET', `/pay-periods/${id}/export.csv`)).body).toBe(csv);
 

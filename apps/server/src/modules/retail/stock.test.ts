@@ -119,6 +119,35 @@ describe('the stock ledger', () => {
     expect(await shop.onHand(variantId)).toBe(3);
   });
 
+  it('says so when a request is repeated with something else in it', async () => {
+    const shop = await openShop(h);
+    const annex = await secondLocation(shop);
+    const { locationId } = shop;
+    const [a, b] = [(await shop.product({}, 10)).variants[0].id, (await shop.product({ name: 'Bars' }, 10)).variants[0].id] as [string, string];
+    const [first, second] = [{ variantId: a, quantity: 3 }, { variantId: b, quantity: 1 }];
+    const twice = async (body: object, again: object) => {
+      const send = (what: object) => shop.call('POST', '/stock-changes', what);
+      const sent = { requestId: randomUUID(), locationId, ...body };
+      expect((await send(sent)).statusCode).toBe(204);
+      const before = [await shop.onHand(a), await shop.onHand(b)];
+      const res = await send({ ...sent, ...again });
+      expect([await shop.onHand(a), await shop.onHand(b)]).toEqual(before);
+      return res.statusCode === 409 ? res.json().error.code : res.statusCode;
+    };
+    const receive = { kind: 'receive', lines: [first, second], reason: 'Delivery 17' };
+    expect(await twice(receive, { lines: [second, first] })).toBe(204);
+    for (const again of [{ lines: [{ ...first, quantity: 30 }, second] }, { lines: [first] }, { reason: undefined }, { locationId: annex }]) {
+      expect(await twice(receive, again)).toBe('already_sent');
+    }
+    const transfer = { kind: 'transfer', toLocationId: annex, lines: [second] };
+    expect(await twice(transfer, {})).toBe(204);
+    expect(await twice(transfer, { locationId: annex, toLocationId: locationId })).toBe('already_sent');
+    const adjust = { kind: 'adjust', variantId: a, quantity: 2, reason: 'Found' };
+    expect(await twice(adjust, {})).toBe(204);
+    expect(await twice(adjust, { quantity: -2 })).toBe('already_sent');
+    expect(await twice(adjust, { kind: 'receive', lines: [{ variantId: a, quantity: 2 }] })).toBe('already_sent');
+  });
+
   it('cannot be changed or thinned out, not even by code that has a bug', async () => {
     const shop = await openShop(h);
     const variantId = (await shop.product({}, 3)).variants[0].id as string;

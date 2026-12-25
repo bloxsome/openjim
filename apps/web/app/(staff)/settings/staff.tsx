@@ -6,6 +6,7 @@ import { StaffInvites } from '@/components/invites';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Card, EmptyState, ErrorNote, Loading, Table, Td, Th } from '../../ui';
+import { useOutranks } from './roles';
 
 export function StaffCard() {
   const { orgId, can, me, reloadMe } = useStaff();
@@ -13,7 +14,8 @@ export function StaffCard() {
   const manage = can('member.manage');
   const members = useLoad<OrgMember[]>(allowed ? () => api.GET('/v1/orgs/{orgId}/members', { params: { path: { orgId } } }) : null, [orgId, allowed]);
   const roles = useLoad<Role[]>(() => api.GET('/v1/orgs/{orgId}/roles', { params: { path: { orgId } } }), [orgId]);
-  const roleName = new Map((roles.data ?? []).map((r) => [r.id, r.name]));
+  const roleOf = new Map((roles.data ?? []).map((r) => [r.id, r]));
+  const outranks = useOutranks();
 
   if (!allowed) return null;
 
@@ -42,7 +44,7 @@ export function StaffCard() {
               </Td>
               <Td className="hidden sm:table-cell">{member.user.email}</Td>
               <Td>
-                {manage ? (
+                {manage && outranks(roleOf.get(member.roleId)) ? (
                   <RoleChanger
                     member={member}
                     roles={roles.data!}
@@ -52,12 +54,12 @@ export function StaffCard() {
                     }}
                   />
                 ) : (
-                  (roleName.get(member.roleId) ?? '—')
+                  (roleOf.get(member.roleId)?.name ?? '—')
                 )}
               </Td>
               {manage && (
                 <Td>
-                  {member.user.id !== me.user.id && (
+                  {member.user.id !== me.user.id && outranks(roleOf.get(member.roleId)) && (
                     <ActionButton
                       confirm={{
                         title: `Take ${member.user.name} off the staff?`,

@@ -19,7 +19,7 @@ import {
 import { emit } from '../events/outbox.js';
 import { badRequest } from '../lib/errors.js';
 import { addDays, localDate, weekdayOf, zonedTimeToUtc } from '../lib/time.js';
-import { releaseCredit } from './eligibility.js';
+import { lockMembershipsOf, releaseCredit } from './eligibility.js';
 
 /** Sessions of a series exist this many days ahead of today, in the location's time zone. */
 export const GENERATION_HORIZON_DAYS = 28;
@@ -150,6 +150,13 @@ export async function getSession(tx: Tx, sessionId: string): Promise<SessionView
 export async function lockSession(tx: Tx, sessionId: string): Promise<SessionRow | undefined> {
   const [row] = await tx.select().from(classSessions).where(eq(classSessions.id, sessionId)).for('update');
   return row;
+}
+
+/** Lock several sessions, earliest first as everywhere. Returns the ids of those that exist. */
+export async function lockSessions(tx: Tx, sessionIds: string[]): Promise<string[]> {
+  if (!sessionIds.length) return [];
+  const rows = await tx.select({ id: classSessions.id }).from(classSessions).where(inArray(classSessions.id, sessionIds)).orderBy(asc(classSessions.startsAt), asc(classSessions.id)).for('update');
+  return rows.map((r) => r.id);
 }
 
 export async function assertLocation(tx: Tx, locationId: string): Promise<typeof locations.$inferSelect> {
@@ -283,6 +290,7 @@ export async function cancelSession(tx: Tx, session: SessionRow, now: Date): Pro
   if (session.status === 'canceled') return;
   await tx.update(classSessions).set({ status: 'canceled', canceledAt: now }).where(eq(classSessions.id, session.id));
   await closeCover(tx, session.id, now);
+  await lockMembershipsOf(tx, [session.id]);
 
   const live = await tx
     .select()

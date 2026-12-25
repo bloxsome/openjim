@@ -10,6 +10,7 @@ import { ActionButton, Badge, Button, Card, ErrorNote, Field, Form, Loading, Mod
 export function RolesCard() {
   const { orgId, can, reloadMe } = useStaff();
   const manage = can('role.manage');
+  const outranks = useOutranks();
   const [dialog, setDialog] = useState<'new' | Role>();
   const roles = useLoad<Role[]>(() => api.GET('/v1/orgs/{orgId}/roles', { params: { path: { orgId } } }), [orgId]);
   const catalogue = useLoad<PermissionInfo[]>(() => api.GET('/v1/permissions'), []);
@@ -46,9 +47,11 @@ export function RolesCard() {
               </div>
               {manage && !role.isOwner && (
                 <span className="flex flex-wrap gap-2">
-                  <Button small variant="secondary" onClick={() => setDialog(role)}>
-                    Edit
-                  </Button>
+                  {outranks(role) && (
+                    <Button small variant="secondary" onClick={() => setDialog(role)}>
+                      Edit
+                    </Button>
+                  )}
                   <ActionButton
                     variant="danger"
                     confirm={{
@@ -88,6 +91,12 @@ export function RolesCard() {
       )}
     </Card>
   );
+}
+
+/** Whether the signed-in person holds all that a role grants. The API lets only them change it, or whoever has it. */
+export function useOutranks() {
+  const { can, membership } = useStaff();
+  return (role: Role | undefined) => membership.role.isOwner || (role !== undefined && !role.isOwner && role.permissions.every(can));
 }
 
 function RoleForm({ role, catalogue, onCancel, onDone }: { role?: Role; catalogue: PermissionInfo[]; onCancel: () => void; onDone: () => void }) {

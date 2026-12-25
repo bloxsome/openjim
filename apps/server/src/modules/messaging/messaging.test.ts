@@ -401,6 +401,28 @@ describe('settings, templates and access', () => {
     expect((await message(m.id)).status).toBe('delivered');
   });
 
+  it('lets only an owner connect, replace or remove the email account', async () => {
+    const owner = await registerOwner(h);
+    const admin = await addStaff(h, owner, 'Admin');
+    const path = `/orgs/${owner.orgId}/messaging`;
+    // Sender details and texts stay with whoever manages messages.
+    expect((await call(admin, 'PATCH', path, { emailFrom: 'hello@ironworks.example' })).statusCode).toBe(200);
+    expect((await call(admin, 'PUT', `${path}/providers/sms`, { provider: 'fake-sms' })).statusCode).toBe(200);
+    const put = (who: Actor, payload: object) => call(who, 'PUT', `${path}/providers/email`, payload);
+    const connect = { provider: 'own-email', credentials: { apiKey: 'good' } };
+    const refused = await put(admin, connect);
+    expect([refused.statusCode, refused.json().error.message]).toEqual([403, expect.stringContaining('Only an owner')]);
+    const keys = async () => (await h.db.pool.query('select sealed from payment_provider_credentials where org_id = $1', [owner.orgId])).rows;
+    expect(await keys()).toEqual([]);
+
+    expect((await put(owner, connect)).statusCode).toBe(200);
+    const stored = await keys();
+    expect((await put(admin, connect)).statusCode).toBe(403);
+    expect((await put(admin, { provider: null })).statusCode).toBe(403);
+    expect(await keys()).toEqual(stored);
+    expect((await call(admin, 'GET', path)).json().email.provider).toBe('own-email');
+  });
+
   it('lets a gym rewrite, switch off and restore built-in messages, but not break the ones people need to get in', async () => {
     const owner = await registerOwner(h);
     const path = `/orgs/${owner.orgId}/message-templates`;
@@ -422,6 +444,47 @@ describe('settings, templates and access', () => {
     expect(restored).toMatchObject({ customized: false, enabled: false });
     await patch('billing.receipt', { enabled: true });
     expect(await queue(owner.orgId, { template: { key: 'billing.receipt' }, personId: person.id })).toMatchObject({ status: 'queued' });
+  });
+
+  it('keeps private links whole: refuses a text that does not, and does not use a stored one', async () => {
+    const owner = await registerOwner(h);
+    const path = `/orgs/${owner.orgId}`;
+    const patch = (key: string, payload: object) => call(owner, 'PATCH', `${path}/message-templates/${key}`, payload);
+    const inside = '[Open](https://other.example/?u={{link.url}})';
+    for (const key of ['staff.invite', 'person.invite', 'lead.trial_booked', 'appointment.confirmed', 'appointment.reminder_sms']) {
+      const res = await patch(key, { body: inside });
+      expect([res.statusCode, res.json().error.message], key).toEqual([400, expect.stringContaining('must stand on its own')]);
+    }
+    expect((await patch('staff.invite', { subject: 'Join: {{link.url}}' })).json().error.message).toContain('cannot be in the subject');
+    expect((await patch('report.summary', { subject: '{{summary.figures}}' })).json().error.message).toContain('cannot be in the subject');
+    const content = { channel: 'email', category: 'transactional', subject: 'Join', body: inside, templateKey: 'staff.invite' };
+    for (const route of ['preview', 'test']) expect((await call(owner, 'POST', `${path}/messaging/${route}`, content)).statusCode, route).toBe(400);
+    expect((await patch('staff.invite', { subject: 'Come in', body: 'Open {{link.url}}.' })).json()).toMatchObject({ subject: 'Come in', customized: true });
+
+    // Saved before there was this rule.
+    const store = (key: string, subject: string | null, body: string) =>
+      h.db.pool.query(
+        `insert into message_templates (org_id, key, name, channel, category, subject, body) values ($1, $2, $2, $3, 'transactional', $4, $5)
+         on conflict (org_id, key) do update set subject = $4, body = $5`,
+        [owner.orgId, key, subject === null ? 'sms' : 'email', subject, body],
+      );
+    const url = 'https://gym.example/secret-token';
+    const sent = async (key: string, address = `new-${unique()}@example.com`) =>
+      (await queue(owner.orgId, { template: { key }, to: { address, name: 'New Coach' }, data: { link: { url } } }))!;
+    for (const [subject, body] of [['Come in', inside], ['Come in: {{link.url}}', 'Open {{link.url}}.']] as const) {
+      await store('staff.invite', subject, body);
+      const m = await sent('staff.invite');
+      expect(m.subject).toBe('Join Iron Works on OpenJim');
+      expect(m.bodyHtml).toContain(`href="${url}"`);
+      expect(m.bodyHtml! + m.bodyText).not.toContain('other.example');
+    }
+    const listed = (await call(owner, 'GET', `${path}/message-templates`)).json() as Array<{ key: string }>;
+    expect(listed.find((t) => t.key === 'staff.invite')).toMatchObject({ customized: false, subject: 'Join {{gym.name}} on OpenJim' });
+    await store('appointment.reminder_sms', null, 'https://other.example/?u={{link.url}}');
+    await patch('appointment.reminder_sms', { enabled: true });
+    const text = await sent('appointment.reminder_sms', '+15550102233');
+    expect(text.bodyText).toContain(url);
+    expect(text.bodyText).not.toContain('other.example');
   });
 
   it('keeps sign-in links out of the message log', async () => {
@@ -467,3 +530,69 @@ describe('settings, templates and access', () => {
   });
 });
 
+describe('the daily limit on the server’s sender', () => {
+  const start = (SYSTEM_SENDER_DAILY_LIMIT: string) => startHarness({ env: { SYSTEM_SENDER_DAILY_LIMIT } });
+  const note = (to: Harness, orgId: string, template: Outgoing['template'], address: string) =>
+    to.db.withOrg(orgId, (tx) => to.messenger.enqueue(tx, orgId, { template, to: { address }, key: randomUUID() }));
+  const statuses = async (of: Harness, orgId: string, channel: string) =>
+    (await of.db.pool.query('select status, detail from messages where org_id = $1 and channel = $2 order by status', [orgId, channel])).rows as Array<{ status: string; detail: string | null }>;
+  const SENT = { status: 'sent', detail: null };
+  const OVER = { status: 'skipped', detail: SKIP.dailyLimit };
+
+  it('counts each gym and channel by itself, also with two workers, and frees up after a day', async () => {
+    const limited = await start('3');
+    try {
+      const [busy, quiet] = [await registerOwner(limited), await registerOwner(limited)];
+      for (let i = 0; i < 6; i++) await note(limited, busy.orgId, NOTE, `busy-${i}@example.com`);
+      await note(limited, busy.orgId, TEXT, '+15550107001');
+      await note(limited, quiet.orgId, NOTE, 'quiet@example.com');
+      const now = new Date(Date.now() + 1000);
+      await Promise.all([limited.messenger.deliverDue(now, 3, busy.orgId), limited.messenger.deliverDue(now, 3, busy.orgId)]);
+      await limited.deliverMessages(busy.orgId, now);
+      await limited.deliverMessages(quiet.orgId, now);
+      expect(await statuses(limited, busy.orgId, 'email')).toEqual([SENT, SENT, SENT, OVER, OVER, OVER]);
+      expect(limited.email.sent.filter((s) => s.input.to.address.startsWith('busy-'))).toHaveLength(3);
+      expect(await statuses(limited, quiet.orgId, 'email')).toEqual([SENT]);
+      expect((await statuses(limited, busy.orgId, 'sms')).map((m) => m.detail)).not.toContain(SKIP.dailyLimit);
+
+      // A password reset is not the gym's message.
+      await limited.app.inject({ method: 'POST', url: '/v1/auth/forgot-password', payload: { email: (await limited.db.pool.query('select email from users where id = $1', [busy.userId])).rows[0].email } });
+      await limited.deliverMessages(null);
+      expect((await limited.db.pool.query("select status from messages where org_id is null and template_key = 'account.password_reset'")).rows).toEqual([{ status: 'sent' }]);
+
+      await note(limited, busy.orgId, NOTE, 'tomorrow@example.com');
+      await limited.deliverMessages(busy.orgId, new Date(now.getTime() + 24 * 3_600_000 + 1000));
+      expect(await statuses(limited, busy.orgId, 'email')).toEqual([SENT, SENT, SENT, SENT, OVER, OVER, OVER]);
+    } finally {
+      await limited.close();
+    }
+  });
+
+  it('leaves a gym without a sender when it is 0', async () => {
+    const none = await start('0');
+    try {
+      const owner = await registerOwner(none);
+      expect(await note(none, owner.orgId, NOTE, 'a@example.com')).toMatchObject({ status: 'skipped', detail: SKIP.noProvider });
+      const settings = (await none.app.inject({ url: `/v1/orgs/${owner.orgId}/messaging`, headers: owner.headers })).json();
+      expect([settings.email.ready, settings.sms.ready]).toEqual([false, false]);
+    } finally {
+      await none.close();
+    }
+  });
+
+  it('does not count what goes through the gym’s own account', async () => {
+    const own = new OwnEmail('own-secret');
+    const limited = await startHarness({ messagingProviders: [own], env: { SYSTEM_SENDER_DAILY_LIMIT: '1', SECRETS_KEY: randomBytes(32).toString('base64') } });
+    try {
+      const owner = await registerOwner(limited);
+      await limited.app.inject({ method: 'PATCH', url: `/v1/orgs/${owner.orgId}/messaging`, headers: owner.headers, payload: { emailFrom: 'hi@gym.example' } });
+      const put = await limited.app.inject({ method: 'PUT', url: `/v1/orgs/${owner.orgId}/messaging/providers/email`, headers: owner.headers, payload: { provider: 'own-email', credentials: { apiKey: 'good' } } });
+      expect(put.statusCode).toBe(200);
+      for (let i = 0; i < 3; i++) await note(limited, owner.orgId, NOTE, `own-${i}@example.com`);
+      await limited.deliverMessages(owner.orgId);
+      expect(await statuses(limited, owner.orgId, 'email')).toEqual([SENT, SENT, SENT]);
+    } finally {
+      await limited.close();
+    }
+  });
+});

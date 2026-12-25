@@ -138,6 +138,38 @@ describe('a hold', () => {
     expect(await kit.mail(g.owner.orgId, mia.email)).toEqual(['Receipt from Iron Works: $150.00']);
   });
 
+  it('says so when a request is repeated with something else in it', async () => {
+    const g = await kit.gym();
+    const mia = await g.member();
+    const plan = await g.plan({ holdFeeAmount: 500 });
+    const id = (await g.sell(mia, plan.id)).id;
+    await kit.expectOk(kit.my(mia, 'POST', '/reservations', { sessionId: await kit.addClass(g.owner, g.locationId, new Date(Date.now() + 10 * 86_400_000)) }));
+    const send = (what: object) => kit.call(g.owner, 'POST', `/subscriptions/${id}/holds`, what);
+    const sent = body(day(5), day(20), { note: 'Knee', bookings: 'cancel' });
+    const { hold } = await kit.expectOk(send(sent));
+    for (const change of [{ startsOn: day(6) }, { endsOn: day(21) }, { endsOn: undefined }, { reason: 'work' }, { note: 'Hip' }, { bookings: 'keep' }, { waiveFee: true }]) {
+      expect(await kit.refusal(send({ ...sent, ...change }))).toEqual([409, 'already_sent']);
+    }
+    // The bookings are canceled by now, so the form no longer asks about them.
+    for (const again of [sent, { ...sent, bookings: undefined }]) expect((await kit.expectOk(send(again))).hold).toEqual(hold);
+
+    // What was changed about it since does not make the first request another one.
+    const moved = await kit.ok(g.owner, 'PATCH', `/holds/${hold.id}`, { endsOn: day(30) });
+    expect((await kit.expectOk(send(sent))).hold).toEqual(moved.hold);
+    await kit.ok(g.owner, 'POST', `/holds/${hold.id}/end`);
+    expect((await kit.expectOk(send(sent))).hold).toBeNull();
+  });
+
+  it('that has been ended is not made again by the request that made it', async () => {
+    const g = await kit.gym();
+    const id = (await g.sell(await g.member(), (await g.plan()).id)).id;
+    const send = (what: object) => kit.call(g.owner, 'POST', `/subscriptions/${id}/holds`, what);
+    const sent = body(day(0), day(20));
+    const { hold } = await kit.expectOk(send(sent));
+    await kit.ok(g.owner, 'POST', `/holds/${hold.id}/end`);
+    expect((await kit.expectOk(send(sent))).hold).toBeNull();
+  });
+
   it('is refused where it makes no sense', async () => {
     const g = await kit.gym();
     const mia = await g.member();

@@ -21,8 +21,8 @@ import {
 import { coachJudge, spanOf, summarize, type CoachRole } from './issues.js';
 
 /**
- * Who coaches what. Locks are always taken in the same order: series, sessions
- * by start time, cover request, coaches by id.
+ * Who coaches what. Locks are always taken in the same order: location, series,
+ * sessions by start time, cover request, coaches by id.
  */
 
 export interface Coaches {
@@ -65,7 +65,7 @@ export async function refuseAppointmentClash(tx: Tx, gained: Array<{ userId: str
   throw new HttpError(409, 'coach_booked', `${coach} has an appointment then: ${type}, ${when}. Move it first, or choose another coach`);
 }
 
-async function coachesOfSessions(tx: Tx, sessions: SessionRow[]): Promise<Map<string, Coaches>> {
+export async function coachesOfSessions(tx: Tx, sessions: SessionRow[]): Promise<Map<string, Coaches>> {
   const assistants = sessions.length
     ? await tx.select().from(classSessionAssistants).where(inArray(classSessionAssistants.sessionId, sessions.map((s) => s.id)))
     : [];

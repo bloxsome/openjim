@@ -140,6 +140,7 @@ export default function StocktakePage() {
         }
       />
       <div className="space-y-6">
+        <LoadError error={stocktake.error} onRetry={stocktake.reload} />
         {!open && <Notice>{s.status === 'finished' ? 'This stocktake is finished. The differences are in the stock history.' : 'This stocktake was canceled. It changed nothing.'}</Notice>}
         {elsewhere && <Notice>What is kept in {nameOf(elsewhere)} is counted there, and is not on this list.</Notice>}
         <Card>

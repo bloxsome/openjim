@@ -18,6 +18,7 @@ export const SKIP = {
   manual: 'Blocked by staff',
   noProvider: 'No provider is set up for this channel',
   noMarketing: 'Marketing needs the gym to connect its own account for this channel',
+  dailyLimit: 'The gym has reached what it may send through this server in 24 hours. Connect its own account to send more',
   shared: 'Shares this address with someone else who gets the message',
   onlyLink: 'Has no account, and the message only links to the member page',
   child: 'A child in a family. Guardians get messages of their own',

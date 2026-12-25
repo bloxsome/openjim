@@ -1,6 +1,6 @@
 # OpenJim architecture and tech stack (proposal)
 
-Status: phases 0 to 2 are built, except tap to pay. So are workouts, records, leaderboards and the TV display of phase 3, leads, email, SMS and automations of phase 4, and reporting of phase 5; see the [README](../README.md#what-is-built). The rest is still a proposal. Of the stack below, these are not in use yet: server-sent events (screens ask again on a timer), object storage, full-text search, OpenTelemetry, shadcn/ui and TanStack Query, passkeys and OIDC.
+Status: phases 0 to 2 are built, except tap to pay. So are workouts, records, leaderboards and the TV display of phase 3, leads, email, SMS and automations of phase 4, and reporting of phase 5; see the [README](../README.md#what-is-built). The rest is still a proposal. Of the stack below, these are not in use yet: server-sent events (screens ask again on a timer), object storage, full-text search, OpenTelemetry, shadcn/ui and TanStack Query, passkeys and OIDC. Nor are outbound webhooks and API keys, signed documents as PDF files, an audit log, and export and deletion of personal data.
 
 The feature scope comes from [competitor-feature-profile.md](competitor-feature-profile.md). This document decides how to build it.
 
@@ -11,7 +11,7 @@ The feature scope comes from [competitor-feature-profile.md](competitor-feature-
 | Open source and self-hostable | Few moving parts. One database, one server image, `docker compose up` works for a single gym |
 | Web and mobile from the start | One language and one set of types across server, web and mobile |
 | Payments behind an abstract interface | Billing logic lives in OpenJim; processors only move money |
-| Broad feature surface (11 domains) | A modular monolith with hard module boundaries, not microservices |
+| Broad feature surface (11 domains) | A modular monolith, with the code divided by domain, not microservices |
 | Automations, webhooks and a public API are core features | Every state change emits a domain event; the API our own apps use is the public API |
 | Real-time surfaces (rosters, leaderboards, TV, kiosk) | Server push built in, without an extra broker |
 | Gyms outside the US | Multi-currency, time zones per location, and translation from day one |
@@ -43,7 +43,7 @@ The feature scope comes from [competitor-feature-profile.md](competitor-feature-
 | Django or Rails server | Mature and productive, but splits the codebase into two languages and loses shared types with the mobile app |
 | Go or Elixir server | Strong runtime, smaller contributor pool for a product this UI-heavy |
 | Flutter mobile | Good kiosk and TV story, but a second language and no code sharing with the web app |
-| Microservices | Operational cost that self-hosting gyms cannot carry; a modular monolith can be split later along the same boundaries |
+| Microservices | Operational cost that self-hosting gyms cannot carry; the domains also share transactions, which separate services could not |
 | Redis, Kafka, Elasticsearch | Each is an extra service to run; Postgres covers queue, pub/sub and search at gym scale |
 | tRPC or GraphQL as the main API | A documented REST API is itself a feature here; OpenAPI serves third parties and our own clients alike |
 
@@ -85,41 +85,49 @@ apps/
   web/           Next.js
   mobile/        Expo app (member, staff, kiosk modes)
 packages/
-  contracts/     Zod schemas, event catalogue, generated OpenAPI
-  api-client/    Typed client generated from OpenAPI
+  contracts/     Zod schemas, permission, event and report catalogues
+  api-client/    OpenAPI document generated from the server, and the typed client generated from it
+  checkin-code/  The rotating check-in code, and drawing and reading QR codes
   training/      Workout units, scoring, ranking and records, shared by server and apps
   ui/            Design tokens shared by web and mobile
   provider-kit/  Adapter interfaces, contract tests, fake providers
 providers/
-  payments-stripe/  payments-square/  sms-twilio/  email-smtp/  access-kisi/ ...
+  payments-stripe/  payments-square/  email-resend/  sms-twilio/
 ```
 
 ## 4. Domain modules
 
-Each module owns its tables and exposes a service interface. Modules talk through those interfaces and through events, never through each other's tables.
+The server's code is divided by domain, in `apps/server/src/modules`. What the code follows:
 
-| Module | Owns |
-| --- | --- |
-| identity | Users, sessions, roles, permissions, households |
-| org | Organization, locations, settings, terminology, branding |
-| people | Member and lead profiles, custom fields, notes, tags |
-| catalog | Plans, price options, class packs, credits, products, discounts, promo codes |
-| billing | Subscriptions, invoices, payment attempts, dunning, refunds, ledger |
-| payments | Provider registry, payment methods, provider webhooks |
-| scheduling | Class templates and occurrences, reservations, waitlists, appointments, events |
-| coaching | Coach profiles, qualifications, availability, time off, cover, hours and pay |
-| attendance | Check-ins from every path, streaks, milestones |
-| documents | Waiver and contract templates, signatures, signed PDFs |
-| retail | Products, the stock ledger, stocktakes, sales and returns at the till, card readers |
-| commerce | Links with an outside till, the counts both sides last agreed on, the sync log |
-| training | Workouts, components, results, records, leaderboards, habits |
-| progression | Belts, ranks, criteria, promotions |
-| crm | Pipeline, lead sources, tasks |
-| messaging | Inbox, email, SMS, push, in-app chat, announcements |
-| automation | Triggers, conditions, actions, run history |
-| access | Door-access rules and sync |
-| reporting | Read models, dashboards, exports |
-| platform | Events, outbound webhooks, API keys, audit log |
+- **One database, shared transactions.** A module may read any table. Most tables are written by one module, but not all: a new person, for example, comes from the front desk, the enquiry form, a family or a public booking, each time in one transaction with the rest of that change.
+- **A rule lives in one place.** What several modules have to decide alike is one function, which takes the caller's transaction: whether a person may book a class or an appointment and what pays for it (`eligibility.ts`), whether a coach is free (`coaching/availability.ts`), what stock is on hand (`retail/stock.ts`). Call it instead of writing the rule again.
+- **What may happen afterwards goes through events.** Messages and the sync with an outside till follow from events, so the change itself does not wait for them or fail with them.
+- **Modules import each other**, also in both directions, mostly for types. Avoid a cycle between files at run time; there is one, between `commerce/ownership.ts` and `retail/catalogue.ts`.
+
+The table divides the domain, not the folders: some modules are single files.
+
+| Module | Covers | Planned |
+| --- | --- | --- |
+| identity | Users, sessions, roles, permissions, families | |
+| org | Organization, locations, settings | Terminology, branding |
+| people | Member and lead profiles, notes | Custom fields, tags |
+| catalog | Plans, class packs, credits, products, discounts at the till | Promo codes |
+| billing | Subscriptions, invoices, payment attempts, dunning, refunds | |
+| payments | Provider registry, payment methods, provider webhooks | |
+| scheduling | Class series and sessions, reservations, waitlists, appointments | |
+| coaching | Coach profiles, qualifications, availability, time off, cover, hours and pay | |
+| attendance | Check-ins from every path | Streaks, milestones |
+| documents | Waiver and contract templates, signatures | Signed PDFs |
+| retail | Products, the stock ledger, stocktakes, sales and returns at the till, card readers | |
+| commerce | Links with an outside till, the counts both sides last agreed on, the sync log | |
+| training | Workouts, components, results, records, leaderboards | Habits |
+| progression | | Belts, ranks, criteria, promotions |
+| crm | Pipeline, lead sources, follow-up dates | Tasks |
+| messaging | Email, SMS, broadcasts | Inbox, push, in-app chat |
+| automation | Triggers, conditions, actions, run history | |
+| access | | Door-access rules and sync |
+| reporting | Reports, dashboards, exports | |
+| platform | Events | Outbound webhooks, API keys, audit log |
 
 ## 5. Cross-cutting decisions
 
@@ -145,7 +153,7 @@ Staff link people of a gym into a family. A person is in one family at most, as 
 One mechanism serves three features.
 
 1. A module changes state and writes a domain event to an outbox table in the same transaction.
-2. The worker delivers each event to subscribers: the automation engine, outbound webhooks, reporting read models, and real-time channels.
+2. The worker delivers each event to subscribers: messages, the automation engine and the sync with an outside till. Outbound webhooks and real-time channels are to be further ones.
 3. The event catalogue in `packages/contracts` is versioned and published with the API docs.
 
 Because webhooks and automations read the same events, anything the product can react to internally is also available to third parties.
@@ -231,7 +239,7 @@ interface ProviderCapabilities {
 
 ### 6.3 In-person payments
 
-**Card readers that the provider's API can drive** need nothing in the client. The payment is written down at the provider first (`beginInPersonPayment`), so that losing that answer loses nothing, and then shown on the reader. The till asks how it is going; a webhook or the retry job finds out when nobody asks. A payment ends only once it can no longer be paid: canceling it at the provider comes before calling it failed.
+**Card readers that the provider's API can drive** need nothing in the client. The payment is written down at the provider first (`beginInPersonPayment`), so that losing that answer loses nothing, and then shown on the reader. The till asks how it is going; a webhook or the retry job finds out when nobody asks. A payment ends only once it can no longer be paid: canceling it at the provider comes before calling it failed. A webhook that reports a declined card is therefore only a reason to ask how the payment is going.
 
 **Tap to pay and Bluetooth readers** need the provider's native mobile SDK, so an adapter can have two halves: a server package and an optional React Native module loaded by the mobile app. This is the one place the abstraction reaches into the client, and it is the main reason to build the mobile app with Expo's native-module support in mind from the start. The exact reader support of each provider's mobile SDK needs checking before the Square adapter is scoped.
 
@@ -240,7 +248,7 @@ interface ProviderCapabilities {
 1. A job every 15 minutes selects the subscriptions whose period has ended. Periods end by the calendar of the gym's time zone.
 2. For each, it advances the period and writes an invoice from the plan, at the price agreed at the sale and today's tax, in one transaction.
 3. It then charges through the provider with an idempotency key.
-4. On failure it tries again after 3, 5 and 7 days, tells whoever pays, and ends the membership when the last try fails. Every step emits an event.
+4. On failure it tries again after 3, 5 and 7 days, and at once when the card is changed. It tells whoever pays, and ends the membership when the last try fails. Every step emits an event.
 5. Each cycle also grants plan credits. Holds have a job of their own.
 6. What the member bought at the till on their account is charged at the same time, with the membership's payment method. These stay invoices of their own rather than lines of the renewal: they are written when the goods leave, and a purchase that cannot be collected must not cost anyone their membership.
 
@@ -279,7 +287,7 @@ One Expo app with three modes selected by role and device setting:
 - **Staff:** rosters, single and bulk check-in, notes, sales, appointments.
 - **Kiosk:** built as a web page (`/kiosk`) on a paired device instead, so that any tablet works without an app store. Waivers, purchases and an offline queue are not built.
 
-Branding (name, icon, colors, server URL) is build-time configuration, so a gym's branded app is the same code with a different config file. Push goes through a push adapter.
+Branding (name, icon, colors, link scheme, version, server URL) is build-time configuration, so a gym's branded app is the same code with a different config file. Push goes through a push adapter.
 
 ## 8. Provider adapters beyond payments
 
@@ -335,10 +343,14 @@ A subscriber keeps grants in step from the membership, document and `checkin_cre
 ## 9. Security and compliance
 
 - No card data stored or transmitted by OpenJim; tokens only.
-- Signed documents are rendered to PDF, hashed, and stored with signer, time, IP address and template version.
-- Audit log for billing, role and membership changes.
-- Personal-data export and deletion per member.
+- A signature is stored with the typed name, the account that was signed in, time, IP address, browser and document version. Signatures and the text that was signed can only be added to by request code.
 - Secrets for provider accounts encrypted at rest with a key supplied by the installation.
+
+Planned, not built:
+
+- Signed documents rendered to PDF and hashed.
+- An audit log for billing, role and membership changes. Until then, the events in `outbox_events` say what changed and when, and mostly not who did it.
+- Personal-data export and deletion per member.
 
 ## 10. Build order
 

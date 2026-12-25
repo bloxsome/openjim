@@ -11,6 +11,7 @@ import {
   explainRefusal,
   findEntitlement,
   holdCredit,
+  lockMembershipsOf,
   missingRequiredDocuments,
   releaseCredit,
   type Entitlement,
@@ -214,6 +215,7 @@ export async function promoteWaitlist(tx: Tx, session: SessionRow, now: Date): P
   if (session.status !== 'scheduled' || session.startsAt.getTime() <= now.getTime()) return 0;
   let free = session.capacity - (await bookedCount(tx, session.id));
   if (free <= 0) return 0;
+  await lockMembershipsOf(tx, [session.id]);
 
   const waiting = await tx
     .select()
@@ -262,6 +264,7 @@ export async function cancelReservation(tx: Tx, reservationId: string, opts: { a
     if (here) throw refusals.checkedIn();
   }
 
+  await lockMembershipsOf(tx, [session.id]);
   await tx.update(reservations).set({ status: 'canceled', canceledAt: opts.now, creditHeld: false }).where(eq(reservations.id, reservation.id));
   if (reservation.creditHeld && reservation.subscriptionId) await releaseCredit(tx, reservation.subscriptionId);
   await emit(tx, session.orgId, 'reservation.canceled', {

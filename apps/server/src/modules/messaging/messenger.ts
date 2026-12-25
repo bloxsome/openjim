@@ -4,7 +4,7 @@ import type { Db, Tx } from '../../db/client.js';
 import { broadcasts, messages, messageTemplates, people } from '../../db/schema.js';
 import { guardiansOf, isChild, nameOf } from '../families/relations.js';
 import { toE164 } from './address.js';
-import { SYSTEM_TEMPLATES, type SystemTemplate } from './catalogue.js';
+import { SYSTEM_TEMPLATES, wordingOf, type SystemTemplate } from './catalogue.js';
 import { deliverDue, handleEvent } from './delivery.js';
 import { accepts, objection, objections, preferences, setConsent, sharedBlocks, SKIP } from './objections.js';
 import { renderHtml, renderSubject, renderText, saysNothing, type MergeData } from './render.js';
@@ -60,8 +60,7 @@ async function loadTemplate(tx: Tx | Db, orgId: string, ref: { key: string } | {
   const content: MessageContent = {
     channel: builtIn.channel,
     category: builtIn.category,
-    subject: row?.subject ?? builtIn.subject ?? null,
-    body: row?.body ?? builtIn.body,
+    ...wordingOf(builtIn, row),
   };
   return { content, builtIn };
 }

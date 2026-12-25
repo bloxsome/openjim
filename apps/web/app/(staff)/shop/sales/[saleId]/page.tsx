@@ -28,6 +28,11 @@ export default function SalePage() {
   const sale = useLoad<SaleDetail>(() => api.GET('/v1/orgs/{orgId}/sales/{saleId}', { params: { path: { orgId, saleId } } }), [orgId, saleId]);
   const [returning, setReturning] = useState(false);
   const [done, setDone] = useState<string>();
+  // Also without an answer something may have come back.
+  const stopReturning = () => {
+    setReturning(false);
+    sale.reload();
+  };
   const s = sale.data;
   if (!s) return sale.error ? <LoadError error={sale.error} onRetry={sale.reload} /> : <Loading />;
   const money = (amount: number) => formatMoney(amount, s.currency);
@@ -111,10 +116,10 @@ export default function SalePage() {
         )}
       </div>
       {returning && (
-        <Modal title="Take back" onClose={() => setReturning(false)}>
+        <Modal title="Take back" onClose={stopReturning}>
           <ReturnForm
             sale={s}
-            onCancel={() => setReturning(false)}
+            onCancel={stopReturning}
             onDone={(now) => {
               setDone(takenBack(s, now));
               setReturning(false);
