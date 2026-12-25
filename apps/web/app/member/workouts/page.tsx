@@ -1,6 +1,7 @@
 'use client';
 
 import { formatLoad, formatScore, LOAD_UNITS, type LoadUnit } from '@openjim/training';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { LeaderboardView, PartView, RecordNotice, ResultForm } from '@/components/training';
 import { api, failure, OFFLINE, type LoggedResult, type MyTraining, type MyWorkout } from '@/lib/api';
@@ -17,7 +18,7 @@ export default function MemberWorkoutsPage() {
   const training = useLoad<MyTraining>(() => api.GET('/v1/my/orgs/{orgId}/training', { params: { path: { orgId } } }), [orgId]);
   if (!training.data) return training.error ? <LoadError error={training.error} onRetry={training.reload} /> : <Loading />;
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-3xl space-y-6">
       <Day training={training.data} />
       <Preferences training={training.data} onSaved={training.set} />
     </div>
@@ -125,22 +126,22 @@ function DayPicker({ date, today, onShow }: { date: string; today: string; onSho
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h2 className="text-xl font-semibold">{date === today ? 'Today' : formatCalendarDate(date)}</h2>
+        <h2 className="font-display text-2xl">{date === today ? 'Today' : formatCalendarDate(date)}</h2>
         {date === today && <p className="text-sm text-muted">{formatCalendarDate(date)}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button small variant="secondary" aria-label="Previous day" onClick={() => onShow(addDays(date, -1))}>
-          ←
+          <ChevronLeft aria-hidden size={18} strokeWidth={1.75} />
         </Button>
         <input
           type="date"
           aria-label="Date"
           value={date}
           onChange={(event) => event.target.value && onShow(event.target.value)}
-          className="rounded-md border border-border bg-surface px-2 py-1 text-sm"
+          className="min-h-8 rounded-md border border-border-strong bg-surface px-2 py-1 text-sm text-text coarse:min-h-11"
         />
         <Button small variant="secondary" aria-label="Next day" onClick={() => onShow(addDays(date, 1))}>
-          →
+          <ChevronRight aria-hidden size={18} strokeWidth={1.75} />
         </Button>
         {date !== today && (
           <Button small variant="ghost" onClick={() => onShow(today)}>
@@ -231,7 +232,7 @@ function Preferences({ training, onSaved }: { training: MyTraining; onSaved: (tr
         />
         {training.divisions.length > 0 && (
           <fieldset>
-            <legend className="text-sm font-medium">Leaderboard groups</legend>
+            <legend className="text-sm font-semibold">Leaderboard groups</legend>
             <p className="text-xs text-muted">Optional. You are listed when somebody filters a leaderboard by a group you are in.</p>
             <div className="mt-2 space-y-2">
               {training.divisions.map((d) => (

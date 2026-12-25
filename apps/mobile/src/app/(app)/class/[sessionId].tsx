@@ -1,9 +1,10 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { ClassHeader } from '@/components/ClassHeader';
 import { availabilityLabel, myStateLabel } from '@/components/ClassState';
 import { WorkoutParts } from '@/components/WorkoutParts';
-import { Badge, Button, Card, Empty, ErrorNotice, Loading, Muted, Notice, Row, Screen, SectionTitle } from '@/components/ui';
+import { Badge, Button, Capacity, Card, Empty, ErrorNotice, Loading, Muted, Notice, Row, Screen, SectionTitle } from '@/components/ui';
 import { toApiError, unwrap, type MyCheckinSettings, type MyReservation, type Ok } from '@/lib/api';
 import { canCheckIn as mayCheckIn, checkinOpensLabel, needsGymCode } from '@/lib/checkin';
 import { classActions } from '@/lib/classActions';
@@ -11,6 +12,7 @@ import { confirm } from '@/lib/confirm';
 import { spotsLeft, withCoaches } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
+import { theme } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { useNow } from '@/lib/useNow';
 import { useQuery } from '@/lib/useQuery';
@@ -95,7 +97,10 @@ export default function ClassScreen() {
       </ClassHeader>
 
       <Card>
-        <Row label="Spots" value={spotsLeft(session) === 0 ? 'Full' : `${spotsLeft(session)} of ${session.capacity} left`} />
+        <View style={styles.spots}>
+          <Muted>{spotsLeft(session) === 0 ? 'Spots' : `${spotsLeft(session)} of ${session.capacity} spots left`}</Muted>
+          <Capacity booked={session.bookedCount} capacity={session.capacity} waitlist={session.waitlistCount} />
+        </View>
         {session.waitlistCount > 0 ? <Row label="Waitlist" value={`${session.waitlistCount} waiting`} /> : null}
       </Card>
 
@@ -213,3 +218,7 @@ function NextStep({ session, rules, reservation, now, busy, act }: NextStepProps
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  spots: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.space.md, paddingVertical: theme.space.xs },
+});

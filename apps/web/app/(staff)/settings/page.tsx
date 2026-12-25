@@ -8,6 +8,7 @@ import { CheckinCards } from '@/components/checkin-settings';
 import { LeadSettingsCard } from '@/components/lead-settings';
 import { BillingSettingsCard } from '@/components/memberships';
 import { MessagingCard } from '@/components/messaging-settings';
+import { SettingsSections } from '@/components/settings-nav';
 import { ProviderForm } from '@/components/provider-form';
 import { TaxRatesCard } from '@/components/tax-rates';
 import { browserZone, text } from '@/lib/format';
@@ -21,7 +22,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" />
-      <div className="space-y-6">
+      <SettingsSections label="Settings sections">
         <GymCard />
         <LocationsCard />
         <CheckinCards />
@@ -33,7 +34,7 @@ export default function SettingsPage() {
         <LeadSettingsCard />
         <RolesCard />
         <StaffCard />
-      </div>
+      </SettingsSections>
     </>
   );
 }
@@ -73,7 +74,7 @@ function GymCard() {
           </p>
         )}
         {saved && (
-          <p role="status" className="text-sm text-success">
+          <p role="status" className="text-sm font-medium text-success">
             Name saved.
           </p>
         )}
@@ -81,7 +82,7 @@ function GymCard() {
           <h3 className="text-sm font-medium">Public join link</h3>
           <p className="mt-1 text-sm text-muted">Share this link so members can create their own account at your gym.</p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <a href={`/join/${org.slug}`} data-testid="join-link" className="rounded-md border border-border bg-background px-3 py-2 font-mono text-sm break-all text-brand-ink underline">
+            <a href={`/join/${org.slug}`} data-testid="join-link" className="rounded-md border border-border bg-sunken px-3 py-2 font-mono text-sm break-all text-brand-ink underline">
               {link}
             </a>
             <Button

@@ -138,6 +138,8 @@ test('ask for a hold, have it approved, and see when the membership renews then'
   await phone.tab('Membership').click();
   await expect(phone.text('On hold')).toBeVisible();
   await expect(phone.text(/\$49\.99/)).toBeVisible();
+  // My bookings is a view of the schedule tab.
+  await phone.tab('Schedule').click();
   await phone.tab('My bookings').click();
   await expect(phone.text('Yoga')).toHaveCount(0);
 

@@ -7,6 +7,8 @@ export interface GridColumn {
   key: string;
   label: string;
   note?: string;
+  /** The column of the day that is today: it shows where the time is now. */
+  today?: boolean;
 }
 export interface GridEntry {
   id: string;
@@ -26,11 +28,20 @@ const HOUR_PX = 52;
 const STEP = 15;
 
 const tones: Record<GridEntry['tone'], string> = {
-  appointment: 'border-brand-ink bg-info-soft text-info',
-  class: 'border-border-strong bg-sunken text-text',
-  done: 'border-success bg-success-soft text-success',
-  problem: 'border-danger bg-danger-soft text-danger',
+  appointment: 'border-brand-ink bg-brand-soft hover:bg-[color-mix(in_srgb,var(--oj-brand)_22%,var(--oj-surface))]',
+  class: 'border-border-strong bg-[color-mix(in_srgb,var(--oj-text)_7%,var(--oj-surface))] text-muted hover:text-text',
+  done: 'border-success bg-success-soft hover:bg-[color-mix(in_srgb,var(--oj-success)_22%,var(--oj-surface))]',
+  problem: 'border-danger bg-danger-soft hover:bg-[color-mix(in_srgb,var(--oj-danger)_22%,var(--oj-surface))]',
 };
+
+/** What the colors of the entries stand for, in the order of the list above. */
+export const GRID_LEGEND: Array<[GridEntry['tone'], string]> = [
+  ['appointment', 'Booked'],
+  ['done', 'Done'],
+  ['problem', 'Needs a look'],
+  ['class', 'Class'],
+];
+export const gridSwatch = (tone: GridEntry['tone']) => `border-l-4 ${tones[tone].split(' ').filter((c) => !c.startsWith('hover:')).join(' ')}`;
 
 const minutesOf = (hhmm: string) => {
   const [h = 0, m = 0] = hhmm.split(':').map(Number);
@@ -159,7 +170,18 @@ export function DayGrid({
   };
 
   const ghost = drag && (drag.kind === 'new' ? { column: drag.column, from: drag.from, to: Math.max(drag.to, drag.from + STEP) } : drag.moving ? { column: drag.column, from: drag.from, to: drag.from + drag.minutes } : undefined);
+  // One day among others is set apart; when every column is today there is nothing to set apart.
+  const marksToday = columns.some((c) => !c.today);
   const hours = Array.from({ length: last - first }, (_, i) => first + i);
+  // Where the time is now, for the column of today. It moves on with the minutes.
+  const [now, setNow] = useState<number>();
+  useEffect(() => {
+    const read = () => setNow(minutesOf(timeKey(new Date().toISOString(), timezone)));
+    read();
+    const timer = window.setInterval(read, 60_000);
+    return () => window.clearInterval(timer);
+  }, [timezone]);
+  const nowShown = now !== undefined && now >= first * 60 && now <= last * 60 ? now : undefined;
 
   return (
     <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
@@ -168,7 +190,7 @@ export function DayGrid({
           <div className="h-12" />
           <div className="relative" style={{ height: hours.length * HOUR_PX }}>
             {hours.map((h) => (
-              <span key={h} className="absolute right-2 -translate-y-1/2 text-xs whitespace-nowrap text-muted" style={{ top: (h - first) * HOUR_PX }}>
+              <span key={h} className="tabular-nums absolute right-2 -translate-y-1/2 text-xs whitespace-nowrap text-muted" style={{ top: (h - first) * HOUR_PX }}>
                 {h === first ? '' : formatLocalTime(`${h}:00`).replace(':00', '')}
               </span>
             ))}
@@ -179,9 +201,13 @@ export function DayGrid({
           const side = lanes(own.map((p) => ({ top: p.from, bottom: p.to })));
           return (
             <section key={column.key} aria-label={column.label} className="min-w-0 flex-1 border-l border-border">
-              <h3 className="flex h-12 flex-col justify-center border-b border-border px-1 text-center text-sm leading-tight font-semibold">
+              <h3
+                className={`flex h-12 flex-col justify-center border-b px-1 text-center text-sm leading-tight font-semibold ${
+                  column.today && marksToday ? 'border-b-2 border-brand-ink' : 'border-border-strong'
+                }`}
+              >
                 <span className="truncate">{column.label}</span>
-                {column.note && <span className="text-xs font-normal text-muted">{column.note}</span>}
+                {column.note && <span className={`text-xs ${column.today && marksToday ? 'font-semibold text-text' : 'font-normal text-muted'}`}>{column.note}</span>}
               </h3>
               {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the Book button above does the same with a keyboard */}
               <div
@@ -190,7 +216,7 @@ export function DayGrid({
                   else refs.current.delete(column.key);
                 }}
                 data-testid={`grid-${column.key}`}
-                className={`relative ${onCreate ? 'cursor-pointer' : ''}`}
+                className={`relative ${onCreate ? 'cursor-pointer' : ''} ${column.today && marksToday ? 'bg-brand-soft' : ''}`}
                 style={{
                   height: hours.length * HOUR_PX,
                   backgroundImage: 'linear-gradient(to bottom, var(--oj-border) 1px, transparent 1px)',
@@ -215,19 +241,24 @@ export function DayGrid({
                         if (!dragged.current) entry.onOpen();
                         dragged.current = false;
                       }}
-                      className={`absolute overflow-hidden rounded border-l-4 px-1.5 py-0.5 text-left text-xs leading-tight select-none focus-visible:outline-2 focus-visible:outline-brand-ink ${tones[entry.tone]} ${
+                      className={`absolute overflow-hidden rounded-[5px] border-l-4 px-1.5 py-0.5 text-left text-xs leading-tight transition-colors select-none focus-visible:z-10 ${tones[entry.tone]} ${
                         entry.movable ? 'cursor-grab' : ''
                       } ${lifted ? 'opacity-40' : ''}`}
                       style={{ top: px(from) + 1, height: Math.max(px(to) - px(from) - 2, 18), left: `calc(${(lane / of) * 100}% + 2px)`, width: `calc(${100 / of}% - 4px)` }}
                     >
                       <span className="block truncate font-semibold">{entry.title}</span>
-                      <span className="block truncate">
+                      <span className="tabular-nums block truncate opacity-80">
                         {formatTime(entry.startsAt, timezone)}
                         {entry.detail && ` · ${entry.detail}`}
                       </span>
                     </button>
                   );
                 })}
+                {column.today && nowShown !== undefined && (
+                  <div aria-hidden className="pointer-events-none absolute inset-x-0 z-[5] h-0.5 -translate-y-1/2 bg-brand" style={{ top: px(nowShown) }}>
+                    <span className="absolute top-1/2 -left-1 h-2 w-2 -translate-y-1/2 rounded-full bg-brand" />
+                  </div>
+                )}
                 {ghost?.column === column.key && (
                   <div
                     aria-hidden

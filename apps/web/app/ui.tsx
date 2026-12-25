@@ -1,5 +1,6 @@
 'use client';
 
+import { X } from 'lucide-react';
 import Link from 'next/link';
 import {
   createContext,
@@ -21,15 +22,15 @@ export { Checkbox, Field, Select, Switch, Textarea } from './fields';
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand text-brand-text hover:opacity-90',
-  secondary: 'border border-border bg-surface text-text hover:bg-background',
-  danger: 'border border-danger/40 bg-surface text-danger hover:bg-danger-soft',
-  ghost: 'text-brand-ink hover:bg-brand-soft',
+  primary: 'bg-brand text-brand-text hover:bg-brand/90 active:bg-brand/80',
+  secondary: 'border border-border-strong bg-surface text-text hover:border-muted hover:bg-sunken/60 active:bg-sunken',
+  danger: 'border border-danger/45 bg-surface text-danger hover:bg-danger-soft active:bg-danger-soft',
+  ghost: 'text-brand-ink hover:bg-brand-soft active:bg-brand-soft',
 };
 
 function buttonClass(variant: Variant, small: boolean) {
-  return `inline-flex items-center justify-center whitespace-nowrap rounded-md font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:cursor-not-allowed disabled:opacity-50 ${
-    small ? 'px-2.5 py-1 text-sm' : 'px-4 py-2'
+  return `inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
+    small ? 'min-h-8 px-3 py-1 text-sm coarse:min-h-11' : 'min-h-10 px-4 py-2 coarse:min-h-11'
   } ${variants[variant]}`;
 }
 
@@ -53,10 +54,10 @@ export function LinkButton({ href, children, variant = 'secondary', small = fals
 
 export function Card({ title, actions, children, id }: { title?: string; actions?: ReactNode; children: ReactNode; id?: string }) {
   return (
-    <section id={id} className="scroll-mt-4 rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-6">
+    <section id={id} className="scroll-mt-20 rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-6">
       {(title || actions) && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          {title && <h2 className="text-lg font-semibold">{title}</h2>}
+          {title && <h2 className="font-display text-lg">{title}</h2>}
           {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </div>
       )}
@@ -69,7 +70,7 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
   return (
     <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-2xl font-semibold break-words">{title}</h1>
+        <h1 className="font-display text-[1.75rem] leading-tight wrap-anywhere sm:text-[2rem]">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -80,7 +81,7 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
 export function ErrorNote({ children }: { children: ReactNode }) {
   if (!children) return null;
   return (
-    <p role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">
+    <p role="alert" className="rounded-md border border-danger/35 bg-danger-soft px-3 py-2 text-sm font-medium text-danger">
       {children}
     </p>
   );
@@ -88,9 +89,9 @@ export function ErrorNote({ children }: { children: ReactNode }) {
 
 export function Notice({ tone = 'info', children }: { tone?: 'info' | 'warning' | 'success'; children: ReactNode }) {
   const tones = {
-    info: 'border-border bg-sunken text-text',
-    warning: 'border-warning/30 bg-warning-soft text-warning',
-    success: 'border-success/30 bg-success-soft text-success',
+    info: 'border-border bg-sunken/60 text-text',
+    warning: 'border-warning/35 bg-warning-soft text-warning',
+    success: 'border-success/35 bg-success-soft text-success',
   };
   return <div className={`rounded-md border px-3 py-2 text-sm ${tones[tone]}`}>{children}</div>;
 }
@@ -105,13 +106,13 @@ const badgeTones: Record<Tone, string> = {
 };
 
 export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
-  return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${badgeTones[tone]}`}>{children}</span>;
+  return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${badgeTones[tone]}`}>{children}</span>;
 }
 
 export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center">
-      <p className="font-medium">{title}</p>
+    <div className="rounded-xl border border-dashed border-border-strong px-4 py-10 text-center">
+      <p className="font-display text-base">{title}</p>
       {children && <p className="mx-auto mt-1 max-w-md text-sm text-muted">{children}</p>}
       {action && <div className="mt-4 flex justify-center">{action}</div>}
     </div>
@@ -120,9 +121,12 @@ export function EmptyState({ title, children, action }: { title: string; childre
 
 export function Loading({ label = 'Loading…' }: { label?: string }) {
   return (
-    <p role="status" className="py-4 text-sm text-muted">
-      {label}
-    </p>
+    <div role="status" className="space-y-3 py-4">
+      <span className="sr-only">{label}</span>
+      <div aria-hidden className="oj-skeleton h-4 w-2/5" />
+      <div aria-hidden className="oj-skeleton h-4 w-4/5" />
+      <div aria-hidden className="oj-skeleton h-4 w-3/5" />
+    </div>
   );
 }
 
@@ -151,9 +155,9 @@ export function Table({ caption, head, children }: { caption: string; head: Reac
       <table ref={table} className="oj-table w-full border-collapse text-left text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>
-          <tr className="border-b border-border text-xs tracking-wide text-muted uppercase">{head}</tr>
+          <tr className="border-b border-border-strong text-xs text-muted">{head}</tr>
         </thead>
-        <tbody className="divide-y divide-border">{children}</tbody>
+        <tbody className="divide-y divide-border [&>tr]:transition-colors sm:[&>tr:hover]:bg-sunken/45">{children}</tbody>
       </table>
     </div>
   );
@@ -161,7 +165,7 @@ export function Table({ caption, head, children }: { caption: string; head: Reac
 
 export function Th({ children, className = '' }: { children?: ReactNode; className?: string }) {
   return (
-    <th scope="col" className={`px-3 py-2 font-medium ${className}`}>
+    <th scope="col" className={`px-3 py-2 font-semibold ${className}`}>
       {children}
     </th>
   );
@@ -193,7 +197,7 @@ export function Tabs<T extends string>({
     else if (box.left < outer.left) strip.scrollLeft -= outer.left - box.left;
   }, [value]);
   return (
-    <div ref={list} role="tablist" aria-label={label} className="mb-4 flex gap-1 overflow-x-auto border-b border-border">
+    <div ref={list} role="tablist" aria-label={label} className="mb-5 flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none]">
       {tabs.map((tab) => (
         <button
           key={tab.id}
@@ -201,8 +205,18 @@ export function Tabs<T extends string>({
           role="tab"
           aria-selected={tab.id === value}
           onClick={() => onChange(tab.id)}
-          className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-ink ${
-            tab.id === value ? 'border-brand-ink text-brand-ink' : 'border-transparent text-muted hover:text-text'
+          tabIndex={tab.id === value ? 0 : -1}
+          onKeyDown={(event) => {
+            const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+            if (!step) return;
+            event.preventDefault();
+            const index = tabs.findIndex((t) => t.id === value);
+            const next = tabs[(index + step + tabs.length) % tabs.length]!;
+            onChange(next.id);
+            requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('[aria-selected=true]')?.focus());
+          }}
+          className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors -outline-offset-2 coarse:py-3 ${
+            tab.id === value ? 'border-brand-ink text-brand-ink' : 'border-transparent text-muted hover:border-border-strong hover:text-text'
           }`}
         >
           {tab.label}
@@ -286,12 +300,12 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
       ref={panel}
       aria-labelledby={titleId}
       tabIndex={-1}
-      className={`m-auto mb-0 max-h-[92vh] w-full max-w-none overflow-y-auto rounded-t-xl border border-border bg-surface p-5 text-text shadow-lg outline-none backdrop:bg-overlay sm:mb-auto sm:w-[calc(100%-2rem)] sm:rounded-xl ${
+      className={`oj-fade m-auto mb-0 max-h-[92dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-2xl border border-border bg-surface p-5 text-text shadow-lg outline-none backdrop:bg-overlay backdrop:backdrop-blur-[2px] sm:mb-auto sm:w-[calc(100%-2rem)] sm:rounded-xl sm:p-6 ${
         wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'
       }`}
     >
       <div className="mb-4 flex items-start justify-between gap-4">
-        <h2 id={titleId} className="text-lg font-semibold">
+        <h2 id={titleId} className="font-display text-xl">
           {title}
         </h2>
         <button
@@ -299,9 +313,9 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
           onClick={onClose}
           disabled={saving > 0}
           aria-label="Close"
-          className="rounded-md px-2 text-xl leading-none text-muted hover:bg-background disabled:cursor-not-allowed disabled:opacity-50"
+          className="-mt-1 -mr-1 grid h-9 w-9 shrink-0 place-items-center rounded-md text-muted transition-colors hover:bg-sunken hover:text-text disabled:cursor-not-allowed disabled:opacity-50 coarse:h-11 coarse:w-11"
         >
-          ×
+          <X aria-hidden size={18} />
         </button>
       </div>
       <Saving value={setSaving}>{children}</Saving>
@@ -480,8 +494,8 @@ export function Details({ items }: { items: Array<[string, ReactNode]> }) {
     <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
       {items.map(([term, value]) => (
         <div key={term} className="min-w-0">
-          <dt className="text-xs tracking-wide text-muted uppercase">{term}</dt>
-          <dd className="mt-0.5 break-words">{value}</dd>
+          <dt className="text-xs text-muted">{term}</dt>
+          <dd className="mt-0.5 font-medium break-words">{value}</dd>
         </div>
       ))}
     </dl>
@@ -506,7 +520,7 @@ export function CopyLine({ value, testId, copyLabel = 'Copy' }: { value: string;
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <code data-testid={testId} className="rounded-md border border-border bg-background px-3 py-2 font-mono text-sm break-all select-all">
+      <code data-testid={testId} className="rounded-md border border-border bg-sunken px-3 py-2 font-mono text-sm break-all select-all">
         {value}
       </code>
       <Button
@@ -528,6 +542,103 @@ export function CopyLine({ value, testId, copyLabel = 'Copy' }: { value: string;
           The browser did not allow copying. Select the text and copy it yourself.
         </span>
       )}
+    </div>
+  );
+}
+
+/**
+ * How full a class is, drawn as plates on a bar: one segment per place up to
+ * `MAX_PLATES`, a proportional bar beyond that. The count is always written
+ * out next to it, so the picture never has to be read on its own.
+ */
+const MAX_PLATES = 16;
+export function Capacity({ booked, capacity, waitlist = 0, label = 'booked' }: { booked: number; capacity: number | null; waitlist?: number; label?: string }) {
+  if (capacity === null || capacity <= 0) {
+    return (
+      <span className="tabular-nums whitespace-nowrap">
+        {booked} {label}
+      </span>
+    );
+  }
+  const ratio = Math.min(1, booked / capacity);
+  const full = booked >= capacity;
+  const fill = full ? 'bg-warning' : 'bg-brand';
+  return (
+    <span className="inline-flex items-center gap-2 whitespace-nowrap">
+      <span className="tabular-nums font-semibold">
+        {booked}
+        <span className="font-normal text-muted"> / {capacity}</span>
+      </span>
+      <span aria-hidden className="flex h-3.5 w-20 items-stretch gap-px">
+        {capacity <= MAX_PLATES ? (
+          Array.from({ length: capacity }, (_, index) => <span key={index} className={`flex-1 rounded-[2px] ${index < booked ? fill : 'bg-border'}`} />)
+        ) : (
+          <span className="relative flex-1 overflow-hidden rounded-[2px] bg-border">
+            <span className={`absolute inset-y-0 left-0 ${fill}`} style={{ width: `${ratio * 100}%` }} />
+          </span>
+        )}
+      </span>
+      {full && <Badge tone="warn">{waitlist > 0 ? `Full, ${waitlist} waiting` : 'Full'}</Badge>}
+    </span>
+  );
+}
+
+/** One figure with its name, for the top of a page. `detail` says what it is compared with or made of. */
+export function Stat({ label, value, detail, tone }: { label: ReactNode; value: ReactNode; detail?: ReactNode; tone?: 'good' | 'bad' | 'warn' }) {
+  const tones = { good: 'text-success', bad: 'text-danger', warn: 'text-warning' };
+  return (
+    <div className="min-w-0">
+      <p className="text-sm text-muted">{label}</p>
+      <p className={`font-display tabular-nums mt-0.5 text-[1.75rem] leading-none ${tone ? tones[tone] : ''}`}>{value}</p>
+      {detail && <p className="mt-1.5 text-xs text-muted">{detail}</p>}
+    </div>
+  );
+}
+
+/** Initials on a color taken from the name, so the same person looks the same on every screen. */
+export function Avatar({ name, size = 'md' }: { name: string; size?: 'sm' | 'md' | 'lg' }) {
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]!.toUpperCase())
+    .join('');
+  let hash = 0;
+  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) % 360;
+  const sizes = { sm: 'h-7 w-7 text-[0.6875rem]', md: 'h-9 w-9 text-xs', lg: 'h-14 w-14 text-lg' };
+  return (
+    <span
+      aria-hidden
+      className={`inline-grid shrink-0 place-items-center rounded-full font-bold ${sizes[size]}`}
+      style={{ background: `oklch(0.9 0.06 ${hash})`, color: `oklch(0.32 0.09 ${hash})` }}
+    >
+      {initials || '?'}
+    </span>
+  );
+}
+
+/** A grey shape that stands where content will be, for loads that would otherwise jump. */
+export function Skeleton({ className = 'h-4 w-full' }: { className?: string }) {
+  return <div aria-hidden className={`oj-skeleton ${className}`} />;
+}
+
+/** A small set of exclusive choices shown side by side, e.g. day or week. */
+export function Segmented<T extends string>({ options, value, onChange, label }: { options: ReadonlyArray<{ id: T; label: string }>; value: T; onChange: (id: T) => void; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex rounded-md border border-border-strong bg-sunken/60 p-0.5">
+      {options.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          aria-pressed={option.id === value}
+          onClick={() => onChange(option.id)}
+          className={`min-h-8 rounded-[0.375rem] px-3 text-sm font-semibold transition-colors coarse:min-h-10 ${
+            option.id === value ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'
+          }`}
+        >
+          {option.label}
+        </button>
+      ))}
     </div>
   );
 }

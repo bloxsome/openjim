@@ -1,11 +1,11 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, failure } from '@/lib/api';
 import { Card, Field, Form } from '../ui';
-import { SourceFooter } from '../../components/source-link';
+import { TextLink } from '@/components/account';
+import { AuthFrame } from '@/components/auth-frame';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -27,29 +27,34 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="mx-auto max-w-sm px-4 py-16">
-      <h1 className="mb-6 text-2xl font-semibold">Sign in to OpenJim</h1>
+    <AuthFrame
+      title="Sign in to OpenJim"
+      below={
+        <dl className="divide-y divide-border border-y border-border">
+          <div className="py-3">
+            <dt className="font-semibold text-text">Joining a gym as a member?</dt>
+            <dd>Use the join link your gym gave you. It makes your account.</dd>
+          </div>
+          {closed ? null : (
+            <div className="py-3">
+              <dt className="font-semibold text-text">Running a gym?</dt>
+              <dd>
+                <TextLink href="/register">Set up your gym</TextLink> to take bookings and payments with OpenJim.
+              </dd>
+            </div>
+          )}
+        </dl>
+      }
+    >
       <Card>
         <Form onSubmit={onSubmit} submit="Sign in" busy="Signing in…">
           <Field label="Email" name="email" type="email" autoComplete="email" required />
           <Field label="Password" name="password" type="password" autoComplete="current-password" required />
           <p className="text-sm">
-            <Link href="/forgot-password" className="text-brand-ink underline">
-              Forgot password?
-            </Link>
+            <TextLink href="/forgot-password">Forgot password?</TextLink>
           </p>
         </Form>
       </Card>
-      {closed ? null : (
-        <p className="mt-4 text-sm text-muted">
-          New here?{' '}
-          <Link href="/register" className="text-brand-ink underline">
-            Set up your gym
-          </Link>
-        </p>
-      )}
-      <p className="mt-2 text-sm text-muted">Joining a gym as a member? Use the join link your gym gave you.</p>
-      <SourceFooter />
-    </main>
+    </AuthFrame>
   );
 }

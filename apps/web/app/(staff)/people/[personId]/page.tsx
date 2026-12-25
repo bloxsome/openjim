@@ -1,12 +1,13 @@
 'use client';
 
+import { ChevronLeft, Mail, Phone } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { PersonAppointments } from '@/components/appointments';
 import { InvoiceStatus } from '@/components/billing';
 import { ClientNotes } from '@/components/client-notes';
-import { FamilyCard, guardiansFor, useFamily } from '@/components/family';
+import { guardiansFor, useFamily } from '@/components/family';
 import { InviteLink } from '@/components/invites';
 import { InvoiceActions } from '@/components/invoice-actions';
 import { ActivityTab } from '@/components/lead-activity';
@@ -14,6 +15,7 @@ import { PersonFields, statusLabels, statusTones } from '@/components/people';
 import { CheckinsTab } from '@/components/person-checkins';
 import { MembershipsTab } from '@/components/person-memberships';
 import { MessagesTab } from '@/components/person-messages';
+import { PersonOverview } from '@/components/person-overview';
 import { WaiversTab } from '@/components/person-waivers';
 import { RecordsView, type RecordsSource } from '@/components/records';
 import { api, failure, type Invoice, type Person, type PersonInvite } from '@/lib/api';
@@ -21,10 +23,10 @@ import { formatDate, formatDateTime, formatMoney, fullName, text } from '@/lib/f
 import { useLoad, useTab } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { isKeyOf } from '../../choice';
-import { ActionButton, Badge, Button, Card, Details, EmptyState, ErrorNote, Form, LinkButton, LoadError, Loading, Modal, PageHeader, Table, Tabs, Td, Th } from '../../../ui';
+import { ActionButton, Avatar, Badge, Button, Card, EmptyState, ErrorNote, Form, LinkButton, LoadError, Loading, Modal, PageHeader, Table, Tabs, Td, Th } from '../../../ui';
 
 const TABS = [
-  { id: 'profile', label: 'Profile' },
+  { id: 'overview', label: 'Overview' },
   { id: 'activity', label: 'Activity' },
   { id: 'appointments', label: 'Appointments' },
   { id: 'memberships', label: 'Memberships' },
@@ -41,8 +43,16 @@ export default function PersonPage() {
   const { orgId, can, membership, timezone } = useStaff();
   const path = { orgId, personId };
   // In the address, so that a reload, or coming back from a payment provider's page, lands on it again.
-  const [tab, setTab] = useTab<TabId>(TABS, 'profile');
+  const [tab, setTab] = useTab<TabId>(TABS, 'overview');
   const [invite, setInvite] = useState<PersonInvite>();
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState(false);
+  // "Sell a plan" and "Message" on the overview open their tab with the form already up.
+  const [opening, setOpening] = useState<'sell' | 'message'>();
+  const open = (next: TabId, then?: 'sell' | 'message') => {
+    setOpening(then);
+    setTab(next);
+  };
 
   const person = useLoad<Person>(() => api.GET('/v1/orgs/{orgId}/people/{personId}', { params: { path } }), [orgId, personId]);
   const family = useFamily(personId);
@@ -62,56 +72,96 @@ export default function PersonPage() {
   }
   if (!person.data) return <Loading />;
   const p = person.data;
+  const manage = can('people.manage');
 
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link href="/people" className="text-brand-ink underline">
-          ← People
+      <p className="mb-3 text-sm">
+        <Link href="/people" className="-ml-1 inline-flex items-center gap-0.5 rounded-md font-medium text-muted hover:text-text coarse:min-h-11">
+          <ChevronLeft aria-hidden size={16} strokeWidth={1.75} />
+          People
         </Link>
       </p>
-      <PageHeader
-        title={fullName(p)}
-        subtitle={
-          <span className="inline-flex flex-wrap items-center gap-2">
-            <Badge tone={statusTones[p.status]}>{statusLabels[p.status]}</Badge>
-            <span>{p.hasAccount ? 'Has a sign-in account' : isChild ? 'A child: guardians act for them' : 'No sign-in account yet'}</span>
-            <span>· Added {formatDate(p.createdAt, timezone)}</span>
-          </span>
-        }
-        actions={
-          can('people.manage') &&
-          !p.hasAccount &&
-          family.data !== undefined &&
-          !isChild && (
-            <ActionButton
-              small={false}
-              busy="Creating invite…"
-              onAction={async () => {
-                const result = await api.POST('/v1/orgs/{orgId}/people/{personId}/invite', { params: { path } });
-                const message = failure(result, 'Could not create the invite');
-                if (message) return message;
-                setInvite(result.data);
+      <header className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+        <div className="flex min-w-0 items-start gap-4">
+          <Avatar name={fullName(p)} size="lg" />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h1 className="font-display text-[1.75rem] leading-tight wrap-anywhere sm:text-[2rem]">{fullName(p)}</h1>
+              <Badge tone={statusTones[p.status]}>{statusLabels[p.status]}</Badge>
+            </div>
+            {(p.email || p.phone) && (
+              <p className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                {p.email && (
+                  <a href={`mailto:${p.email}`} className="inline-flex min-w-0 items-center gap-1.5 hover:underline coarse:min-h-11">
+                    <Mail aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-muted" />
+                    <span className="break-all">{p.email}</span>
+                  </a>
+                )}
+                {p.phone && (
+                  <a href={`tel:${p.phone.replace(/[^+\d]/g, '')}`} className="inline-flex items-center gap-1.5 hover:underline coarse:min-h-11">
+                    <Phone aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-muted" />
+                    {p.phone}
+                  </a>
+                )}
+              </p>
+            )}
+            <p className="mt-1 text-sm text-muted">
+              {p.hasAccount ? 'Has a sign-in account' : isChild ? 'A child: guardians act for them' : 'No sign-in account yet'}, added {formatDate(p.createdAt, timezone)}
+            </p>
+          </div>
+        </div>
+        {manage && (
+          <div className="flex flex-wrap items-start gap-2">
+            {!p.hasAccount && family.data !== undefined && !isChild && (
+              <ActionButton
+                small={false}
+                variant="secondary"
+                busy="Creating invite…"
+                onAction={async () => {
+                  const result = await api.POST('/v1/orgs/{orgId}/people/{personId}/invite', { params: { path } });
+                  const message = failure(result, 'Could not create the invite');
+                  if (message) return message;
+                  setInvite(result.data);
+                }}
+              >
+                Invite to sign up
+              </ActionButton>
+            )}
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setSaved(false);
+                setEditing(true);
               }}
             >
-              Invite to sign up
-            </ActionButton>
-          )
-        }
-      />
+              Edit details
+            </Button>
+          </div>
+        )}
+      </header>
+      {saved && (
+        <p role="status" className="oj-fade mb-4 text-sm font-medium text-success">
+          Profile saved.
+        </p>
+      )}
 
       {person.error && (
         <div className="mb-4">
           <LoadError error={person.error} onRetry={person.reload} />
         </div>
       )}
-      <Tabs tabs={tabs} value={tab} onChange={setTab} label="Sections" />
+      <Tabs tabs={tabs} value={tab} onChange={(next) => open(next)} label="Sections" />
 
-      {tab === 'profile' && (
-        <div className="space-y-6">
-          <ProfileTab person={p} onSaved={person.reload} />
-          <FamilyCard person={p} family={family} onChanged={person.reload} />
-        </div>
+      {tab === 'overview' && (
+        <PersonOverview
+          person={p}
+          family={family}
+          onChanged={person.reload}
+          onOpen={(section) => open(section)}
+          onSell={() => open('memberships', 'sell')}
+          onMessage={() => open('messages', 'message')}
+        />
       )}
       {tab === 'activity' && <ActivityTab personId={p.id} onChanged={person.reload} />}
       {tab === 'appointments' && (
@@ -120,16 +170,29 @@ export default function PersonPage() {
           {membership.coach && <ClientNotes personId={p.id} />}
         </div>
       )}
-      {tab === 'memberships' && billing && <MembershipsTab person={p} family={family.data} onChanged={person.reload} />}
+      {tab === 'memberships' && billing && <MembershipsTab person={p} family={family.data} onChanged={person.reload} startSelling={opening === 'sell'} />}
       {tab === 'invoices' && billing && <InvoicesTab personId={p.id} />}
       {tab === 'waivers' && <WaiversTab person={p} family={family} />}
       {tab === 'checkins' && <CheckinsTab person={p} />}
       {tab === 'workouts' && allowed.workouts && <WorkoutsTab personId={p.id} />}
-      {tab === 'messages' && messaging && <MessagesTab person={p} />}
+      {tab === 'messages' && messaging && <MessagesTab person={p} startComposing={opening === 'message'} />}
 
       {invite && (
         <Modal title="Sign-up invite" onClose={() => setInvite(undefined)}>
           <InviteDetails invite={invite} person={p} onClose={() => setInvite(undefined)} />
+        </Modal>
+      )}
+      {editing && (
+        <Modal title="Edit details" onClose={() => setEditing(false)}>
+          <EditDetails
+            person={p}
+            onCancel={() => setEditing(false)}
+            onSaved={() => {
+              setEditing(false);
+              setSaved(true);
+              person.reload();
+            }}
+          />
         </Modal>
       )}
     </>
@@ -143,7 +206,7 @@ function InviteDetails({ invite, person, onClose }: { invite: PersonInvite; pers
       <InviteLink emailed={invite.emailed} url={invite.url} email={person.email ?? ''} name={person.firstName} />
       <div>
         <p className="font-medium">Invite code</p>
-        <p data-testid="invite-code" className="mt-1 rounded-md border border-border bg-background px-3 py-2 font-mono text-sm break-all select-all">
+        <p data-testid="invite-code" className="mt-1 rounded-md border border-border bg-sunken px-3 py-2 font-mono text-sm break-all select-all">
           {invite.code}
         </p>
         <p className="mt-1 text-xs text-muted">Already in the link. Needed only by someone who opens the gym’s public join page instead.</p>
@@ -157,61 +220,36 @@ function InviteDetails({ invite, person, onClose }: { invite: PersonInvite; pers
   );
 }
 
-// Profile ---------------------------------------------------------------------
+// Details ---------------------------------------------------------------------
 
-function ProfileTab({ person, onSaved }: { person: Person; onSaved: () => void }) {
-  const { orgId, can } = useStaff();
-  const [saved, setSaved] = useState(false);
-  if (!can('people.manage')) {
-    return (
-      <Card title="Profile">
-        <Details
-          items={[
-            ['Name', fullName(person)],
-            ['Email', person.email || '—'],
-            ['Phone', person.phone || '—'],
-            ['Status', statusLabels[person.status]],
-            ['Notes', person.notes || '—'],
-          ]}
-        />
-      </Card>
-    );
-  }
+function EditDetails({ person, onSaved, onCancel }: { person: Person; onSaved: () => void; onCancel: () => void }) {
+  const { orgId } = useStaff();
   return (
-    <Card title="Profile">
-      <Form
-        key={`${person.id}:${person.firstName}:${person.lastName}:${person.email}:${person.phone}:${person.status}:${person.notes}`}
-        submit="Save profile"
-        onSubmit={async (form) => {
-          setSaved(false);
-          const email = text(form, 'email');
-          const status = form.get('status');
-          if (!email && person.email) return 'The API cannot remove an email address yet. Change it to another address instead.';
-          const result = await api.PATCH('/v1/orgs/{orgId}/people/{personId}', {
-            params: { path: { orgId, personId: person.id } },
-            body: {
-              firstName: text(form, 'firstName') ?? '',
-              lastName: text(form, 'lastName') ?? '',
-              ...(isKeyOf(statusLabels, status) ? { status } : {}),
-              ...(email ? { email } : {}),
-              phone: text(form, 'phone') ?? '',
-              notes: text(form, 'notes') ?? '',
-            },
-          });
-          const message = failure(result, 'Could not save the profile');
-          if (message) return message;
-          setSaved(true);
-          onSaved();
-        }}
-      >
-        <PersonFields person={person} />
-        {saved && (
-          <p role="status" className="text-sm text-success">
-            Profile saved.
-          </p>
-        )}
-      </Form>
-    </Card>
+    <Form
+      submit="Save profile"
+      onCancel={onCancel}
+      onSubmit={async (form) => {
+        const email = text(form, 'email');
+        const status = form.get('status');
+        if (!email && person.email) return 'The API cannot remove an email address yet. Change it to another address instead.';
+        const result = await api.PATCH('/v1/orgs/{orgId}/people/{personId}', {
+          params: { path: { orgId, personId: person.id } },
+          body: {
+            firstName: text(form, 'firstName') ?? '',
+            lastName: text(form, 'lastName') ?? '',
+            ...(isKeyOf(statusLabels, status) ? { status } : {}),
+            ...(email ? { email } : {}),
+            phone: text(form, 'phone') ?? '',
+            notes: text(form, 'notes') ?? '',
+          },
+        });
+        const message = failure(result, 'Could not save the profile');
+        if (message) return message;
+        onSaved();
+      }}
+    >
+      <PersonFields person={person} />
+    </Form>
   );
 }
 

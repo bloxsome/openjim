@@ -26,7 +26,7 @@ export default function InvoiceScreen() {
     return (
       <Screen refreshing={query.refreshing} onRefresh={() => void query.refresh()}>
         <ErrorNotice error={query.error} />
-        {query.error ? null : <Empty title="This invoice does not exist" />}
+        {query.error ? null : <Empty title="This invoice does not exist">Your invoices are listed under Membership.</Empty>}
         <Button label="Back to membership" variant="secondary" onPress={() => router.navigate('/membership')} />
       </Screen>
     );
@@ -89,7 +89,7 @@ export default function InvoiceScreen() {
 const { color, space, font } = theme;
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
-  title: { fontSize: font.size.xl, fontWeight: '700', color: color.text },
+  title: { ...theme.type.title, color: color.text },
   line: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
   lineText: { flex: 1, gap: 2 },
   name: { fontSize: font.size.md, fontWeight: '600', color: color.text },

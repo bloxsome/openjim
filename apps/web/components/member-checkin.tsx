@@ -60,6 +60,7 @@ export function MemberCheckInButton({
   booking,
   settings,
   gymCode,
+  big = false,
   onDone,
 }: {
   orgId: string;
@@ -68,6 +69,8 @@ export function MemberCheckInButton({
   booking: OwnBooking;
   settings: MyCheckinSettings;
   gymCode?: string | undefined;
+  /** On the page someone opens at the door only to do this. */
+  big?: boolean;
   onDone: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -89,7 +92,7 @@ export function MemberCheckInButton({
   return (
     <span className="inline-flex max-w-xs flex-col items-start gap-1">
       <Button
-        small
+        small={!big}
         disabled={busy}
         onClick={async () => {
           if (needsCode && !gymCode) return setAsking(true);

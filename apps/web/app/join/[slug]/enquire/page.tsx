@@ -6,7 +6,7 @@ import { api, failure, type EnquiryForm } from '@/lib/api';
 import { text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { Card, Checkbox, ErrorNote, Field, Form, Loading, Notice, Textarea } from '../../../ui';
-import { SourceFooter } from '../../../../components/source-link';
+import { AuthFrame } from '@/components/auth-frame';
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const optional = (mode: string, label: string) => (mode === 'required' ? label : `${label} (optional)`);
@@ -16,7 +16,7 @@ export default function EnquirePage() {
   const { slug } = useParams<{ slug: string }>();
   const [embedded, setEmbedded] = useState(false);
   const [sent, setSent] = useState(false);
-  const content = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const receivedAt = useRef(0);
   const form = useLoad<EnquiryForm>(async () => {
     const result = await api.GET('/v1/public/orgs/{slug}/enquiry-form', { params: { path: { slug } } });
@@ -47,7 +47,7 @@ export default function EnquirePage() {
     body = (
       <div role="status">
         <Notice tone="success">
-          <p className="font-medium">Thank you. {data.gym.name} has your message.</p>
+          <p className="font-semibold">Thank you. {data.gym.name} has your message.</p>
           <p className="mt-1">{data.trial ? 'Check your email: if this is your first time here, it has a link to choose a free class.' : 'You will get an email to confirm it.'}</p>
         </Notice>
       </div>
@@ -110,16 +110,20 @@ export default function EnquirePage() {
     );
   }
 
+  // One element for both forms of the page: the frame's height is read from it.
   return (
-    <main ref={content} className={embedded ? 'relative p-1' : 'relative mx-auto max-w-md px-4 py-12'}>
-      {!embedded && data && (
-        <>
-          <h1 className="text-2xl font-semibold">Get in touch with {data.gym.name}</h1>
-          <p className="mt-1 mb-6 text-sm text-muted">{data.trial ? 'Tell us who you are, and we will send you a link to choose a free class.' : 'Leave your details and we will get back to you.'}</p>
-        </>
+    <div ref={content} className="relative">
+      {embedded ? (
+        <main className="p-1">{body}</main>
+      ) : (
+        <AuthFrame
+          gym={data?.gym.name}
+          title={data ? `Get in touch with ${data.gym.name}` : 'Get in touch'}
+          lead={data && (data.trial ? 'Tell us who you are, and we will send you a link to choose a free class.' : 'Leave your details and we will get back to you.')}
+        >
+          <Card>{body}</Card>
+        </AuthFrame>
       )}
-      {embedded ? body : <Card>{body}</Card>}
-      {!embedded && <SourceFooter />}
-    </main>
+    </div>
   );
 }

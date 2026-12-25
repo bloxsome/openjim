@@ -52,9 +52,9 @@ test('edit a plan and take it off sale', async ({ owner, gym }) => {
   await dialog(owner).getByRole('button', { name: 'Save changes' }).click();
   await expect(row(owner, 'Monthly Plus')).toContainText('$1,005.10');
 
-  await row(owner, 'Monthly Plus').getByRole('button', { name: 'Deactivate' }).click();
-  await dialog(owner).getByRole('button', { name: 'Deactivate' }).click();
+  await row(owner, 'Monthly Plus').getByRole('button', { name: 'Stop selling' }).click();
+  await dialog(owner).getByRole('button', { name: 'Stop selling' }).click();
   await expect(row(owner, 'Monthly Plus')).toContainText('Not for sale');
-  await row(owner, 'Monthly Plus').getByRole('button', { name: 'Activate' }).click();
+  await row(owner, 'Monthly Plus').getByRole('button', { name: 'Sell again' }).click();
   await expect(row(owner, 'Monthly Plus')).toContainText('For sale');
 });

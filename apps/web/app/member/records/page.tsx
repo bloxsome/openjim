@@ -17,5 +17,9 @@ export default function MemberRecordsPage() {
     results: (limit, offset) => api.GET('/v1/my/orgs/{orgId}/results', { params: { path: { orgId }, query: { limit, offset } } }),
     own: { orgId, today: training.data.today, loadUnit: training.data.loadUnit },
   };
-  return <RecordsView of={orgId} source={source} />;
+  return (
+    <div className="mx-auto max-w-3xl">
+      <RecordsView of={orgId} source={source} />
+    </div>
+  );
 }

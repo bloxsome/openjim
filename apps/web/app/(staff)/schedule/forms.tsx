@@ -70,7 +70,7 @@ export function SeriesEditForm({ series, onCancel, onDone }: { series: ClassSeri
         hint="Untick to deactivate: the class stops appearing on the schedule."
       />
       {(pausing || shortening) && (
-        <div className="space-y-2 rounded-md border border-warning/30 bg-warning-soft p-3 text-warning">
+        <div className="space-y-2 rounded-md border border-warning/35 bg-warning-soft p-3 text-warning">
           <p className="text-sm">
             {pausing
               ? 'Deactivating cancels every upcoming session of this class.'
@@ -144,11 +144,11 @@ export function SeriesForm({ locations, onCancel, onDone }: { locations: Locatio
         <LocationSelect locations={locations} value={locationId} onChange={setLocationId} />
       </div>
       <fieldset>
-        <legend className="text-sm font-medium">Days of the week</legend>
+        <legend className="text-sm font-semibold">Days of the week</legend>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
           {[1, 2, 3, 4, 5, 6, 0].map((d) => (
-            <label key={d} className="flex items-center gap-1.5 text-sm">
-              <input type="checkbox" name="weekdays" value={d} className="h-4 w-4 accent-(--oj-brand)" />
+            <label key={d} className="flex items-center gap-1.5 text-sm coarse:min-h-11">
+              <input type="checkbox" name="weekdays" value={d} className="h-4.5 w-4.5 accent-(--oj-brand)" />
               {WEEKDAYS[d]}
             </label>
           ))}

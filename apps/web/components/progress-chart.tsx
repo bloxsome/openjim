@@ -56,7 +56,7 @@ export function ProgressChart({ chart, title }: { chart: Chart; title: string })
         )}
         {shown && width > 0 && (
           <div
-            className="pointer-events-none absolute top-0 rounded-md border border-border bg-surface px-2 py-1 text-xs whitespace-nowrap shadow-sm"
+            className="pointer-events-none absolute top-0 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs whitespace-nowrap shadow-lg"
             style={x(Math.min(active!, last)) > width / 2 ? { right: width - x(Math.min(active!, last)) + 10 } : { left: x(Math.min(active!, last)) + 10 }}
           >
             <span className="font-semibold">{shown.label}</span> <span className="text-muted">{formatCalendarDate(shown.on)}</span>

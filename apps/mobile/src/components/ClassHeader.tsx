@@ -30,6 +30,6 @@ export function ClassHeader({ session, detail, children }: Props) {
 const { color, space, font } = theme;
 const styles = StyleSheet.create({
   header: { gap: space.xs },
-  title: { fontSize: font.size.xl, fontWeight: '700', color: color.text },
+  title: { ...theme.type.title, color: color.text },
   when: { fontSize: font.size.md, color: color.textMuted },
 });

@@ -57,6 +57,6 @@ export function Scanner({ onRead, active }: ScannerProps) {
 }
 
 const styles = StyleSheet.create({
-  frame: { width: '100%', aspectRatio: 4 / 3, borderRadius: theme.radius.md, overflow: 'hidden', backgroundColor: theme.color.text },
+  frame: { width: '100%', aspectRatio: 4 / 3, borderRadius: theme.radius.md, overflow: 'hidden', backgroundColor: theme.color.surfaceSunken },
   camera: { flex: 1 },
 });

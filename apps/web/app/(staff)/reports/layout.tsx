@@ -22,7 +22,7 @@ function ReportTabs() {
     if (open) tabs.current!.scrollLeft = open.offsetLeft - tabs.current!.offsetLeft - (tabs.current!.clientWidth - open.offsetWidth) / 2;
   }, [pathname]);
   return (
-    <nav ref={tabs} aria-label="Reports" className="mb-6 flex gap-1 overflow-x-auto border-b border-border">
+    <nav ref={tabs} aria-label="Reports" className="relative mb-6 flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none] max-sm:pr-10 max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)]">
       {REPORT_KEYS.filter((key) => can(REPORTS[key].permission)).map((key) => {
         const current = pathname === `/reports/${key}`;
         return (
@@ -30,7 +30,7 @@ function ReportTabs() {
             key={key}
             href={`/reports/${key}${query && `?${query}`}`}
             aria-current={current ? 'page' : undefined}
-            className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-ink ${
+            className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors -outline-offset-2 coarse:py-3 ${
               current ? 'border-brand-ink text-brand-ink' : 'border-transparent text-muted hover:text-text'
             }`}
           >

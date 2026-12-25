@@ -205,7 +205,7 @@ function SavedMethods({ methods, busy, act }: { methods: PaymentMethod[]; busy: 
 function Invoices({ invoices, personId }: { invoices: Invoice[]; personId: string }) {
   const { gym } = useGym();
   const router = useRouter();
-  if (invoices.length === 0) return <Empty title="No invoices yet" />;
+  if (invoices.length === 0) return <Empty title="No invoices yet">Each payment leaves an invoice here.</Empty>;
   return (
     <Card>
       {invoices.map((invoice, i) => (

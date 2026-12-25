@@ -1,5 +1,6 @@
 'use client';
 
+import { Minus, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 import { api, failure, type Body, type Location, type Quote, type SaleDetail, type Till, type TillCustomer, type TillItem } from '@/lib/api';
@@ -8,7 +9,7 @@ import { DiscountForm, type Discount } from '@/components/retail';
 import { formatDate, formatMoney, fullName } from '@/lib/format';
 import { useLoad, usePoll, useRequestId } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Button, ErrorNote, Modal } from '../../ui';
+import { Avatar, Button, ErrorNote, Modal } from '../../ui';
 
 type Payment = Body<'/v1/orgs/{orgId}/sales', 'post'>['payment'];
 export interface Line {
@@ -167,7 +168,7 @@ export function Cart({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Cart</h2>
+        <h2 className="font-display text-lg">Cart</h2>
         {(lines.length > 0 || customer) && (
           <Button small variant="ghost" disabled={busy} onClick={onClear}>
             Clear
@@ -188,7 +189,7 @@ export function Cart({
           <dl aria-label="Totals" className="space-y-1 text-sm">
             {quote.discountAmount > 0 && <Total term="Discounts" value={`−${money(quote.discountAmount)}`} />}
             {quote.taxAmount > 0 && <Total term="Tax" value={money(quote.taxAmount)} />}
-            <div className="flex justify-between gap-4 text-xl font-semibold">
+            <div className="font-display flex justify-between gap-4 text-2xl tabular-nums">
               <dt>Total</dt>
               <dd>{total}</dd>
             </div>
@@ -251,7 +252,7 @@ export function Cart({
 function NotSure({ error, busy, onCheck }: { error: string | undefined; busy: boolean; onCheck: () => void }) {
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-semibold">Not sure yet</h2>
+      <h2 className="font-display text-lg">Not sure yet</h2>
       <ErrorNote>{error}</ErrorNote>
       <p className="text-sm">It is not known whether this was sold. Check before you take the money another way. Checking never charges twice.</p>
       <Button disabled={busy} onClick={onCheck}>
@@ -291,21 +292,21 @@ function Lines({
         const { variantId, name } = line.item;
         const priced = quote?.lines.find((l) => l.variantId === variantId);
         return (
-          <li key={variantId} className="space-y-1 py-2 text-sm">
+          <li key={variantId} className="space-y-2 py-3 text-sm">
             <div className="flex justify-between gap-2">
-              <span className="font-medium break-words">{name}</span>
-              <span className="whitespace-nowrap">{priced && money(priced.amount)}</span>
+              <span className="font-semibold break-words">{name}</span>
+              <span className="whitespace-nowrap tabular-nums">{priced && money(priced.amount)}</span>
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-2">
-                <Button small variant="secondary" disabled={disabled} aria-label={`One less ${name}`} onClick={() => onChange(variantId, { quantity: line.quantity - 1 })}>
-                  −
+                <Button variant="secondary" disabled={disabled} aria-label={`One less ${name}`} onClick={() => onChange(variantId, { quantity: line.quantity - 1 })}>
+                  {line.quantity === 1 ? <Trash2 aria-hidden size={18} strokeWidth={1.75} /> : <Minus aria-hidden size={18} strokeWidth={1.75} />}
                 </Button>
-                <span aria-label="Quantity" className="min-w-5 text-center font-medium">
+                <span aria-label="Quantity" className="min-w-6 text-center text-base font-semibold tabular-nums">
                   {line.quantity}
                 </span>
-                <Button small variant="secondary" disabled={disabled} aria-label={`One more ${name}`} onClick={() => onChange(variantId, { quantity: line.quantity + 1 })}>
-                  +
+                <Button variant="secondary" disabled={disabled} aria-label={`One more ${name}`} onClick={() => onChange(variantId, { quantity: line.quantity + 1 })}>
+                  <Plus aria-hidden size={18} strokeWidth={1.75} />
                 </Button>
               </span>
               <Button small variant="ghost" disabled={disabled || !current} aria-label={`Discount on ${name}`} onClick={() => onDiscount(variantId)}>
@@ -370,8 +371,8 @@ function PayButton({ main = false, disabled, onClick, children }: { main?: boole
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`block w-full rounded-md px-4 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:cursor-not-allowed disabled:opacity-50 ${
-        main ? 'bg-brand py-4 text-lg text-brand-text hover:opacity-90' : 'border border-border bg-surface py-2.5 text-sm hover:bg-background'
+      className={`block w-full rounded-md px-4 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:cursor-not-allowed disabled:opacity-50 ${
+        main ? 'bg-brand py-4 text-lg text-brand-text hover:bg-brand/90' : 'min-h-11 border border-border-strong bg-surface py-2.5 text-sm hover:bg-sunken/60'
       }`}
     >
       {children}
@@ -400,10 +401,13 @@ function CustomerPicker({
   usePoll(!customer, recent, 20_000);
   if (customer) {
     return (
-      <div className="flex items-center justify-between gap-2 rounded-md bg-background px-3 py-2 text-sm">
-        <span>
-          <span className="font-medium">{fullName(customer)}</span>
-          {customer.paymentMethods.length === 0 && <span className="block text-muted">No stored payment method</span>}
+      <div className="flex items-center justify-between gap-2 rounded-md bg-sunken px-3 py-2 text-sm">
+        <span className="flex min-w-0 items-center gap-2">
+          <Avatar name={fullName(customer)} size="sm" />
+          <span className="min-w-0">
+            <span className="block font-semibold break-words">{fullName(customer)}</span>
+            {customer.paymentMethods.length === 0 && <span className="block text-muted">No stored payment method</span>}
+          </span>
         </span>
         <Button small variant="ghost" disabled={disabled} onClick={() => onChange(undefined)}>
           Remove

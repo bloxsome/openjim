@@ -10,7 +10,10 @@ const BOTTOM = 28;
 const RIGHT = 12;
 const LABEL_WIDTH = 72;
 const MAX_BAR = 24;
-/** In this order, checked to be told apart with color-blindness. Each also has its name in the legend, the tooltip and the table. */
+/**
+ * Series colors. The first is the brand; the others are a fixed set that reads on the light and the dark surface alike
+ * (the theme has no tokens for a fifth series).
+ * In this order, checked to be told apart with color-blindness. Each also has its name in the legend, the tooltip and the table. */
 const COLORS = ['var(--color-brand-ink)', '#f47230', '#00b894', '#f2a600', '#ee7fac'];
 
 interface Bar {
@@ -198,7 +201,7 @@ export function TimeChart({
         )}
         {shown !== undefined && width > 0 && (
           <div
-            className="pointer-events-none absolute top-0 z-10 space-y-0.5 rounded-md border border-border bg-surface px-2 py-1 text-xs whitespace-nowrap shadow-sm"
+            className="pointer-events-none absolute top-0 z-10 space-y-0.5 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs whitespace-nowrap shadow-lg"
             style={middle(shown) > width / 2 ? { right: width - middle(shown) + slot / 2 + 8 } : { left: middle(shown) + slot / 2 + 8 }}
           >
             <p className="text-muted">{formatBucket(String(rows[shown]!.date), bucket)}</p>

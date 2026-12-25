@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, failure } from '@/lib/api';
 import { Card } from '@/app/ui';
+import { AuthFrame } from './auth-frame';
 
 /** Ends the session. Returns what to tell someone whose session goes on, as the next person at this computer would have it. */
 export async function endSession(): Promise<string | undefined> {
@@ -16,16 +17,14 @@ export async function endSession(): Promise<string | undefined> {
 /** The narrow page around signing in, resetting a password and the like. */
 export function AccountPage({ title, children, below }: { title: string; children: ReactNode; below?: ReactNode }) {
   return (
-    <main className="mx-auto max-w-sm px-4 py-16">
-      <h1 className="mb-6 text-2xl font-semibold break-words">{title}</h1>
+    <AuthFrame title={title} below={below}>
       <Card>{children}</Card>
-      {below && <div className="mt-4 space-y-2 text-sm text-muted">{below}</div>}
-    </main>
+    </AuthFrame>
   );
 }
 
 export const TextLink = ({ href, children }: { href: string; children: ReactNode }) => (
-  <Link href={href} className="text-brand-ink underline">
+  <Link href={href} className="font-semibold text-brand-ink underline">
     {children}
   </Link>
 );
@@ -102,18 +101,18 @@ export function ConfirmEmailNotice({ email, onConfirmed }: { email: string; onCo
   }
 
   return (
-    <aside aria-label="Confirm your email" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-surface px-3 py-2 text-sm">
-      <p role="status" className="min-w-0 break-words text-muted">
+    <aside aria-label="Confirm your email" className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-warning/35 bg-warning-soft px-3 py-2 text-sm">
+      <p role="status" className="min-w-0 break-words">
         {state === 'sent' ? (
           <>A new link is on its way to {email}. Earlier links no longer work.</>
         ) : (
           <>
-            <span className="font-medium text-text">Confirm your email:</span> open the link we sent to {email}.
+            <span className="font-semibold">Confirm your email:</span> open the link we sent to {email}.
           </>
         )}
       </p>
       {state !== 'sent' && (
-        <button type="button" disabled={state === 'sending'} onClick={() => void resend()} className="text-brand-ink underline disabled:opacity-50">
+        <button type="button" disabled={state === 'sending'} onClick={() => void resend()} className="font-semibold text-brand-ink underline disabled:opacity-50 coarse:py-2">
           {state === 'sending' ? 'Sending…' : 'Send the link again'}
         </button>
       )}

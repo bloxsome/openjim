@@ -52,7 +52,7 @@ export function WorkoutStatus({ workout, timezone }: { workout: Workout; timezon
   if (workout.status === 'draft') return <Badge>Draft</Badge>;
   if (workout.visible) return <Badge tone="good">Published</Badge>;
   return (
-    <span className="inline-block rounded-md bg-info-soft px-2 py-0.5 text-xs font-medium text-info">Publishes {formatDayTime(workout.publishAt!, timezone)}</span>
+    <span className="inline-block rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand-ink">Publishes {formatDayTime(workout.publishAt!, timezone)}</span>
   );
 }
 

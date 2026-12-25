@@ -16,7 +16,7 @@ export function PartView({ part, workingLoads, children }: { part: WorkoutPart; 
   return (
     <section aria-label={part.title} className="space-y-2 py-4 first:pt-0 last:pb-0">
       <div>
-        <p className="text-xs font-medium tracking-wide text-muted uppercase">{PART_KIND_LABELS[part.kind]}</p>
+        <p className="text-xs font-semibold text-muted">{PART_KIND_LABELS[part.kind]}</p>
         <h3 className="font-semibold break-words">{part.title}</h3>
         <p className="text-sm text-muted">
           {[part.movement?.name !== part.title && part.movement?.name, part.benchmark && `Benchmark: ${part.benchmark.name}`, part.scoring !== 'none' && describeScoring(part)].filter(Boolean).join(' · ')}

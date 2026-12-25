@@ -1,8 +1,9 @@
 'use client';
 
+import { ChevronLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { api, failure, type ClassSession, type Location, type Person, type RosterEntry, type Workout } from '@/lib/api';
 import { CheckInButton } from '@/components/checkin';
 import { AskForCoverDialog, AssignCoachesDialog, CoachState } from '@/components/coaches';
@@ -11,7 +12,7 @@ import { ResultGrid, useTrainingSettings, WorkoutStatus } from '@/components/wor
 import { formatCalendarDate, dayKey, formatTime, fullName, todayIn, zoneNote } from '@/lib/format';
 import { useDebounced, useLoad, type Loaded } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, Checkbox, Details, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, Notice, PageHeader, Table, Td, Th } from '../../../../ui';
+import { ActionButton, Avatar, Badge, Button, Capacity, Card, Checkbox, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, Notice, PageHeader, Table, Td, Th } from '../../../../ui';
 
 /** Choosing the coaches, or asking colleagues to cover for one of them. */
 type Dialog = 'assign' | { userId: string; name: string };
@@ -52,8 +53,9 @@ export default function SessionPage() {
   return (
     <>
       <p className="mb-2 text-sm">
-        <Link href="/schedule" className="text-brand-ink underline">
-          ← Schedule
+        <Link href="/schedule" className="inline-flex items-center gap-1 text-brand-ink underline coarse:min-h-11">
+          <ChevronLeft aria-hidden size={16} strokeWidth={1.75} />
+          Schedule
         </Link>
       </p>
       <PageHeader
@@ -117,9 +119,9 @@ export default function SessionPage() {
 
         <Roster session={s} roster={roster} onChanged={reload} />
 
-        {!canceled && <ClassWorkout sessionId={sessionId} date={dayKey(s.startsAt, zone)} timezone={zone} roster={entries.filter((e) => e.status === 'booked')} />}
-
         {attendance && !canceled && can('people.read') && <AddToClass sessionId={sessionId} roster={entries} onBooked={reload} />}
+
+        {!canceled && <ClassWorkout sessionId={sessionId} date={dayKey(s.startsAt, zone)} timezone={zone} roster={entries.filter((e) => e.status === 'booked')} />}
       </div>
     </>
   );
@@ -141,19 +143,27 @@ function Summary({
   const { orgId, can } = useStaff();
   const canceled = s.status === 'canceled';
   return (
-    <Card>
-      <Details
-        items={[
-          ['Location', location ? `${location.name} (${location.timezone})` : '—'],
-          ['Coach', <CoachState key="coach" session={s} />],
-          ['Booked', `${s.bookedCount} of ${s.capacity}`],
-          ['Waitlist', String(s.waitlistCount)],
-          ['Class type', s.classType?.name ?? 'None'],
-          ['Repeats', s.seriesId ? (s.ownCoaches ? 'Part of a recurring class, with its own coaches' : 'Part of a recurring class') : 'One-off session'],
-        ]}
-      />
+    // The facts of the class in one band, so that the roster starts right under it.
+    <section aria-label="About this class" className="border-y border-border py-3">
+      <dl className="flex flex-wrap gap-x-10 gap-y-3 text-sm">
+        {(
+          [
+            ['Booked', <Capacity key="booked" booked={s.bookedCount} capacity={s.capacity} waitlist={s.waitlistCount} />],
+            ...(s.waitlistCount > 0 && s.bookedCount < s.capacity ? [['Waitlist', String(s.waitlistCount)] as [string, ReactNode]] : []),
+            ['Coach', <CoachState key="coach" session={s} />],
+            ['Location', location ? `${location.name} (${location.timezone})` : '—'],
+            ...(s.classType ? [['Class type', s.classType.name] as [string, ReactNode]] : []),
+            ['Repeats', s.seriesId ? (s.ownCoaches ? 'Part of a recurring class, with its own coaches' : 'Part of a recurring class') : 'One-off session'],
+          ] as Array<[string, ReactNode]>
+        ).map(([term, value]) => (
+          <div key={term} className="min-w-0">
+            <dt className="text-xs text-muted">{term}</dt>
+            <dd className="mt-0.5 font-medium break-words">{value}</dd>
+          </div>
+        ))}
+      </dl>
       {can('schedule.manage') && !canceled && (
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
           <Button small variant="secondary" onClick={() => onDialog('assign')}>
             {s.coachUserId ? 'Change coaches' : 'Choose a coach'}
           </Button>
@@ -183,7 +193,7 @@ function Summary({
           <Notice tone="success">{note}</Notice>
         </div>
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -193,8 +203,10 @@ function Roster({ session: s, roster, onChanged }: { session: ClassSession; rost
   const attendance = can('attendance.manage');
   const canceled = s.status === 'canceled';
   const entries = roster.data ?? [];
+  const booked = entries.filter((e) => e.status === 'booked');
+  const hereNote = booked.length > 0 && !canceled ? `${booked.filter((e) => e.checkedIn).length} of ${booked.length} checked in` : undefined;
   return (
-    <Card title="Roster">
+    <Card title="Roster" actions={hereNote && <span className="self-center text-sm text-muted">{hereNote}</span>}>
       <ErrorNote>{roster.error}</ErrorNote>
       {!seesRoster && <p className="text-sm text-muted">Your role does not show you who is booked.</p>}
       {seesRoster && !roster.data && !roster.error && <Loading />}
@@ -217,19 +229,24 @@ function Roster({ session: s, roster, onChanged }: { session: ClassSession; rost
         >
           {entries.map((entry) => (
             <tr key={entry.id}>
-              <Td>
-                {can('people.read') ? (
-                  <Link href={`/people/${entry.person.id}`} className="font-medium text-brand-ink underline">
-                    {fullName(entry.person)}
-                  </Link>
-                ) : (
-                  <span className="font-medium">{fullName(entry.person)}</span>
-                )}{' '}
-                {entry.trial && <Badge tone="info">Free trial</Badge>}
+              <Td className="sm:align-middle">
+                <span className="flex items-center gap-2">
+                  <Avatar name={fullName(entry.person)} size="sm" />
+                  <span className="min-w-0">
+                    {can('people.read') ? (
+                      <Link href={`/people/${entry.person.id}`} className="font-medium text-brand-ink underline">
+                        {fullName(entry.person)}
+                      </Link>
+                    ) : (
+                      <span className="font-medium">{fullName(entry.person)}</span>
+                    )}{' '}
+                    {entry.trial && <Badge tone="info">Free trial</Badge>}
+                  </span>
+                </span>
               </Td>
-              <Td>{entry.status === 'booked' ? <Badge tone="good">Booked</Badge> : <Badge tone="warn">Waitlist #{entry.waitlistPosition}</Badge>}</Td>
-              <Td>{entry.checkedIn ? <Badge tone="good">Checked in</Badge> : <span className="text-muted">Not checked in</span>}</Td>
-              <Td>
+              <Td className="sm:align-middle">{entry.status === 'booked' ? <Badge tone="good">Booked</Badge> : <Badge tone="warn">Waitlist #{entry.waitlistPosition}</Badge>}</Td>
+              <Td className="sm:align-middle">{entry.checkedIn ? <Badge tone="good">Checked in</Badge> : <span className="text-muted">Not checked in</span>}</Td>
+              <Td className="sm:align-middle">
                 {attendance && !canceled && (
                   <span className="flex flex-wrap gap-2">
                     {!entry.checkedIn && <CheckInButton target={{ personId: entry.person.id, sessionId: s.id }} name={fullName(entry.person)} onDone={onChanged} />}
@@ -344,7 +361,7 @@ function AddToClass({ sessionId, roster, onBooked }: { sessionId: string; roster
           <p className="text-sm text-muted">Nobody matches “{search}”. Add them on the People page first.</p>
         )}
         {results.length > 0 && (
-          <ul aria-label="Search results" className="divide-y divide-border rounded-md border border-border">
+          <ul aria-label="Search results" className="divide-y divide-border overflow-hidden rounded-xl border border-border">
             {results.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
                 <span className="min-w-0">

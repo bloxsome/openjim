@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { formatRange, formatValue, changeOf, NO_CHANGE, type Bucket, type Column, type Row, type Section, type Tile } from '@/lib/report';
@@ -25,14 +26,14 @@ export function FigureTile({ tile, href, explain = true }: { tile: Tile; href?: 
           tile.label
         )}
       </dt>
-      <dd className="mt-1 text-2xl font-semibold break-words">{formatValue(tile.value, tile.unit, tile.currency)}</dd>
+      <dd className="font-display tabular-nums mt-1 text-[1.75rem] leading-tight break-words">{formatValue(tile.value, tile.unit, tile.currency)}</dd>
       {change && (
         <dd className="mt-1 text-xs text-muted">
-          <span className={`font-medium ${TONES[change.tone]}`}>{change.text}</span>
+          <span className={`tabular-nums font-semibold ${TONES[change.tone]}`}>{change.text}</span>
           {change.text !== NO_CHANGE && <> from {formatValue(tile.previous, tile.unit, tile.currency)}</>}
         </dd>
       )}
-      {explain && <dd className="mt-2 text-xs text-muted">{tile.definition}</dd>}
+      {explain && <dd className="mt-2 max-w-prose text-xs text-muted">{tile.definition}</dd>}
     </div>
   );
 }
@@ -42,9 +43,11 @@ export function Definitions({ columns }: { columns: Array<Pick<Column, 'key' | '
   const defined = columns.filter((c, i) => c.definition && columns.findIndex((o) => o.definition === c.definition) === i);
   if (defined.length === 0) return null;
   return (
-    <details className="text-sm">
-      <summary className="cursor-pointer text-muted hover:text-text">What the figures mean</summary>
-      <dl className="mt-2 space-y-2">
+    <details className="group text-sm">
+      <summary className="flex w-fit min-h-6 cursor-pointer list-none items-center gap-1 rounded-sm text-muted hover:text-text coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+<ChevronRight aria-hidden size={16} strokeWidth={1.75} className="shrink-0 transition-transform group-open:rotate-90" />
+What the figures mean</summary>
+      <dl className="mt-2 max-w-prose space-y-2">
         {defined.map((c) => (
           <div key={c.key}>
             <dt className="font-medium">{c.label}</dt>
@@ -81,7 +84,7 @@ function ReportTable({ section, bar, currency }: { section: Section; bar?: strin
           {text}
         </span>
         <span aria-hidden className="h-3 w-20 sm:w-32">
-          <span className={`block h-full rounded-r ${value < 0 ? 'bg-[#f47230]' : 'bg-brand'}`} style={{ width: `${longest ? (Math.abs(value) / longest) * 100 : 0}%` }} />
+          <span className={`block h-full rounded-r ${value < 0 ? 'bg-danger' : 'bg-brand'}`} style={{ width: `${longest ? (Math.abs(value) / longest) * 100 : 0}%` }} />
         </span>
       </span>
     );
@@ -150,7 +153,7 @@ function ShadedGrid({ section, currency }: { section: Section; currency: string 
                 }
                 const share = shaded.includes(c) && typeof value === 'number' && most > 0 ? value / most : 0;
                 return (
-                  <td key={c.key} className="min-w-11 rounded-sm px-1.5 py-1.5" style={share > 0 ? { background: `color-mix(in srgb, var(--color-brand) ${Math.round(4 + share * 46)}%, var(--color-surface))` } : undefined}>
+                  <td key={c.key} className="min-w-11 rounded-sm px-1.5 py-1.5" style={share > 0 ? { background: `color-mix(in srgb, var(--color-brand-ink) ${Math.round(4 + share * 46)}%, var(--color-surface))` } : undefined}>
                     {value === null || value === undefined ? '' : formatValue(value, c.unit, currency)}
                   </td>
                 );
@@ -174,7 +177,7 @@ export function ReportSection({ section, bucket, currency, csv }: { section: Sec
       title={section.title}
       actions={
         section.rows.length > 0 && (
-          <a href={csv} download className="text-sm text-brand-ink underline" aria-label={`Download CSV: ${section.title}`}>
+          <a href={csv} download className="inline-flex min-h-6 items-center text-sm font-medium text-brand-ink underline coarse:min-h-11" aria-label={`Download CSV: ${section.title}`}>
             Download CSV
           </a>
         )
@@ -187,8 +190,10 @@ export function ReportSection({ section, bucket, currency, csv }: { section: Sec
         ) : overTime ? (
           <>
             <TimeChart title={section.title} chart={chart} columns={section.columns} rows={section.rows} bucket={bucket} currency={currency} />
-            <details className="text-sm">
-              <summary className="cursor-pointer text-muted hover:text-text">Show as a table</summary>
+            <details className="group text-sm">
+              <summary className="flex w-fit min-h-6 cursor-pointer list-none items-center gap-1 rounded-sm text-muted hover:text-text coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+<ChevronRight aria-hidden size={16} strokeWidth={1.75} className="shrink-0 transition-transform group-open:rotate-90" />
+Show as a table</summary>
               <div className="mt-2">
                 <ReportTable section={table} currency={currency} />
               </div>

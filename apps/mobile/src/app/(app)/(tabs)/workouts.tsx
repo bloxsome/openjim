@@ -77,12 +77,12 @@ export default function WorkoutsScreen() {
   );
 }
 
-const { color, space, font } = theme;
+const { color, space } = theme;
 const styles = StyleSheet.create({
   days: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   arrow: { minWidth: 52, paddingHorizontal: space.md },
   day: { flex: 1, alignItems: 'center' },
-  title: { fontSize: font.size.lg, fontWeight: '700', color: color.text },
+  title: { ...theme.type.heading, color: color.text },
   centered: { textAlign: 'center' },
   workout: { gap: space.md },
 });

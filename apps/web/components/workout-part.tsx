@@ -1,6 +1,7 @@
 'use client';
 
 import { PART_KIND_LABELS, PART_KINDS, SCORING_LABELS, SCORINGS, type PartKind, type Scoring } from '@openjim/training';
+import { ArrowDown, ArrowUp, X } from 'lucide-react';
 import { useId } from 'react';
 import { newRequestId, type Benchmark, type Body, type Movement, type TrainingSettings, type WorkoutPart } from '@/lib/api';
 import { Button, Checkbox, Field, Select, Textarea } from '@/app/ui';
@@ -109,13 +110,13 @@ export function toInput(part: PartDraft, movements: Movement[]): PartInput | str
 function PartHeading({ position, onUp, onDown, onRemove }: { position: number; onUp: (() => void) | undefined; onDown: (() => void) | undefined; onRemove: () => void }) {
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-lg font-semibold">Part {position}</h2>
+      <h2 className="font-display text-lg">Part {position}</h2>
       <div className="flex gap-2">
         <Button small variant="secondary" disabled={!onUp} onClick={onUp} aria-label={`Move part ${position} up`}>
-          ↑
+          <ArrowUp aria-hidden size={16} strokeWidth={1.75} />
         </Button>
         <Button small variant="secondary" disabled={!onDown} onClick={onDown} aria-label={`Move part ${position} down`}>
-          ↓
+          <ArrowDown aria-hidden size={16} strokeWidth={1.75} />
         </Button>
         <Button small variant="danger" onClick={onRemove} aria-label={`Remove part ${position}`}>
           Remove
@@ -147,9 +148,9 @@ function PrescriptionLines({ lines, onChange }: { lines: Prescription; onChange:
             type="button"
             aria-label={`Remove line ${i + 1}`}
             onClick={() => onChange(lines.filter((_, n) => n !== i))}
-            className="mb-1 rounded-md px-3 py-2 text-lg leading-none text-muted hover:bg-background"
+            className="mb-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-md text-muted transition-colors hover:bg-sunken hover:text-text coarse:h-11 coarse:w-11"
           >
-            ×
+            <X aria-hidden size={18} strokeWidth={1.75} />
           </button>
         </div>
       ))}

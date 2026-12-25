@@ -1,16 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { AppointmentDialog, useAppointmentSetup } from '@/components/appointments';
 import { MyProfileCard } from '@/components/coach-profile';
 import { HoursCard, TimeOffCard, useLocations } from '@/components/coach-time';
 import { coachNames } from '@/components/coaches';
+import { Marker, phaseOf } from '@/components/today';
 import { api, errorCode, errorMessage, failure, type CalendarFeed, type Coach, type Appointment, type CoverRequest, type Location, type MyCoachingClass } from '@/lib/api';
-import { dayKey, formatCalendarDate, formatDate, formatDayTime, formatDayTimeRange, formatTimeRange, fullName, todayIn } from '@/lib/format';
+import { dayKey, formatCalendarDate, formatDate, formatDayTime, formatDayTimeRange, formatTime, fullName, todayIn, zoneNote } from '@/lib/format';
 import { useLoad, useTab } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, CopyLine, EmptyState, ErrorNote, Loading, Notice, PageHeader, Tabs } from '../../ui';
+import { ActionButton, Badge, Button, Capacity, Card, CopyLine, EmptyState, ErrorNote, Loading, Notice, PageHeader, Tabs } from '../../ui';
 
 const TABS = [
   { id: 'classes', label: 'My schedule' },
@@ -93,6 +94,11 @@ function MyClasses({ locations }: { locations: Location[] }) {
   }
   const loaded = classes.data && appointments.data;
   const error = classes.error ?? appointments.error;
+  const now = Date.now();
+  // What the coach walks into first: the class or appointment under way, or else the one that starts soonest.
+  const upNext = page === 0 ? items.find((item) => (item.kind === 'appointment' || item.c.status !== 'canceled') && phaseOf(item.kind === 'class' ? item.c : item.a, now) !== 'over') : undefined;
+  const today = todayIn(timezone);
+  const nothingToday = page === 0 && loaded && items.length > 0 && ![...days].some(([day, list]) => day === todayIn(list[0]!.zone));
   return (
     <Card
       title={page === 0 ? 'The next two weeks' : `${formatDate(query.from, timezone)} to ${formatDate(query.to, timezone)}`}
@@ -101,6 +107,11 @@ function MyClasses({ locations }: { locations: Location[] }) {
           <Button small variant="secondary" onClick={() => setPage(page - 1)}>
             Earlier
           </Button>
+          {page !== 0 && (
+            <Button small variant="secondary" onClick={() => setPage(0)}>
+              Today
+            </Button>
+          )}
           <Button small variant="secondary" onClick={() => setPage(page + 1)}>
             Later
           </Button>
@@ -110,63 +121,100 @@ function MyClasses({ locations }: { locations: Location[] }) {
       <ErrorNote>{error}</ErrorNote>
       {!loaded && !error && <Loading />}
       {loaded && items.length === 0 && <EmptyState title="Nothing in this time">Classes you lead or assist in, and your appointments, appear here.</EmptyState>}
-      <div className="space-y-5">
-        {[...days].map(([day, list]) => (
-          <section key={day} aria-label={formatCalendarDate(day)}>
-            <h3 className="mb-1 text-sm font-semibold">
-              {formatCalendarDate(day)} {day === todayIn(list[0]!.zone) && <Badge tone="info">Today</Badge>}
+      <div className="space-y-6">
+        {nothingToday && (
+          <section aria-label={formatCalendarDate(today)}>
+            <h3 className="mb-1 flex items-center gap-2 font-display text-base">
+              {formatCalendarDate(today)} <Marker>Today</Marker>
             </h3>
-            <ul className="divide-y divide-border">
-              {list.map((item) => {
-                if (item.kind === 'appointment') return <MyAppointment key={item.id} appointment={item.a} onOpen={() => setOpen(item.id)} />;
-                const { c } = item;
-                const place = places.get(c.locationId);
-                const canceled = c.status === 'canceled';
-                return (
-                  <li key={c.id}>
-                    <Link href={`/coaching/classes/${c.id}`} className={`flex items-start justify-between gap-3 py-3 text-sm hover:bg-background ${canceled ? 'text-muted' : ''}`}>
-                      <span className="min-w-0">
-                        <span className={`font-medium ${canceled ? 'line-through' : 'text-brand-ink underline'}`}>{c.name}</span> {canceled && <Badge tone="bad">Canceled</Badge>}{' '}
-                        {c.role === 'assistant' && <Badge>Assisting</Badge>} {c.cover && <Badge tone="info">Looking for cover</Badge>}
-                        <span className="block">{formatTimeRange(c, c.timezone)}</span>
-                        <span className="block text-muted">
-                          {place?.name}
-                          {c.coaches.length > 1 && ` · ${coachNames(c.coaches)}`}
-                        </span>
-                      </span>
-                      {!canceled && (
-                        <span className="shrink-0 text-right">
-                          {c.bookedCount} / {c.capacity}
-                          <span className="block text-xs text-muted">booked</span>
-                        </span>
-                      )}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+            <p className="border-t border-border py-3 text-sm text-muted">Nothing today.{upNext && ` You are next on ${formatDayTime(upNext.startsAt, upNext.zone)}.`}</p>
           </section>
-        ))}
+        )}
+        {[...days].map(([day, list]) => {
+          const isToday = day === todayIn(list[0]!.zone);
+          return (
+            <section key={day} aria-label={formatCalendarDate(day)}>
+              <h3 className="mb-1 flex items-center gap-2 font-display text-base">
+                {formatCalendarDate(day)} {isToday && <Marker>Today</Marker>}
+              </h3>
+              <ul className="divide-y divide-border border-t border-border">
+                {list.map((item) => {
+                  const first = item === upNext;
+                  const mark = first && (phaseOf(item.kind === 'class' ? item.c : item.a, now) === 'now' ? <Marker>Now</Marker> : <Marker quiet>Next</Marker>);
+                  if (item.kind === 'appointment') return <MyAppointment key={item.id} appointment={item.a} mark={mark} onOpen={() => setOpen(item.id)} />;
+                  const { c } = item;
+                  const place = places.get(c.locationId);
+                  const canceled = c.status === 'canceled';
+                  const over = canceled || phaseOf(c, now) === 'over';
+                  return (
+                    <li key={c.id}>
+                      <Link href={`/coaching/classes/${c.id}`} className={`${rowClass} ${over ? 'text-muted' : ''}`}>
+                        <When at={c} zone={c.timezone} quiet={over} />
+                        <span className="min-w-0 flex-1 space-y-0.5">
+                          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className={`font-semibold ${canceled ? 'line-through' : over ? 'underline' : 'text-brand-ink underline'}`}>{c.name}</span>
+                            {mark}
+                            {canceled && <Badge tone="bad">Canceled</Badge>}
+                            {c.role === 'assistant' && <Badge>Assisting</Badge>}
+                            {c.cover && <Badge tone="info">Looking for cover</Badge>}
+                          </span>
+                          <span className="block text-muted">
+                            {place?.name}
+                            {c.coaches.length > 1 && `, ${coachNames(c.coaches)}`}
+                          </span>
+                          {!canceled && (
+                            <span className="block pt-0.5">
+                              <Capacity booked={c.bookedCount} capacity={c.capacity} waitlist={c.waitlistCount} />
+                            </span>
+                          )}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
       </div>
       {open && <OpenAppointment appointmentId={open} onClose={() => setOpen(undefined)} onChanged={appointments.reload} />}
     </Card>
   );
 }
 
-function MyAppointment({ appointment: a, onOpen }: { appointment: Appointment; onOpen: () => void }) {
+const rowClass = 'flex w-full items-start gap-3 py-3 text-left text-sm transition-colors hover:bg-sunken/50 focus-visible:-outline-offset-2';
+
+/** When something starts, set apart so that a day reads down its left edge like a timetable. */
+function When({ at, zone, quiet }: { at: { startsAt: string; endsAt: string }; zone: string; quiet?: boolean }) {
+  return (
+    <span className="tabular-nums w-20 shrink-0">
+      <span className={`block ${quiet ? '' : 'font-semibold'}`}>{formatTime(at.startsAt, zone)}</span>
+      <span className="block text-xs text-muted">
+        to {formatTime(at.endsAt, zone)}
+        {zoneNote(at.startsAt, zone)}
+      </span>
+    </span>
+  );
+}
+
+function MyAppointment({ appointment: a, mark, onOpen }: { appointment: Appointment; mark: ReactNode; onOpen: () => void }) {
   const clients = a.clients.filter((c) => c.status !== 'canceled');
   return (
     <li>
-      <button type="button" onClick={onOpen} className="flex w-full items-start justify-between gap-3 py-3 text-left text-sm hover:bg-background">
-        <span className="min-w-0">
-          <span className="font-medium text-brand-ink underline">{clients.map((c) => fullName(c.person)).join(', ')}</span> <Badge tone="info">Appointment</Badge>{' '}
-          {a.issues.length > 0 && <Badge tone="bad">Needs moving</Badge>}
-          <span className="block">{formatTimeRange(a, a.location.timezone)}</span>
+      <button type="button" onClick={onOpen} className={rowClass}>
+        <When at={a} zone={a.location.timezone} />
+        <span className="min-w-0 flex-1 space-y-0.5">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-semibold text-brand-ink underline">{clients.map((c) => fullName(c.person)).join(', ')}</span>
+            {mark}
+            <Badge tone="info">Appointment</Badge>
+            {a.issues.length > 0 && <Badge tone="bad">Needs moving</Badge>}
+            {clients.every((c) => c.checkedIn) && <Badge tone="good">Checked in</Badge>}
+          </span>
           <span className="block text-muted">
-            {a.type.name} · {a.location.name}
+            {a.type.name}, {a.location.name}
           </span>
         </span>
-        {clients.every((c) => c.checkedIn) && <Badge tone="good">Checked in</Badge>}
       </button>
     </li>
   );

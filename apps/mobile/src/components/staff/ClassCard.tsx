@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Badge } from '@/components/ui';
+import { Badge, Capacity, surface, text } from '@/components/ui';
 import type { CoachClass, StaffClass } from '@/lib/api';
 import { timeRangeIn } from '@/lib/format';
 import { useStaff } from '@/lib/staff';
@@ -21,12 +21,14 @@ export function ClassCard({ session: s }: { session: StaffClass | CoachClass }) 
       accessibilityLabel={[s.name, when, where, canceled ? 'canceled' : `${s.bookedCount} of ${s.capacity} booked`].join(', ')}
       accessibilityHint="Opens the class"
       onPress={() => router.push({ pathname: '/staff/class/[sessionId]', params: { sessionId: s.id } })}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+      style={({ pressed }) => [surface.item, pressed && surface.pressed]}
     >
       <View style={styles.main}>
-        <Text style={[styles.name, canceled && styles.canceled]}>{s.name}</Text>
+        <Text style={[text.heading, canceled && styles.canceled]}>{s.name}</Text>
         <Text style={styles.when}>{when}</Text>
-        <Text style={styles.where}>{where}</Text>
+        {where ? <Text style={text.muted}>{where}</Text> : null}
+        {canceled ? null : <Capacity booked={s.bookedCount} capacity={s.capacity} waitlist={s.waitlistCount} style={styles.capacity} />}
+        {!canceled && s.waitlistCount > 0 && s.bookedCount < s.capacity ? <Text style={text.muted}>{s.waitlistCount} waiting</Text> : null}
         {canceled || assisting || s.cover ? (
           <View style={styles.badges}>
             {canceled ? <Badge label="Canceled" tone="danger" /> : null}
@@ -35,37 +37,15 @@ export function ClassCard({ session: s }: { session: StaffClass | CoachClass }) 
           </View>
         ) : null}
       </View>
-      {canceled ? null : (
-        <View style={styles.count}>
-          <Text style={styles.name}>
-            {s.bookedCount} / {s.capacity}
-          </Text>
-          <Text style={styles.where}>{s.waitlistCount > 0 ? `${s.waitlistCount} waiting` : 'booked'}</Text>
-        </View>
-      )}
     </Pressable>
   );
 }
 
-const { color, radius, space, font } = theme;
+const { color, space, type } = theme;
 const styles = StyleSheet.create({
-  card: {
-    minHeight: 64,
-    backgroundColor: color.surface,
-    borderColor: color.border,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: space.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-  },
-  pressed: { opacity: 0.75 },
   main: { flex: 1, gap: 2 },
-  name: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   canceled: { textDecorationLine: 'line-through', color: color.textMuted },
-  when: { fontSize: font.size.md, color: color.text },
-  where: { fontSize: font.size.sm, color: color.textMuted },
+  when: { ...type.body, ...type.figures, color: color.text },
+  capacity: { marginTop: space.xs },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.xs },
-  count: { alignItems: 'flex-end' },
 });

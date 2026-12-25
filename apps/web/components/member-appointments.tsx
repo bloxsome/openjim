@@ -62,8 +62,8 @@ export function UpcomingAppointments({ appointments, types, onChanged }: { appoi
             return (
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                 <span className="min-w-0">
-                  <span className="font-medium">{a.type.name}</span> with {a.coach.name} <BookingStatus booking={a} /> {a.checkedIn && <Badge tone="info">Checked in</Badge>}
-                  <span className="block">{appointmentWhen(a)}</span>
+                  <span className="font-semibold">{a.type.name}</span> with {a.coach.name} <BookingStatus booking={a} /> {a.checkedIn && <Badge tone="info">Checked in</Badge>}
+                  <span className="block tabular-nums">{appointmentWhen(a)}</span>
                   <span className="block text-muted">
                     {a.location.name} · {paymentWords(a.payment, a.location.timezone)}
                     {a.series && ` · ${repeats(a.series)}`}
@@ -162,9 +162,9 @@ function TypeChoice({ types, chosen, onChoose }: { types: MyAppointmentType[]; c
             type="button"
             aria-pressed={t.id === chosen?.id}
             onClick={() => onChoose(t)}
-            className={`flex h-full w-full flex-col items-start rounded-lg border p-3 text-left text-sm focus-visible:outline-2 focus-visible:outline-brand-ink ${t.id === chosen?.id ? 'border-brand-ink ring-1 ring-brand-ink' : 'border-border hover:border-brand-ink'}`}
+            className={`flex h-full w-full flex-col items-start rounded-md border p-3 text-left text-sm transition-colors ${t.id === chosen?.id ? 'border-brand-ink bg-brand-soft ring-1 ring-brand-ink' : 'border-border-strong hover:border-muted hover:bg-sunken/60'}`}
           >
-            <span className="block font-medium">{t.name}</span>
+            <span className="block font-semibold">{t.name}</span>
             <span className="block text-muted">
               {t.durationMinutes} min · {priceOf(t)}
             </span>
@@ -249,7 +249,7 @@ export function BookAppointment({ types, onBooked }: { types: Loaded<MyAppointme
       {!types.data && !types.error && <Loading />}
       {types.data?.length === 0 && <p className="text-sm text-muted">This gym has no appointments to book online. Ask at the front desk.</p>}
       {booked && (
-        <p role="status" className="mb-4 rounded-md border border-success/30 bg-success-soft px-3 py-2 text-sm text-success">
+        <p role="status" className="oj-rise mb-4 rounded-md border border-success/35 bg-success-soft px-3 py-2 text-sm font-medium text-success">
           Booked: {booked.type.name} with {booked.coach.name}, {appointmentWhen(booked)}.
         </p>
       )}

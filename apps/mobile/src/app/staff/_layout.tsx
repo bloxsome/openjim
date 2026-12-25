@@ -6,7 +6,7 @@ import { toApiError, unwrap, type ApiError, type Location, type StaffGym } from 
 import { useSession } from '@/lib/session';
 import { StaffContext } from '@/lib/staff';
 import { storage } from '@/lib/storage';
-import { theme } from '@/lib/theme';
+import { headerOptions, theme } from '@/lib/theme';
 import { useWasSignedIn } from '@/lib/useWasSignedIn';
 
 const LOCATION_KEY = 'openjim.staffLocation';
@@ -78,8 +78,7 @@ function StaffArea({ gym, userId }: { gym: StaffGym; userId: string }) {
     <StaffContext.Provider value={staff}>
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: theme.color.surface },
-          headerTintColor: theme.color.text,
+          ...headerOptions,
           headerBackTitle: 'Back',
           contentStyle: { backgroundColor: theme.color.background },
         }}

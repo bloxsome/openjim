@@ -9,11 +9,11 @@ import { Badge, Button, Card, ErrorNote, Field, Form, Loading, Modal, Select, Sw
 import { blockReason, channelLabels, LivePreview, MessageLog, SendOutcome, type Channel } from './messages';
 import { isKeyOf } from './options';
 
-export function MessagesTab({ person }: { person: Person }) {
+export function MessagesTab({ person, startComposing = false }: { person: Person; startComposing?: boolean }) {
   const { orgId, can } = useStaff();
   const path = { orgId, personId: person.id };
   const manage = can('people.manage');
-  const [composing, setComposing] = useState(false);
+  const [composing, setComposing] = useState(startComposing);
   const [refresh, setRefresh] = useState(0);
   const messaging = useLoad<PersonMessaging>(() => api.GET('/v1/orgs/{orgId}/people/{personId}/messaging', { params: { path } }), [orgId, person.id, refresh]);
   const { data } = messaging;

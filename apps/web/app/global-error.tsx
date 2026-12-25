@@ -1,6 +1,6 @@
 'use client';
 
-import { cssVariables } from '@openjim/ui';
+import { themeCss } from '@openjim/ui';
 import { Failure } from '@/components/failure';
 import './globals.css';
 
@@ -10,7 +10,7 @@ export default function GlobalErrorPage({ retry }: { retry: () => void }) {
     <html lang="en">
       <head>
         <title>OpenJim</title>
-        <style>{`:root { ${cssVariables()} }`}</style>
+        <style>{themeCss()}</style>
       </head>
       <body className="min-h-screen px-4 antialiased">
         <Failure retry={retry} />

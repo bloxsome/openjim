@@ -132,7 +132,7 @@ function SenderForm({ settings, onSaved }: { settings: MessagingSettings; onSave
         </div>
       </fieldset>
       {saved && (
-        <p role="status" className="text-sm text-success">
+        <p role="status" className="text-sm font-medium text-success">
           Sender details saved.
         </p>
       )}

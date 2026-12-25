@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { api, failure, type PermissionInfo, type Role } from '@/lib/api';
 import { text } from '@/lib/format';
@@ -37,13 +38,26 @@ export function RolesCard() {
                 <p className="font-medium">
                   {role.name} {role.isOwner && <Badge tone="info">Owner</Badge>}
                 </p>
-                <p className="mt-0.5 text-sm text-muted">
-                  {role.isOwner
-                    ? 'Every permission'
-                    : role.permissions.length
-                      ? role.permissions.map((key) => describe.get(key) ?? key).join(' · ')
-                      : 'No permissions yet'}
-                </p>
+                {role.isOwner ? (
+                  <p className="mt-0.5 text-sm text-muted">Every permission</p>
+                ) : role.permissions.length === 0 ? (
+                  <p className="mt-0.5 text-sm text-muted">No permissions yet</p>
+                ) : (
+                  <details className="group mt-0.5 text-sm">
+                    <summary className="flex min-h-6 w-fit cursor-pointer list-none items-center gap-1 rounded-sm text-muted hover:text-text coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+                      <ChevronRight aria-hidden size={16} strokeWidth={1.75} className="shrink-0 transition-transform group-open:rotate-90" />
+                      {role.permissions.length} of {catalogue.data?.length ?? role.permissions.length} permissions
+                    </summary>
+                    {/* Not a list in a list: the roles are the list here. */}
+                    <div className="mt-1 mb-2 gap-x-8 text-muted sm:columns-2">
+                      {role.permissions.map((key) => (
+                        <p key={key} className="break-inside-avoid py-0.5">
+                          {describe.get(key) ?? key}
+                        </p>
+                      ))}
+                    </div>
+                  </details>
+                )}
               </div>
               {manage && !role.isOwner && (
                 <span className="flex flex-wrap gap-2">

@@ -13,10 +13,11 @@ export function WorkoutLink({ workout, onPress }: { workout: MyWorkout; onPress:
   );
 }
 
-const { color, radius, space, font } = theme;
+const { color, radius, space, type } = theme;
 const styles = StyleSheet.create({
-  card: { backgroundColor: color.surface, borderColor: color.brandInk, borderWidth: 1, borderRadius: radius.md, padding: space.lg, gap: 2 },
-  pressed: { opacity: 0.75 },
-  label: { fontSize: font.size.sm, color: color.textMuted },
-  title: { fontSize: font.size.md, fontWeight: '700', color: color.text },
+  // Not one of the day's classes: a wash of the brand color sets it apart from the list below.
+  card: { minHeight: theme.touch, backgroundColor: color.brandSoft, borderColor: color.brandInk, borderWidth: 1, borderRadius: radius.lg, paddingHorizontal: space.lg, paddingVertical: space.md, gap: 2 },
+  pressed: { opacity: 0.7 },
+  label: { ...type.small, color: color.textMuted },
+  title: { ...type.heading, color: color.text },
 });

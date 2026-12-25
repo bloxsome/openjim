@@ -55,8 +55,8 @@ export function CheckinCode({ credential, name }: { credential: StoredCredential
 const { color, space, font, radius } = theme;
 const styles = StyleSheet.create({
   code: { alignItems: 'center', gap: space.sm },
-  paper: { backgroundColor: '#ffffff', padding: space.sm, borderRadius: radius.md },
-  dark: { position: 'absolute', height: SQUARE, backgroundColor: '#000000' },
+  paper: { backgroundColor: theme.scan.paper, padding: space.sm, borderRadius: radius.md },
+  dark: { position: 'absolute', height: SQUARE, backgroundColor: theme.scan.ink },
   name: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   next: { fontSize: font.size.sm, color: color.textMuted },
 });

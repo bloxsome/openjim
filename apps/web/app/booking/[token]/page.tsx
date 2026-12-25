@@ -6,7 +6,8 @@ import { api, failure, type GuestAppointment } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { ActionButton, Card, Details, ErrorNote, LinkButton, Loading } from '../../ui';
-import { SourceFooter } from '../../../components/source-link';
+import { CircleCheck } from 'lucide-react';
+import { AuthFrame } from '@/components/auth-frame';
 
 /** A booking made without an account. Whoever has the link can see and cancel it. */
 export default function GuestBookingPage() {
@@ -16,23 +17,25 @@ export default function GuestBookingPage() {
   const a = load.data;
   if (!a) {
     return (
-      <main className="mx-auto max-w-xl space-y-4 px-4 py-12">
-        {load.error ? (
-          <>
-            <h1 className="text-2xl font-semibold">Booking not found</h1>
-            <ErrorNote>{load.error}</ErrorNote>
-          </>
-        ) : (
-          <Loading />
-        )}
-      </main>
+      <AuthFrame title={load.error ? 'Booking not found' : 'Your booking'}>{load.error ? <ErrorNote>{load.error}</ErrorNote> : <Loading />}</AuthFrame>
     );
   }
   const heading = { booked: 'You are booked', completed: 'Thanks for coming', canceled: 'This booking is canceled', no_show: 'We missed you' }[a.status];
   return (
-    <main className="mx-auto max-w-xl px-4 py-8 sm:py-12">
-      <p className="text-sm font-medium tracking-wide text-muted uppercase">{a.gymName}</p>
-      <h1 className="mb-6 text-2xl font-semibold">{heading}</h1>
+    <AuthFrame
+      gym={a.gymName}
+      title={
+        a.status === 'booked' ? (
+          <span className="flex items-center gap-2.5 text-success">
+            <CircleCheck aria-hidden size={30} strokeWidth={2} className="shrink-0" />
+            {heading}
+          </span>
+        ) : (
+          heading
+        )
+      }
+      lead={a.status === 'booked' ? 'A confirmation is on its way by email, with a link back to this page.' : undefined}
+    >
       <Card title={a.type} actions={<BookingStatus booking={{ status: a.status, late: false }} />}>
         <div className="space-y-4">
           <Details
@@ -43,7 +46,6 @@ export default function GuestBookingPage() {
               ...(a.dueAmount > 0 ? [['To pay at the gym', formatMoney(a.dueAmount, a.currency)] as [string, string]] : []),
             ]}
           />
-          {a.status === 'booked' && <p className="text-sm text-muted">A confirmation is on its way by email, with a link back to this page.</p>}
           <div className="flex flex-wrap gap-2">
             {a.canCancel && (
               <ActionButton
@@ -66,7 +68,6 @@ export default function GuestBookingPage() {
           </div>
         </div>
       </Card>
-      <SourceFooter />
-    </main>
+    </AuthFrame>
   );
 }

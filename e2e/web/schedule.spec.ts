@@ -108,7 +108,7 @@ test('staff book someone into a class and check them in', async ({ owner, gym })
   const found = owner.getByRole('list', { name: 'Search results' }).getByRole('listitem').filter({ hasText: 'Alex Member' });
   await found.getByRole('button', { name: 'Book', exact: true }).click();
   await expect(row(owner, 'Alex Member')).toContainText('Booked');
-  await expect(owner.getByText('1 of 8')).toBeVisible();
+  await expect(owner.getByText('1 / 8')).toBeVisible();
   await row(owner, 'Alex Member').getByRole('button', { name: 'Check in', exact: true }).click();
   await expect(row(owner, 'Alex Member').getByText('Checked in', { exact: true })).toBeVisible();
 

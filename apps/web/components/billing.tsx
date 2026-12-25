@@ -292,7 +292,7 @@ export function AddPaymentMethod({
   }
 
   const savedNote = saved && (
-    <p role="status" className="text-sm text-success">
+    <p role="status" className="text-sm font-medium text-success">
       Saved “{saved}”.
     </p>
   );

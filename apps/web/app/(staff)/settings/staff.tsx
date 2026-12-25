@@ -97,7 +97,7 @@ function RoleChanger({ member, roles, onChanged }: { member: OrgMember; roles: R
         aria-label={`Role for ${member.user.name}`}
         value={member.roleId}
         disabled={busy}
-        className="rounded-md border border-border bg-surface px-2 py-1 text-sm disabled:opacity-50"
+        className="min-h-9 rounded-md border border-border-strong bg-surface px-2 py-1 text-sm disabled:opacity-50 coarse:min-h-11"
         onChange={async (event) => {
           const roleId = event.target.value;
           setBusy(true);

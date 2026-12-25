@@ -41,7 +41,7 @@ export default function MovementScreen() {
   return (
     <Screen refreshing={query.refreshing} onRefresh={() => void query.refresh()}>
       <ErrorNotice error={query.error} action={<Button label="Try again" variant="secondary" onPress={() => void query.reload()} />} />
-      {data && !max ? <Empty title={`No ${data.movement.name} logged`} /> : null}
+      {data && !max ? <Empty title={`No ${data.movement.name} logged`}>Log a weight in a workout, or add a lift from My records, and it shows up here.</Empty> : null}
       {data && max ? (
         <>
           <RecordHero

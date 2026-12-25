@@ -166,7 +166,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: color.surface,
   },
-  selected: { backgroundColor: color.brand, borderColor: color.brand },
+  selected: { backgroundColor: color.brand, borderColor: color.brandInk },
   pressed: { opacity: 0.75 },
   timeText: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   left: { fontSize: font.size.sm, color: color.textMuted },

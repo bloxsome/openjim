@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
@@ -10,20 +11,21 @@ import { api, failure, type MyCoachingClassDetail } from '@/lib/api';
 import { dayKey, formatCalendarDate, formatDayTime, formatTimeRange, fullName } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, EmptyState, ErrorNote, LoadError, Loading, Notice, PageHeader } from '../../../../ui';
+import { ActionButton, Badge, Button, Capacity, Card, EmptyState, ErrorNote, LinkButton, LoadError, Loading, Notice, PageHeader } from '../../../../ui';
 
 const count = (n: number, one: string, many: string) => (n === 0 ? undefined : n === 1 ? `1 ${one}` : `${n} ${many}`);
 
 export default function MyClassPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
-  const { orgId } = useStaff();
+  const { orgId, can } = useStaff();
   const [asking, setAsking] = useState(false);
   const locations = useLocations();
   const load = useLoad<MyCoachingClassDetail>(() => api.GET('/v1/orgs/{orgId}/coaching/classes/{sessionId}', { params: { path: { orgId, sessionId } } }), [orgId, sessionId]);
   const back = (
     <p className="mb-2 text-sm">
-      <Link href="/coaching" className="text-brand-ink underline">
-        ← My classes
+      <Link href="/coaching" className="inline-flex items-center gap-1 text-brand-ink underline coarse:min-h-11">
+        <ChevronLeft aria-hidden size={16} strokeWidth={1.75} />
+        My schedule
       </Link>
     </p>
   );
@@ -56,17 +58,18 @@ export default function MyClassPage() {
             {formatCalendarDate(dayKey(c.startsAt, zone))}, {formatTimeRange(c, zone)}
             <br />
             {place?.name}
-            {c.coaches.length > 1 && ` · ${coachNames(c.coaches)}`}
+            {c.coaches.length > 1 && `, ${coachNames(c.coaches)}`}
           </>
         }
         actions={
-          upcoming &&
-          !canceled &&
-          !c.cover && (
-            <Button variant="secondary" onClick={() => setAsking(true)}>
-              Ask for cover
-            </Button>
-          )
+          <>
+            {can('result.manage') && !canceled && <LinkButton href={`/schedule/sessions/${sessionId}`}>Workout and results</LinkButton>}
+            {upcoming && !canceled && !c.cover && (
+              <Button variant="secondary" onClick={() => setAsking(true)}>
+                Ask for cover
+              </Button>
+            )}
+          </>
         }
       />
       <div className="space-y-6">
@@ -120,7 +123,16 @@ function Roster({ session: c, onChanged }: { session: MyCoachingClassDetail; onC
     count(booked.filter((r) => r.unsigned.length > 0).length, 'person has something to sign', 'people have something to sign'),
   ].filter(Boolean);
   return (
-    <Card title={canceled ? 'Roster' : `${here} of ${booked.length} here`}>
+    <Card
+      title={canceled ? 'Roster' : `${here} of ${booked.length} here`}
+      actions={
+        !canceled && (
+          <span className="self-center text-sm">
+            <Capacity booked={booked.length} capacity={c.capacity} waitlist={waiting.length} />
+          </span>
+        )
+      }
+    >
       {summary.length > 0 && <p className="mb-3 text-sm">{summary.join(', ')}.</p>}
       {booked.length === 0 && <EmptyState title={canceled ? 'This class was canceled' : 'Nobody is booked yet'}>{canceled ? 'Its bookings were canceled.' : 'People appear here as they book.'}</EmptyState>}
       <ul aria-label="Roster" className="divide-y divide-border">
@@ -129,7 +141,7 @@ function Roster({ session: c, onChanged }: { session: MyCoachingClassDetail; onC
             <div className="min-w-0">
               <p className="font-medium break-words">
                 {can('people.read') ? (
-                  <Link href={`/people/${r.personId}`} className="hover:underline">
+                  <Link href={`/people/${r.personId}`} className="underline decoration-border-strong hover:decoration-current">
                     {fullName(r.person)}
                   </Link>
                 ) : (

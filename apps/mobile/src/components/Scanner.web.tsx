@@ -1,5 +1,6 @@
 import { readFromCamera } from '@openjim/checkin-code/camera';
 import { useEffect, useRef, useState } from 'react';
+import { theme } from '@/lib/theme';
 import type { ScannerProps } from './Scanner';
 import { Notice } from './ui';
 
@@ -23,5 +24,5 @@ export function Scanner({ onRead, active }: ScannerProps) {
   );
 
   if (problem) return <Notice>{problem}</Notice>;
-  return <video ref={video} muted playsInline aria-label="Camera" style={{ width: '100%', aspectRatio: 4 / 3, objectFit: 'cover', borderRadius: 10, backgroundColor: '#0f172a' }} />;
+  return <video ref={video} muted playsInline aria-label="Camera" style={{ width: '100%', aspectRatio: 4 / 3, objectFit: 'cover', borderRadius: theme.radius.md, backgroundColor: theme.color.surfaceSunken }} />;
 }

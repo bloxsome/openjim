@@ -25,7 +25,7 @@ export default function BenchmarkScreen() {
   return (
     <Screen refreshing={query.refreshing} onRefresh={() => void query.refresh()}>
       <ErrorNotice error={query.error} action={<Button label="Try again" variant="secondary" onPress={() => void query.reload()} />} />
-      {data && !best ? <Empty title={`No ${data.benchmark.name} logged`} /> : null}
+      {data && !best ? <Empty title={`No ${data.benchmark.name} logged`}>Log your result the next time it is the workout of the day.</Empty> : null}
       {data && best ? (
         <>
           <RecordHero name={data.benchmark.name} best={formatScore(best.score)} detail={['Best', best.level?.name, calendarDate(best.on)].filter(Boolean).join(' · ')} />

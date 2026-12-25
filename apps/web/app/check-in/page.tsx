@@ -7,7 +7,9 @@ import { appointmentBooking, canCheckIn, classBooking, MemberCheckInButton, open
 import { api, OFFLINE, type Me, type MemberOf, type MyAppointment, type MyCheckinSettings, type MyFamily, type MyReservation } from '@/lib/api';
 import { formatDayTime } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
-import { Badge, Button, Card, EmptyState, ErrorNote, LinkButton, LoadError, Loading } from '../ui';
+import { CircleCheck } from 'lucide-react';
+import { AuthFrame } from '@/components/auth-frame';
+import { Button, Card, EmptyState, ErrorNote, LinkButton, LoadError, Loading } from '../ui';
 
 /**
  * Where the code on a poster or kiosk leads. The code is in the address after
@@ -41,26 +43,27 @@ export default function CheckInPage() {
   }, [load]);
 
   return (
-    <main className="mx-auto max-w-lg space-y-6 px-4 py-8">
-      <h1 className="text-2xl font-semibold">Check in</h1>
-      {error && (
-        <>
-          <ErrorNote>{error}</ErrorNote>
-          <Button onClick={() => void load()}>Try again</Button>
-        </>
-      )}
-      {!me && !error && <Loading />}
-      {me?.memberOf.length === 0 && <EmptyState title="You are not a member of a gym yet">Ask your gym for its join link and sign up there.</EmptyState>}
-      {me?.memberOf.map((gym) => (
-        <GymBookings key={gym.orgId} gym={gym} gymCode={code} />
-      ))}
-      <div className="flex flex-wrap gap-3">
-        <LinkButton href="/member">My member page</LinkButton>
-        <a href={`${process.env.OPENJIM_APP_SCHEME}://check-in-code${code ? `?code=${encodeURIComponent(code)}` : ''}`} className="px-2 py-2 text-brand-ink underline">
-          Open in the app
-        </a>
+    <AuthFrame title="Check in">
+      <div className="space-y-6">
+        {error && (
+          <>
+            <ErrorNote>{error}</ErrorNote>
+            <Button onClick={() => void load()}>Try again</Button>
+          </>
+        )}
+        {!me && !error && <Loading />}
+        {me?.memberOf.length === 0 && <EmptyState title="You are not a member of a gym yet">Ask your gym for its join link and sign up there.</EmptyState>}
+        {me?.memberOf.map((gym) => (
+          <GymBookings key={gym.orgId} gym={gym} gymCode={code} />
+        ))}
+        <div className="flex flex-wrap gap-3">
+          <LinkButton href="/member">My member page</LinkButton>
+          <a href={`${process.env.OPENJIM_APP_SCHEME}://check-in-code${code ? `?code=${encodeURIComponent(code)}` : ''}`} className="inline-flex min-h-10 items-center px-2 font-semibold text-brand-ink underline coarse:min-h-11">
+            Open in the app
+          </a>
+        </div>
       </div>
-    </main>
+    </AuthFrame>
   );
 }
 
@@ -108,7 +111,7 @@ function OpenBookings({ gym, child, gymCode }: { gym: MemberOf; child?: MyFamily
       {rules && rules.appCheckin !== 'off' && loaded && open.length === 0 && (
         <p className="text-sm text-muted">
           {next ? `${next.name}: ${opensAtLabel(next, rules)}.` : `${child ? `${child.firstName} has` : 'You have'} no booking that is open for check-in now.`}{' '}
-          <Link href="/member" className="text-brand-ink underline">
+          <Link href="/member" className="font-semibold text-brand-ink underline">
             Book a class
           </Link>
         </p>
@@ -116,15 +119,19 @@ function OpenBookings({ gym, child, gymCode }: { gym: MemberOf; child?: MyFamily
       {rules && open.length > 0 && (
         <ul aria-label={`${child ? `${child.firstName}: open` : 'Open'} for check-in at ${gym.orgName}`} className="divide-y divide-border">
           {open.map((b) => (
-            <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-              <span>
-                <span className="font-medium">{b.name}</span>
-                <span className="block text-muted">{formatDayTime(b.startsAt, b.timezone)}</span>
+            <li key={b.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <span className="min-w-0">
+                <span className="text-base font-semibold">{b.name}</span>
+                <span className="tabular-nums block text-sm text-muted">{formatDayTime(b.startsAt, b.timezone)}</span>
               </span>
               {b.checkedIn ? (
-                <Badge tone="good">Checked in</Badge>
+                <span className="oj-rise inline-flex items-center gap-1.5 font-semibold text-success">
+                  <CircleCheck aria-hidden size={20} strokeWidth={1.75} />
+                  Checked in
+                </span>
               ) : (
-                <MemberCheckInButton orgId={gym.orgId} personId={child?.personId} booking={b} settings={rules} gymCode={gymCode || undefined} onDone={reload} />
+                <MemberCheckInButton
+                  big orgId={gym.orgId} personId={child?.personId} booking={b} settings={rules} gymCode={gymCode || undefined} onDone={reload} />
               )}
             </li>
           ))}

@@ -46,7 +46,7 @@ export default function BookAppointmentScreen() {
     <Screen>
       <ErrorNotice error={query.error} />
       {query.error ? null : <Empty title="This appointment can no longer be changed">It may have been canceled or have taken place.</Empty>}
-      <Button label="My bookings" variant="secondary" onPress={() => router.navigate('/bookings')} />
+      <Button label="My bookings" variant="secondary" onPress={() => router.navigate({ pathname: '/schedule', params: { view: 'bookings' } })} />
     </Screen>
   );
 }
@@ -92,7 +92,7 @@ function Booked({ appointment: done, moved }: { appointment: MyAppointment; move
       <Notice tone="success" title={moved ? 'Your new time' : `${child ? `${child.firstName} is` : 'You are'} booked`}>
         {done.type.name} with {done.coach.name}, {whenIn(done, done.location.timezone)}, {done.location.name}.
       </Notice>
-      <Button label="See my bookings" onPress={() => router.navigate('/bookings')} />
+      <Button label="See my bookings" onPress={() => router.navigate({ pathname: '/schedule', params: { view: 'bookings' } })} />
     </Screen>
   );
 }

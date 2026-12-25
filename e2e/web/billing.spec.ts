@@ -41,7 +41,7 @@ test('a declined card sells nothing and says so', async ({ owner, gym }) => {
 
   await owner.goto('/billing');
   await expect(row(owner, '10 Class Pack')).toContainText('Void');
-  await owner.getByLabel('Status').selectOption('paid');
+  await owner.getByRole('tab', { name: 'Paid', exact: true }).click();
   await expect(row(owner, '10 Class Pack')).toHaveCount(0);
 });
 

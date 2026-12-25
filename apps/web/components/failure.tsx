@@ -7,7 +7,7 @@ import { Button, LinkButton } from '../app/ui';
 export function Failure({ retry }: { retry: () => void }) {
   return (
     <div role="alert" className="mx-auto max-w-md space-y-4 py-8">
-      <h1 className="text-xl font-semibold">Something went wrong</h1>
+      <h1 className="font-display text-2xl">Something went wrong</h1>
       <p className="text-sm text-muted">This page could not be shown. What you had not saved yet is lost. If trying again does not help, reload the page.</p>
       <div className="flex flex-wrap gap-2">
         <Button onClick={retry}>Try again</Button>
@@ -33,7 +33,7 @@ export function UnattendedFailure({ children }: { children: string }) {
   }, []);
   return (
     <main role="alert" className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-surface p-8 text-center">
-      <h1 className="text-4xl font-bold sm:text-6xl">Something went wrong</h1>
+      <h1 className="font-display text-4xl sm:text-6xl">Something went wrong</h1>
       <p className="max-w-2xl text-xl sm:text-2xl">{children} This screen comes back by itself.</p>
     </main>
   );

@@ -21,7 +21,7 @@ export default function Index() {
       return (
         <Centered title="How do you want to use the app?">
           <Text style={{ fontSize: theme.font.size.md, lineHeight: 22, color: theme.color.text }}>
-            You work at a gym and are a member of one. You can switch at any time, in your profile or account.
+            You work at a gym and are a member of one. You can switch at any time with the button at the top of the screen.
           </Text>
           <Button label="As staff" onPress={() => void selectMode('staff')} />
           <Button label="As a member" variant="secondary" onPress={() => void selectMode('member')} />

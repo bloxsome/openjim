@@ -15,8 +15,8 @@ export function RecordHero({ name, best, detail }: { name: string; best: string;
   );
 }
 
-const { color, font } = theme;
+const { color } = theme;
 const styles = StyleSheet.create({
-  title: { fontSize: font.size.lg, fontWeight: '700', color: color.text },
-  hero: { fontSize: 34, fontWeight: '700', color: color.text },
+  title: { ...theme.type.heading, color: color.text },
+  hero: { fontSize: 34, lineHeight: 38, fontWeight: '800', letterSpacing: -1, fontVariant: ['tabular-nums'], color: color.text },
 });

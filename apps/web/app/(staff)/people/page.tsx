@@ -2,18 +2,24 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, failure, type Person } from '@/lib/api';
 import { fullName, text } from '@/lib/format';
 import { useDebounced, useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { PersonFields, statusLabels, statusTones } from '@/components/people';
-import { Badge, Button, Card, EmptyState, ErrorNote, Field, Form, Loading, Modal, PageHeader, Select, Table, Td, Th } from '../../ui';
+import { Avatar, Badge, Button, Card, EmptyState, ErrorNote, Field, Form, Loading, Modal, PageHeader, Segmented, Table, Td, Th } from '../../ui';
 import { isKeyOf } from '../choice';
 import { Pager } from '../pager';
 
 const PAGE = 50;
 type Status = Person['status'];
+const STATUSES: ReadonlyArray<{ id: Status | 'all'; label: string }> = [
+  { id: 'all', label: 'Everyone' },
+  { id: 'active', label: 'Active' },
+  { id: 'lead', label: 'Leads' },
+  { id: 'inactive', label: 'Inactive' },
+];
 
 export default function PeoplePage() {
   const { orgId, can } = useStaff();
@@ -21,7 +27,17 @@ export default function PeoplePage() {
   const [status, setStatus] = useState<Status | ''>('');
   const [offset, setOffset] = useState(0);
   const [adding, setAdding] = useState(false);
+  // The dashboard's "Add person" shortcut opens the form straight away.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('new') === '1' && can('people.manage')) setAdding(true);
+  }, [can]);
   const search = useDebounced(q.trim());
+
+  // In the address, so a link or a reload opens the same list.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('status');
+    if (wanted === 'active' || wanted === 'lead' || wanted === 'inactive') setStatus(wanted);
+  }, []);
 
   const people = useLoad<Person[]>(
     () =>
@@ -42,31 +58,31 @@ export default function PeoplePage() {
         actions={can('people.manage') && <Button onClick={() => setAdding(true)}>Add person</Button>}
       />
       <Card>
-        <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_12rem]">
-          <Field
-            label="Search"
-            type="search"
-            placeholder="Name or email"
-            value={q}
-            maxLength={100}
-            onChange={(event) => {
-              setQ(event.target.value);
+        <div className="mb-4 flex flex-wrap items-end gap-x-4 gap-y-3">
+          <div className="min-w-0 flex-1 basis-64">
+            <Field
+              label="Search"
+              type="search"
+              placeholder="Name or email"
+              value={q}
+              maxLength={100}
+              onChange={(event) => {
+                setQ(event.target.value);
+                setOffset(0);
+              }}
+            />
+          </div>
+          <Segmented
+            label="Status"
+            options={STATUSES}
+            value={status || 'all'}
+            onChange={(next) => {
+              const wanted = next === 'all' ? '' : next;
+              setStatus(wanted);
               setOffset(0);
+              window.history.replaceState(null, '', wanted ? `?status=${wanted}` : window.location.pathname);
             }}
           />
-          <Select
-            label="Status"
-            value={status}
-            onChange={(event) => {
-              setStatus(isKeyOf(statusLabels, event.target.value) ? event.target.value : '');
-              setOffset(0);
-            }}
-          >
-            <option value="">All</option>
-            <option value="lead">Leads</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </Select>
         </div>
         <ErrorNote>{people.error}</ErrorNote>
         {!people.data && !people.error && <Loading />}
@@ -76,7 +92,7 @@ export default function PeoplePage() {
             action={!filtered && can('people.manage') ? <Button onClick={() => setAdding(true)}>Add person</Button> : undefined}
           >
             {filtered
-              ? 'Try a different name or clear the status filter.'
+              ? 'Try a different name or email, or show everyone.'
               : 'Add your first member or lead here, or share your join link (in Settings) so members can sign up themselves.'}
           </EmptyState>
         )}
@@ -97,17 +113,25 @@ export default function PeoplePage() {
             {rows.map((p) => (
               <tr key={p.id}>
                 <Td>
-                  <Link href={`/people/${p.id}`} className="font-medium text-brand-ink underline">
-                    {fullName(p)}
-                  </Link>
-                  <span className="block max-w-[14rem] truncate text-xs text-muted sm:hidden">{p.email ?? 'No email'}</span>
+                  <span className="flex min-w-0 items-start gap-3">
+                    <span className="-my-1 shrink-0">
+                      <Avatar name={fullName(p)} size="sm" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <Link href={`/people/${p.id}`} className="font-medium break-words text-brand-ink underline">
+                        {fullName(p)}
+                      </Link>
+                      <span className="block text-xs break-all text-muted sm:hidden">{p.email ?? (p.phone ? '' : 'No email or phone')}</span>
+                      {p.phone && <span className="block text-xs text-muted md:hidden">{p.phone}</span>}
+                    </span>
+                  </span>
                 </Td>
-                <Td className="hidden sm:table-cell">{p.email ?? <span className="text-muted">—</span>}</Td>
-                <Td className="hidden md:table-cell">{p.phone ?? <span className="text-muted">—</span>}</Td>
+                <Td className="hidden break-all sm:table-cell">{p.email ?? <span className="text-muted">—</span>}</Td>
+                <Td className="hidden whitespace-nowrap md:table-cell">{p.phone ?? <span className="text-muted">—</span>}</Td>
                 <Td>
                   <Badge tone={statusTones[p.status]}>{statusLabels[p.status]}</Badge>
                 </Td>
-                <Td className="hidden sm:table-cell">{p.hasAccount ? 'Signed up' : <span className="text-muted">No account</span>}</Td>
+                <Td className="hidden whitespace-nowrap sm:table-cell">{p.hasAccount ? 'Signed up' : <span className="text-muted">No account</span>}</Td>
               </tr>
             ))}
           </Table>

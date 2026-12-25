@@ -7,7 +7,7 @@ import { LocationSelect, useDeskLocation } from '@/components/schedule';
 import { formatMoney, fullName } from '@/lib/format';
 import { useDebounced, useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Button, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading } from '../../ui';
+import { Avatar, Button, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading } from '../../ui';
 import { Cart, type Line } from './cart';
 import { Outcome } from './outcome';
 
@@ -185,7 +185,7 @@ function Counter({ location, chooser }: { location: Location; chooser: (blocked:
 
       {/* On a phone the cart is below the products. */}
       {count > 0 && !sale && (
-        <a href="#cart" className="sticky bottom-3 z-20 rounded-lg bg-brand px-4 py-3 text-center font-medium text-brand-text shadow-lg md:hidden">
+        <a href="#cart" className="sticky bottom-3 z-20 rounded-md bg-brand px-4 py-3 text-center font-semibold text-brand-text shadow-lg md:hidden">
           Go to the cart ({count})
         </a>
       )}
@@ -196,7 +196,7 @@ function Counter({ location, chooser }: { location: Location; chooser: (blocked:
 function Items({ title, items, blocked, onAdd }: { title: string; items: TillItem[]; blocked: boolean; onAdd: (item: TillItem) => void }) {
   return (
     <section aria-label={title}>
-      <h2 className="mb-2 text-sm font-medium text-muted">{title}</h2>
+      <h2 className="mb-2 text-sm font-semibold text-muted">{title}</h2>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
         {items.map((item) => {
           const gone = item.onHand !== null && item.onHand <= 0 && !item.allowOversell;
@@ -206,14 +206,14 @@ function Items({ title, items, blocked, onAdd }: { title: string; items: TillIte
               type="button"
               disabled={blocked || gone}
               onClick={() => onAdd(item)}
-              className="flex min-h-24 flex-col justify-between rounded-lg border border-border bg-surface p-3 text-left hover:border-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink active:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex min-h-24 flex-col justify-between rounded-md border border-border bg-surface p-3 text-left transition-colors hover:border-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink active:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-50"
             >
               <span>
-                <span className="block text-sm font-medium break-words">{item.productName}</span>
+                <span className="block text-sm font-semibold break-words">{item.productName}</span>
                 {item.variantName && <span className="block text-sm text-muted">{item.variantName}</span>}
               </span>
               <span className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2">
-                <span className="font-semibold">{formatMoney(item.totalAmount, item.currency)}</span>
+                <span className="font-display tabular-nums text-base">{formatMoney(item.totalAmount, item.currency)}</span>
                 {item.onHand !== null && <span className="text-xs text-muted">{gone ? 'Out of stock' : `${item.onHand} left`}</span>}
               </span>
             </button>
@@ -234,15 +234,24 @@ function Customers({ q, location, onPick }: { q: string; location: Location; onP
   if (found.error) return <ErrorNote>{found.error}</ErrorNote>;
   if (!found.data?.length) return null;
   return (
-    <ul aria-label="People found" className="divide-y divide-border rounded-md border border-border bg-surface">
-      {found.data.map((c) => (
-        <li key={c.id}>
-          <button type="button" onClick={() => onPick(c)} className="flex w-full flex-wrap justify-between gap-2 px-3 py-2.5 text-left text-sm hover:bg-background">
-            <span className="font-medium">{fullName(c)}</span>
-            <span className="text-muted">{c.email ?? 'No email'}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <section aria-labelledby="till-members">
+      {/* People are not products: they stand apart, each with a face, so that a tap on one is never mistaken for a sale. */}
+      <h2 id="till-members" className="mb-2 text-sm font-semibold text-muted">
+        Members
+      </h2>
+      <ul aria-label="People found" className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+        {found.data.map((c) => (
+          <li key={c.id}>
+            <button type="button" onClick={() => onPick(c)} className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors hover:bg-sunken/60 focus-visible:-outline-offset-2">
+              <Avatar name={fullName(c)} size="sm" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold break-words">{fullName(c)}</span>
+                <span className="block truncate text-muted">{c.email ?? 'No email'}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

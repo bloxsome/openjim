@@ -51,7 +51,7 @@ export default function ClassResultsScreen() {
             {describeScoring(part)}
             {results.data ? ` · ${people.filter((p) => resultOf(p.id)).length} of ${people.length} entered` : ''}
           </Muted>
-          {people.length === 0 ? <Empty title="Nobody is booked yet" /> : null}
+          {people.length === 0 ? <Empty title="Nobody is booked yet">Results are entered per person. Add someone from the class screen, or come back once people have booked.</Empty> : null}
           {people.map((person) => {
             const result = resultOf(person.id);
             return (
@@ -95,7 +95,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
     borderColor: color.border,
     borderWidth: 1,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     paddingHorizontal: space.lg,
     paddingVertical: space.md,
   },

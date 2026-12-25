@@ -167,7 +167,7 @@ function DocumentLink({ document: d }: { document: MyDocument }) {
 
 const { color, radius, space, font } = theme;
 const styles = StyleSheet.create({
-  name: { fontSize: font.size.xl, fontWeight: '700', color: color.text },
+  name: { ...theme.type.title, color: color.text },
   muted: { fontSize: font.size.sm, color: color.textMuted },
   centered: { textAlign: 'center' },
   document: {
@@ -178,7 +178,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
     borderColor: color.border,
     borderWidth: 1,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     padding: space.lg,
   },
   documentText: { flex: 1, gap: 2 },

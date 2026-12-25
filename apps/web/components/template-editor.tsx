@@ -115,7 +115,7 @@ export function TemplateEditor({
                 )}
                 <MessageFields channel={channel} subject={subject} body={body} fields={fields} onSubject={setSubject} onBody={setBody} />
                 {saved && !dirty && (
-                  <p role="status" className="text-sm text-success">
+                  <p role="status" className="text-sm font-medium text-success">
                     {saved}
                   </p>
                 )}

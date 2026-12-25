@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -18,12 +18,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { theme } from '@/lib/theme';
 
-const { color, radius, space, font, elevation } = theme;
+const { color, radius, space, type, touch, elevation } = theme;
 
-type Tone = 'neutral' | 'brand' | 'success' | 'danger';
+type Tone = 'neutral' | 'brand' | 'success' | 'danger' | 'warning';
 /** A tone as text or an outline, and as the wash behind it. */
-const toneColor: Record<Tone, string> = { neutral: color.borderStrong, brand: color.brandInk, success: color.success, danger: color.danger };
-const toneWash: Record<Tone, string> = { neutral: color.surfaceSunken, brand: color.brandSoft, success: color.successSoft, danger: color.dangerSoft };
+const toneColor: Record<Tone, string> = { neutral: color.borderStrong, brand: color.brandInk, success: color.success, danger: color.danger, warning: color.warning };
+const toneWash: Record<Tone, string> = { neutral: color.surfaceSunken, brand: color.brandSoft, success: color.successSoft, danger: color.dangerSoft, warning: color.warningSoft };
 
 // Buttons ---------------------------------------------------------------------
 
@@ -114,11 +114,46 @@ export function Loading({ label = 'Loading…' }: { label?: string }) {
   );
 }
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+/** Nothing to show: says so, and what to do next (in words, or with `action`). */
+export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <View style={styles.empty}>
       <Text style={styles.emptyTitle}>{title}</Text>
       {children ? <Text style={[styles.muted, styles.emptyText]}>{children}</Text> : null}
+      {action ? <View style={styles.emptyAction}>{action}</View> : null}
+    </View>
+  );
+}
+
+const MAX_PLATES = 16;
+
+/**
+ * How full a class is, drawn as plates on a bar: one plate per place up to sixteen, one bar beyond that.
+ * The count is always written beside it; `caption` replaces the count where other words say it better.
+ */
+export function Capacity({ booked, capacity, waitlist = 0, caption, style }: { booked: number; capacity: number; waitlist?: number; caption?: string; style?: StyleProp<ViewStyle> }) {
+  if (capacity <= 0) return <Text style={styles.capacityCount}>{caption ?? `${booked} booked`}</Text>;
+  const full = booked >= capacity;
+  const fill = { backgroundColor: full ? color.warning : color.brand };
+  return (
+    <View style={[styles.capacity, style]}>
+      {caption ? null : (
+        <Text style={styles.capacityCount}>
+          {booked}
+          <Text style={styles.capacityOf}> / {capacity}</Text>
+        </Text>
+      )}
+      <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.plates}>
+        {capacity <= MAX_PLATES ? (
+          Array.from({ length: capacity }, (_, i) => <View key={i} style={[styles.plate, i < booked && fill]} />)
+        ) : (
+          <View style={styles.plate}>
+            <View style={[styles.plateFill, fill, { width: `${Math.min(1, booked / capacity) * 100}%` }]} />
+          </View>
+        )}
+      </View>
+      {caption ? <Text style={[styles.muted, full && styles.capacityFull]}>{caption}</Text> : null}
+      {full && !caption ? <Badge label={waitlist > 0 ? `Full, ${waitlist} waiting` : 'Full'} tone="warning" /> : null}
     </View>
   );
 }
@@ -178,11 +213,25 @@ interface FieldProps extends TextInputProps {
   hint?: string;
 }
 
-export function Field({ label, hint, style, ...input }: FieldProps) {
+export function Field({ label, hint, style, onFocus, onBlur, ...input }: FieldProps) {
+  const [focused, setFocused] = useState(false);
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput accessibilityLabel={label} placeholderTextColor={color.textMuted} style={[styles.input, style]} {...input} />
+      <TextInput
+        accessibilityLabel={label}
+        placeholderTextColor={color.textMuted}
+        style={[styles.input, focused && styles.inputFocused, style]}
+        onFocus={(event) => {
+          setFocused(true);
+          onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          setFocused(false);
+          onBlur?.(event);
+        }}
+        {...input}
+      />
       {hint ? <Text style={styles.muted}>{hint}</Text> : null}
     </View>
   );
@@ -237,7 +286,7 @@ export function SwitchRow({ label, hint, value, onChange, disabled }: { label: s
 
 const styles = StyleSheet.create({
   button: {
-    minHeight: 48,
+    minHeight: touch,
     borderRadius: radius.lg,
     paddingHorizontal: space.lg,
     paddingVertical: space.md,
@@ -246,9 +295,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'transparent',
   },
-  buttonText: { fontSize: font.size.md, fontWeight: font.weight.semibold, textAlign: 'center' },
-  off: { opacity: 0.5 },
-  pressed: { opacity: 0.75 },
+  buttonText: { ...type.strong, fontWeight: '700', textAlign: 'center' },
+  off: { opacity: 0.45 },
+  pressed: { opacity: 0.7 },
   card: {
     backgroundColor: color.surface,
     borderColor: color.border,
@@ -258,55 +307,64 @@ const styles = StyleSheet.create({
     gap: space.sm,
     boxShadow: elevation.sm,
   },
-  section: { fontSize: font.size.lg, fontWeight: font.weight.bold, color: color.text, marginTop: space.lg },
-  muted: { fontSize: font.size.sm, color: color.textMuted, lineHeight: font.lineHeight.sm },
-  badge: { alignSelf: 'flex-start', borderRadius: radius.full, paddingHorizontal: space.sm, paddingVertical: 2 },
-  badgeText: { fontSize: font.size.xs, lineHeight: font.lineHeight.xs, fontWeight: font.weight.semibold },
+  section: { ...type.heading, color: color.text, marginTop: space.lg },
+  muted: { ...type.small, color: color.textMuted },
+  badge: { alignSelf: 'flex-start', borderRadius: radius.sm, paddingHorizontal: space.sm, paddingVertical: 3 },
+  badgeText: { ...type.small, fontWeight: '600' },
   notice: { borderWidth: 1, borderRadius: radius.md, padding: space.md, gap: space.sm },
-  noticeTitle: { fontSize: font.size.md, fontWeight: font.weight.bold, color: color.text },
-  noticeText: { fontSize: font.size.md, color: color.text, lineHeight: font.lineHeight.md },
+  noticeTitle: { ...type.strong, fontWeight: '700', color: color.text },
+  noticeText: { ...type.body, color: color.text },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.sm, padding: space.xxl, backgroundColor: color.background },
-  empty: { alignItems: 'center', paddingVertical: space.xxl, paddingHorizontal: space.lg, gap: space.xs },
-  emptyTitle: { fontSize: font.size.md, fontWeight: font.weight.semibold, color: color.text, textAlign: 'center' },
+  empty: { alignItems: 'center', paddingVertical: space.xl, paddingHorizontal: space.lg, gap: space.xs, borderRadius: radius.lg, backgroundColor: color.surfaceSunken },
+  emptyTitle: { ...type.strong, color: color.text, textAlign: 'center' },
   emptyText: { textAlign: 'center' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md, paddingVertical: space.xs },
-  rowValue: { fontSize: font.size.md, color: color.text, flexShrink: 1, textAlign: 'right' },
+  emptyAction: { alignSelf: 'stretch', marginTop: space.sm },
+  capacity: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  capacityCount: { ...type.strong, ...type.figures, color: color.text },
+  capacityFull: { color: color.warning, fontWeight: '600' },
+  capacityOf: { fontWeight: '400', color: color.textMuted },
+  plates: { flexDirection: 'row', alignItems: 'stretch', gap: 1, width: 72, height: 12 },
+  plate: { flex: 1, borderRadius: 2, backgroundColor: color.border, overflow: 'hidden' },
+  plateFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
+  row: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md, paddingVertical: space.xs },
+  rowValue: { ...type.body, color: color.text, flexShrink: 1, textAlign: 'right' },
   screen: { flex: 1, backgroundColor: color.background },
   screenContent: { padding: space.lg, paddingBottom: space.xxl },
   column: { width: '100%', maxWidth: 640, alignSelf: 'center', gap: space.md },
   middle: { justifyContent: 'center' },
   centered: { width: '100%', maxWidth: 480, alignSelf: 'center', padding: space.xl, gap: space.lg },
-  centeredTitle: { fontSize: font.size.xl, fontWeight: font.weight.bold, color: color.text },
+  centeredTitle: { ...type.display, color: color.text },
   field: { gap: space.xs },
-  label: { fontSize: font.size.sm, fontWeight: font.weight.semibold, color: color.text },
+  label: { ...type.small, fontWeight: '600', color: color.text },
   input: {
-    minHeight: 48,
+    minHeight: touch,
     backgroundColor: color.surface,
     borderColor: color.borderStrong,
     borderWidth: 1,
     borderRadius: radius.md,
     paddingHorizontal: space.md,
     paddingVertical: space.md,
-    fontSize: font.size.md,
+    fontSize: type.body.fontSize,
     color: color.text,
   },
+  inputFocused: { borderColor: color.brandInk },
   choice: {
-    minHeight: 48,
+    minHeight: touch,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
     borderWidth: 1,
     borderColor: color.border,
-    borderRadius: radius.lg,
+    borderRadius: radius.md,
     backgroundColor: color.surface,
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
   },
-  choiceSelected: { borderColor: color.brandInk },
+  choiceSelected: { borderColor: color.brandInk, backgroundColor: color.brandSoft },
   choiceText: { flex: 1 },
-  choiceLabel: { fontSize: font.size.md, color: color.text, fontWeight: font.weight.medium },
-  switchRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space.md },
-  switchLabel: { fontSize: font.size.md, color: color.text, lineHeight: font.lineHeight.md },
+  choiceLabel: { ...type.strong, color: color.text },
+  switchRow: { minHeight: touch, flexDirection: 'row', alignItems: 'center', gap: space.md },
+  switchLabel: { ...type.body, color: color.text },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: color.borderStrong, alignItems: 'center', justifyContent: 'center' },
   radioSelected: { borderColor: color.brandInk },
   radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.brandInk },
@@ -314,7 +372,7 @@ const styles = StyleSheet.create({
 
 const buttonStyles = StyleSheet.create({
   primary: { backgroundColor: color.brand },
-  secondary: { backgroundColor: color.surface, borderColor: color.border },
+  secondary: { backgroundColor: color.surface, borderColor: color.borderStrong },
   danger: { backgroundColor: color.surface, borderColor: color.danger },
   link: { minHeight: 44, paddingHorizontal: space.sm },
 });
@@ -323,4 +381,30 @@ const buttonText = StyleSheet.create({
   secondary: { color: color.text },
   danger: { color: color.danger },
   link: { color: color.brandInk },
+});
+
+/** Text styles for screens, so a class name or a page title looks the same everywhere. */
+export const text = StyleSheet.create({
+  display: { ...type.display, color: color.text },
+  title: { ...type.title, color: color.text },
+  heading: { ...type.heading, color: color.text },
+  name: { ...type.strong, color: color.text },
+  body: { ...type.body, color: color.text },
+  muted: { ...type.small, color: color.textMuted },
+});
+
+/** A pressable row that stands as a card of its own, e.g. a class in a day's list. */
+export const surface = StyleSheet.create({
+  item: {
+    minHeight: 64,
+    backgroundColor: color.surface,
+    borderColor: color.border,
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    padding: space.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  pressed: { opacity: 0.7 },
 });

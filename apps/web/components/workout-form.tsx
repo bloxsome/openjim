@@ -33,6 +33,8 @@ export function WorkoutForm({
   const [known, setKnown] = useState(benchmarks);
   const [naming, setNaming] = useState<PartDraft>();
   const [dirty, setDirty] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const leave = () => router.push(workout ? `/workouts/${workout.id}` : '/workouts');
   useUnsavedWarning(dirty, 'Leave without saving this workout?');
 
   const change = (next: PartDraft[]) => {
@@ -52,7 +54,8 @@ export function WorkoutForm({
         submit="Save workout"
         className="space-y-6"
         onCancel={() => {
-          if (!dirty || window.confirm('Leave without saving this workout?')) router.push(workout ? `/workouts/${workout.id}` : '/workouts');
+          if (dirty) setLeaving(true);
+          else leave();
         }}
         onSubmit={async (form) => {
           const inputs = [];
@@ -118,6 +121,21 @@ export function WorkoutForm({
           </div>
         </div>
       </Form>
+      {leaving && (
+        <Modal title="Leave without saving this workout?" onClose={() => setLeaving(false)}>
+          <div className="space-y-4">
+            <p className="text-sm">What you changed here is lost if you leave now.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="danger" onClick={leave}>
+                Leave without saving
+              </Button>
+              <Button variant="secondary" onClick={() => setLeaving(false)}>
+                Keep editing
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {/* Outside the form above, as a form cannot hold another. */}
       {naming && (
         <NameBenchmark

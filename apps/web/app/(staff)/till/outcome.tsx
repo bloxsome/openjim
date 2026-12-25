@@ -53,7 +53,7 @@ export function Outcome({
   if (waiting) {
     return (
       <div className="space-y-4">
-        <h2 className="text-lg font-semibold">{amount} at the card reader</h2>
+        <h2 className="font-display text-lg">{amount} at the card reader</h2>
         <p role="status" className="text-sm">
           Waiting for the card…
         </p>
@@ -76,7 +76,7 @@ export function Outcome({
   if (sale.status === 'void') {
     return (
       <div className="space-y-4">
-        <h2 className="text-lg font-semibold">Not sold</h2>
+        <h2 className="font-display text-lg">Not sold</h2>
         <ErrorNote>{sale.problem ?? 'The payment did not go through'}</ErrorNote>
         <div className="flex flex-wrap gap-2">
           <Button onClick={onBack}>Pay another way</Button>
@@ -90,7 +90,7 @@ export function Outcome({
   return (
     <div className="space-y-4">
       <div role="status">
-        <h2 className="text-lg font-semibold">Sold for {amount}</h2>
+        <h2 className="font-display text-lg">Sold for {amount}</h2>
         <p className="mt-1 text-sm">
           {sale.status === 'on_account'
             ? `It is on ${customer?.firstName ?? 'the member'}’s account${customer?.nextRenewal ? ` and will be charged${customer.renewalPaidBy ? ` to ${customer.renewalPaidBy}` : ''} on ${formatDate(customer.nextRenewal, timezone)}` : ''}.`

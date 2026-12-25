@@ -5,7 +5,7 @@ import { CheckIn, type CheckinResult } from '@/components/staff/CheckIn';
 import { ClassGone } from '@/components/staff/ClassGone';
 import { ClassHeader } from '@/components/ClassHeader';
 import { PartView } from '@/components/WorkoutParts';
-import { Badge, Button, Card, Empty, ErrorNotice, Loading, Muted, Notice, Screen, SectionTitle } from '@/components/ui';
+import { Badge, Button, Capacity, Card, Empty, ErrorNotice, Loading, Muted, Notice, Screen, SectionTitle } from '@/components/ui';
 import type { StaffWorkout } from '@/lib/api';
 import { fullName } from '@/lib/format';
 import { checkinNews } from '@/lib/refusals';
@@ -55,9 +55,16 @@ export default function StaffClassScreen() {
       {roster ? (
         <>
           <SectionTitle>{canceled ? 'Roster' : `${here} of ${booked.length} here`}</SectionTitle>
-          <Muted>
-            {s.bookedCount} of {s.capacity} spots booked
-          </Muted>
+          {canceled ? (
+            <Muted>
+              {s.bookedCount} of {s.capacity} spots booked
+            </Muted>
+          ) : (
+            <View style={styles.booked}>
+              <Muted>Booked</Muted>
+              <Capacity booked={s.bookedCount} capacity={s.capacity} waitlist={waiting.length} />
+            </View>
+          )}
           {booked.length === 0 ? <Empty title={canceled ? 'This class was canceled' : 'Nobody is booked yet'}>{canceled ? 'Its bookings were canceled.' : 'People appear here as they book.'}</Empty> : null}
           {booked.map(line)}
           {waiting.length > 0 ? <SectionTitle>Waitlist</SectionTitle> : null}
@@ -122,6 +129,7 @@ function RosterLine({ entry: r, checkIn }: { entry: OnRoster; checkIn: { session
 
 const { color, space, font } = theme;
 const styles = StyleSheet.create({
+  booked: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   person: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   unsigned: { fontSize: font.size.sm, color: color.danger },

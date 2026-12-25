@@ -47,7 +47,7 @@ test('a session that ends while the app is open leads to the sign-in screen, and
   await phone.tab('Check in').click();
   await expect(phone.text(/New code in/)).toBeVisible();
   await member.api.POST('/v1/auth/logout');
-  await phone.tab('My bookings').click();
+  await phone.tab('Schedule').click();
   await expect(phone.text('Sign in to book classes')).toBeVisible();
   expect(await phone.page.evaluate(() => Object.keys(localStorage).filter((key) => /session|me$|checkin/.test(key)))).toEqual([]);
 });

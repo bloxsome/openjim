@@ -132,7 +132,7 @@ function HoldForm({ sub, settings, onDone }: { sub: Subscription; settings: Bill
 
 const { color, space, font } = theme;
 const styles = StyleSheet.create({
-  title: { fontSize: font.size.lg, fontWeight: '700', color: color.text },
+  title: { ...theme.type.heading, color: color.text },
   label: { fontSize: font.size.sm, fontWeight: '600', color: color.text },
   text: { fontSize: font.size.md, color: color.text, lineHeight: 21 },
   choices: { gap: space.sm },

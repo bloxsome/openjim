@@ -13,7 +13,8 @@ test('the member tabs pass the accessibility rules', async ({ open, gym }) => {
   const { id: locationId } = await gym.addLocation();
   await gym.addClass(locationId, 'Morning Strength', inMinutes(40));
   const phone = await openPhone(open, await gym.addMember());
-  for (const tab of ['Schedule', 'Workouts', 'Check in', 'My bookings', 'Membership', 'Profile'] as const) {
+  // My bookings is a view of the schedule tab.
+  for (const tab of ['Schedule', 'My bookings', 'Workouts', 'Check in', 'Membership', 'Profile'] as const) {
     await phone.tab(tab).click();
     await expect(phone.tab(tab)).toHaveAttribute('aria-selected', 'true');
     await expect(phone.page.getByRole('progressbar').filter({ visible: true })).toHaveCount(0);
