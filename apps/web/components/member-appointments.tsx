@@ -63,7 +63,7 @@ export function UpcomingAppointments({ appointments, types, onChanged }: { appoi
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                 <span className="min-w-0">
                   <span className="font-semibold">{a.type.name}</span> with {a.coach.name} <BookingStatus booking={a} /> {a.checkedIn && <Badge tone="info">Checked in</Badge>}
-                  <span className="tabular-nums block">{appointmentWhen(a)}</span>
+                  <span className="block tabular-nums">{appointmentWhen(a)}</span>
                   <span className="block text-muted">
                     {a.location.name} · {paymentWords(a.payment, a.location.timezone)}
                     {a.series && ` · ${repeats(a.series)}`}
@@ -153,9 +153,82 @@ function MoveMine({ appointment: a, type, onCancel, onDone }: { appointment: MyA
 const priceOf = (type: MyAppointmentType) =>
   type.totalAmount === null ? 'With a membership or pack' : type.totalAmount === 0 ? 'Free' : formatMoney(type.totalAmount, type.currency);
 
+function TypeChoice({ types, chosen, onChoose }: { types: MyAppointmentType[]; chosen: MyAppointmentType | undefined; onChoose: (type: MyAppointmentType) => void }) {
+  return (
+    <ul aria-label="What to book" className="mb-5 grid gap-2 sm:grid-cols-2">
+      {types.map((t) => (
+        <li key={t.id}>
+          <button
+            type="button"
+            aria-pressed={t.id === chosen?.id}
+            onClick={() => onChoose(t)}
+            className={`flex h-full w-full flex-col items-start rounded-md border p-3 text-left text-sm transition-colors ${t.id === chosen?.id ? 'border-brand-ink bg-brand-soft ring-1 ring-brand-ink' : 'border-border-strong hover:border-muted hover:bg-sunken/60'}`}
+          >
+            <span className="block font-semibold">{t.name}</span>
+            <span className="block text-muted">
+              {t.durationMinutes} min · {priceOf(t)}
+            </span>
+            {t.description && <span className="mt-1 block text-muted">{t.description}</span>}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The one type a gym offers, which there is nothing to choose from. */
+function TypeSummary({ type }: { type: MyAppointmentType }) {
+  return (
+    <div className="text-sm">
+      <p className="font-medium">{type.name}</p>
+      <p className="text-muted">
+        {type.durationMinutes} min · {priceOf(type)}
+      </p>
+      {type.description && <p className="mt-1 text-muted">{type.description}</p>}
+    </div>
+  );
+}
+
+/** What stands between someone and paying online for an appointment that nothing covers: who pays for the family, or a method to pay with. */
+function NoWayToPay({ methods, onAdded }: { methods: Loaded<PaymentMethod[]>; onAdded: () => void }) {
+  const { orgId, child, payer, mayPay } = useMembership();
+  return (
+    <>
+      {!mayPay && (
+        <p className="mt-5 border-t border-border pt-4 text-sm">
+          {payer ? `${payer.name} pays for your family.` : 'Nobody is set up to pay for your family.'} The gym can book this for {child?.firstName}, or change who pays.
+        </p>
+      )}
+      {methods.data?.length === 0 && (
+        <div className="mt-5 border-t border-border pt-4">
+          <p className="mb-3 text-sm">To pay for this online, save a payment method first.</p>
+          <AddMyPaymentMethod orgId={orgId} methods={methods} onAdded={onAdded} />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** A membership or pack that covers the appointment, or one of the stored methods when it has a price. Nothing when there is neither. */
+function PayWith({ type, methods, labels }: { type: MyAppointmentType; methods: PaymentMethod[]; labels: ReturnType<typeof useTestLabels> }) {
+  const covered = type.coveredBy;
+  if (!covered && methods.length === 0) return null;
+  return (
+    <Select label="Pay with" name="pay" defaultValue={covered ? 'plan' : (methods.find((m) => m.isDefault)?.id ?? methods[0]?.id)}>
+      {covered && <option value="plan">{covered.usesCredit ? `One credit from ${covered.planName}` : covered.planName}</option>}
+      {!!type.totalAmount &&
+        methods.map((m) => (
+          <option key={m.id} value={m.id}>
+            {methodLabel(m, labels)}
+          </option>
+        ))}
+    </Select>
+  );
+}
+
 /** Choose what, then when and with whom, then how to pay. */
 export function BookAppointment({ types, onBooked }: { types: Loaded<MyAppointmentType[]>; onBooked: () => void }) {
-  const { orgId, child, payer, mayPay } = useMembership();
+  const { orgId, child, mayPay } = useMembership();
   const path = { orgId };
   const [typeId, setTypeId] = useState<string>();
   const list = types.data ?? [];
@@ -176,33 +249,20 @@ export function BookAppointment({ types, onBooked }: { types: Loaded<MyAppointme
       {!types.data && !types.error && <Loading />}
       {types.data?.length === 0 && <p className="text-sm text-muted">This gym has no appointments to book online. Ask at the front desk.</p>}
       {booked && (
-        <p role="status" className="oj-rise mb-4 flex items-start gap-2 rounded-md border border-success/35 bg-success-soft px-3 py-2 text-sm font-medium text-success">
+        <p role="status" className="oj-rise mb-4 rounded-md border border-success/35 bg-success-soft px-3 py-2 text-sm font-medium text-success">
           Booked: {booked.type.name} with {booked.coach.name}, {appointmentWhen(booked)}.
         </p>
       )}
       {list.length > 1 && (
-        <ul aria-label="What to book" className="mb-5 grid gap-2 sm:grid-cols-2">
-          {list.map((t) => (
-            <li key={t.id}>
-              <button
-                type="button"
-                aria-pressed={t.id === type?.id}
-                onClick={() => {
-                  setTypeId(t.id);
-                  setSlot(undefined);
-                  setBooked(undefined);
-                }}
-                className={`flex h-full w-full flex-col items-start rounded-md border p-3 text-left text-sm transition-colors ${t.id === type?.id ? 'border-brand-ink bg-brand-soft ring-1 ring-brand-ink' : 'border-border-strong hover:border-muted hover:bg-sunken/60'}`}
-              >
-                <span className="block font-semibold">{t.name}</span>
-                <span className="block text-muted">
-                  {t.durationMinutes} min · {priceOf(t)}
-                </span>
-                {t.description && <span className="mt-1 block text-muted">{t.description}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <TypeChoice
+          types={list}
+          chosen={type}
+          onChoose={(t) => {
+            setTypeId(t.id);
+            setSlot(undefined);
+            setBooked(undefined);
+          }}
+        />
       )}
       {type && (
         <Form
@@ -236,15 +296,7 @@ export function BookAppointment({ types, onBooked }: { types: Loaded<MyAppointme
             return failure(result, 'Could not book');
           }}
         >
-          {list.length === 1 && (
-            <div className="text-sm">
-              <p className="font-medium">{type.name}</p>
-              <p className="text-muted">
-                {type.durationMinutes} min · {priceOf(type)}
-              </p>
-              {type.description && <p className="mt-1 text-muted">{type.description}</p>}
-            </div>
-          )}
+          {list.length === 1 && <TypeSummary type={type} />}
           {type.totalAmount === null && !covered ? (
             <p className="text-sm">
               {type.uncovered}{' '}
@@ -261,33 +313,13 @@ export function BookAppointment({ types, onBooked }: { types: Loaded<MyAppointme
                 value={slot}
                 onChange={setSlot}
               />
-              {type.totalAmount !== 0 && (covered || !!methods.data?.length) && (
-                <Select label="Pay with" name="pay" key={`${covered?.subscriptionId}:${methods.data?.length}`} defaultValue={covered ? 'plan' : (methods.data?.find((m) => m.isDefault)?.id ?? methods.data?.[0]?.id)}>
-                  {covered && <option value="plan">{covered.usesCredit ? `One credit from ${covered.planName}` : covered.planName}</option>}
-                  {priced &&
-                    methods.data?.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {methodLabel(m, labels)}
-                      </option>
-                    ))}
-                </Select>
-              )}
+              {type.totalAmount !== 0 && <PayWith key={`${covered?.subscriptionId}:${methods.data?.length}`} type={type} methods={methods.data ?? []} labels={labels} />}
               <p className="text-xs text-muted">{type.terms}</p>
             </>
           )}
         </Form>
       )}
-      {priced && !covered && !mayPay && (
-        <p className="mt-5 border-t border-border pt-4 text-sm">
-          {payer ? `${payer.name} pays for your family.` : 'Nobody is set up to pay for your family.'} The gym can book this for {child?.firstName}, or change who pays.
-        </p>
-      )}
-      {priced && !covered && methods.data?.length === 0 && (
-        <div className="mt-5 border-t border-border pt-4">
-          <p className="mb-3 text-sm">To pay for this online, save a payment method first.</p>
-          <AddMyPaymentMethod orgId={orgId} methods={methods} onAdded={() => setMethodTick((t) => t + 1)} />
-        </div>
-      )}
+      {priced && !covered && <NoWayToPay methods={methods} onAdded={() => setMethodTick((t) => t + 1)} />}
     </Card>
   );
 }

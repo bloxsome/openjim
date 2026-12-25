@@ -17,7 +17,7 @@ export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000
  * Staff memberships are left out: everything staff do needs the server.
  */
 async function remember({ user, memberOf }: Me): Promise<void> {
-  await storage.set(ME_KEY, JSON.stringify({ user, memberships: [], memberOf: memberOf.slice(0, 5) })).catch(() => undefined);
+  await storage.set(ME_KEY, JSON.stringify({ user, memberships: [], memberOf: memberOf.slice(0, 5) })).catch(() => {});
 }
 async function remembered(): Promise<Me | null> {
   try {
@@ -30,7 +30,7 @@ async function remembered(): Promise<Me | null> {
 /** Leave nothing of whoever was signed in on this device. */
 async function forget(memberOf: Gym[]): Promise<void> {
   const gyms = new Set([...memberOf, ...((await remembered())?.memberOf ?? [])].map((g) => g.orgId));
-  await Promise.all([...[TOKEN_KEY, ME_KEY].map((key) => storage.remove(key).catch(() => undefined)), ...[...gyms].map(forgetFamily)]);
+  await Promise.all([...[TOKEN_KEY, ME_KEY].map((key) => storage.remove(key).catch(() => {})), ...[...gyms].map(forgetFamily)]);
 }
 
 export interface JoinInput {
@@ -75,7 +75,7 @@ const SessionContext = createContext<Session | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const token = useRef<string | null>(null);
-  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [me, setMe] = useState<Me | null>();
   const [gymId, setGymId] = useState<string | null>(null);
   const [staffGymId, setStaffGymId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode | null>(null);
@@ -140,7 +140,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const selectMode = useCallback(async (chosen: Mode) => {
     setMode(chosen);
-    await storage.set(MODE_KEY, chosen).catch(() => undefined);
+    await storage.set(MODE_KEY, chosen).catch(() => {});
   }, []);
 
   const accept = useCallback(async (session: SessionResponse, preferOrgId?: string) => {
@@ -179,7 +179,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     // The local session ends even if the server cannot be reached; the token then simply expires there.
-    await api.POST('/v1/auth/logout').catch(() => undefined);
+    await api.POST('/v1/auth/logout').catch(() => {});
     await end();
   }, [api, end]);
 

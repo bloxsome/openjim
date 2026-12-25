@@ -44,7 +44,7 @@ export const GRID_LEGEND: Array<[GridEntry['tone'], string]> = [
 export const gridSwatch = (tone: GridEntry['tone']) => `border-l-4 ${tones[tone].split(' ').filter((c) => !c.startsWith('hover:')).join(' ')}`;
 
 const minutesOf = (hhmm: string) => {
-  const [h, m] = hhmm.split(':').map(Number) as [number, number];
+  const [h = 0, m = 0] = hhmm.split(':').map(Number);
   return h * 60 + m;
 };
 const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
@@ -225,7 +225,7 @@ export function DayGrid({
                 onPointerDown={(event) => press(event, column.key)}
                 onClick={(event) => {
                   // A mouse has already done this on letting go.
-                  if ((event.nativeEvent as PointerEvent).pointerType === 'mouse' || event.target !== event.currentTarget) return;
+                  if ((event.nativeEvent instanceof PointerEvent && event.nativeEvent.pointerType === 'mouse') || event.target !== event.currentTarget) return;
                   onCreate?.(column.key, clock(snap(minuteAt(event.clientY))));
                 }}
               >

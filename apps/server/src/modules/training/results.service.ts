@@ -100,7 +100,7 @@ export async function resultHistory(tx: Tx, personId: string, { limit, offset }:
 
 // Preferences --------------------------------------------------------------------
 
-export async function memberSettings(tx: Tx, personId: string) {
+async function memberSettings(tx: Tx, personId: string) {
   const gym = await trainingSettings(tx);
   const [own] = await tx.select().from(trainingPreferences).where(eq(trainingPreferences.personId, personId));
   return { loadUnit: own?.loadUnit ?? gym.loadUnit, showOnLeaderboards: own?.showOnLeaderboards ?? gym.showOnLeaderboards };
@@ -128,7 +128,7 @@ export async function myTraining(tx: Tx, personId: string, now: Date): Promise<z
 
 export async function updateMyTraining(tx: Tx, orgId: string, personId: string, body: z.infer<typeof api.UpdateMyTrainingBody>): Promise<void> {
   const { divisionIds, ...preferences } = body;
-  if (Object.values(preferences).some((v) => v !== undefined)) {
+  if (Object.keys(preferences).length > 0) {
     await tx
       .insert(trainingPreferences)
       .values({ orgId, personId, ...preferences })

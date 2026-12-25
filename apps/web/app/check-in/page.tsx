@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { appointmentBooking, canCheckIn, classBooking, MemberCheckInButton, opensAtLabel, opensToday } from '@/components/member-checkin';
-import { api, type Me, type MemberOf, type MyAppointment, type MyCheckinSettings, type MyFamily, type MyReservation } from '@/lib/api';
+import { api, OFFLINE, type Me, type MemberOf, type MyAppointment, type MyCheckinSettings, type MyFamily, type MyReservation } from '@/lib/api';
 import { formatDayTime } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { CircleCheck } from 'lucide-react';
@@ -30,7 +30,7 @@ export default function CheckInPage() {
       if (!data) return setError('Could not load your account. Try again.');
       setMe(data);
     } catch {
-      setError('Could not reach the server. Check your connection and try again.');
+      setError(OFFLINE);
     }
   }, [router]);
   useEffect(() => {

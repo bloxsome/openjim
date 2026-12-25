@@ -28,6 +28,9 @@ function matching(query: z.infer<typeof api.LeadSummaryQuery>): SQL | undefined 
 
 const today = async (tx: Tx, orgId: string) => localDate(new Date(), await orgTimezone(tx, orgId));
 
+/** The end of a phone number, which is the same however its country and spacing are written. */
+const digits = (alias: string) => sql.raw(`right(regexp_replace(${alias}.phone, '\\D', '', 'g'), 9)`);
+
 /** Leads with what staff need to work them without opening each profile. */
 async function toLeads(tx: Tx, rows: PersonRow[]): Promise<Lead[]> {
   if (!rows.length) return [];
@@ -58,7 +61,6 @@ async function toLeads(tx: Tx, rows: PersonRow[]): Promise<Lead[]> {
     .where(inArray(reservations.personId, ids))
     // A canceled booking matters only when there is no other.
     .orderBy(reservations.personId, sql`${reservations.status} = 'canceled'`, desc(classSessions.startsAt));
-  const digits = (alias: string) => sql.raw(`right(regexp_replace(${alias}.phone, '\\D', '', 'g'), 9)`);
   const { rows: others } = await tx.execute<{ of: string; id: string; name: string }>(sql`
     select p.id as "of", o.id, o.first_name || ' ' || o.last_name as name
     from people p

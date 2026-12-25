@@ -1,12 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, failure, type Message, type MessageDetail, type MessagePreview, type MessageTemplate, type PersonMessaging } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { useDebounced, useLoad, useNewest, usePoll } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Details, EmptyState, ErrorNote, LoadError, Loading, Modal, Notice, Select, Table, Td, Th, type Tone } from '@/app/ui';
+import { isKeyOf } from './options';
 
 export type Channel = Message['channel'];
 type Status = Message['status'];
@@ -49,17 +50,14 @@ const isMoving = (m: Message) => m.status === 'queued' || m.status === 'sending'
 const isDue = (m: Message) => isMoving(m) && Math.abs(Date.now() - new Date(m.sendAfter).getTime()) < 120_000;
 
 /** The status in words, with the reason or the time it is waiting for. */
-export function MessageStatus({ message }: { message: Message }) {
+function MessageStatus({ message }: { message: Message }) {
   const { timezone } = useStaff();
   const waiting = message.status === 'queued' && new Date(message.sendAfter).getTime() > Date.now();
+  const notes = [message.detail, waiting && `Goes out ${formatDateTime(message.sendAfter, timezone)}`].filter(Boolean);
   return (
     <span className="inline-flex flex-col items-start gap-1">
       <Badge tone={statusTones[message.status]}>{statusLabels[message.status]}</Badge>
-      {(message.detail || waiting) && (
-        <span className="max-w-xs text-xs whitespace-normal text-muted">
-          {[message.detail, waiting && `Goes out ${formatDateTime(message.sendAfter, timezone)}`].filter(Boolean).join('. ')}
-        </span>
-      )}
+      {notes.length > 0 && <span className="max-w-xs text-xs whitespace-normal text-muted">{notes.join('. ')}</span>}
     </span>
   );
 }
@@ -81,7 +79,7 @@ export function SendOutcome({ message, onSettled }: { message: Message; onSettle
     }
     let canceled = false;
     const timer = setTimeout(async () => {
-      const result = await api.GET('/v1/orgs/{orgId}/messages/{messageId}', { params: { path: { orgId, messageId: message.id } } }).catch(() => undefined);
+      const result = await api.GET('/v1/orgs/{orgId}/messages/{messageId}', { params: { path: { orgId, messageId: message.id } } }).catch(() => null);
       if (canceled) return;
       if (result?.data) setCurrent(result.data);
       setChecks((n) => n + 1);
@@ -131,7 +129,7 @@ export function SendOutcome({ message, onSettled }: { message: Message; onSettle
  * reach nothing of this page. Links are sent to a new window, which the
  * sandbox refuses, so a click cannot replace the message with another site.
  */
-export function EmailFrame({ html, title }: { html: string; title: string }) {
+function EmailFrame({ html, title }: { html: string; title: string }) {
   return (
     <iframe
       sandbox=""
@@ -149,16 +147,23 @@ function SmsBubble({ text }: { text: string }) {
 export type MessageText = { channel: Channel; category: Message['category']; subject: string; body: string };
 
 /** What a recipient would see, with sample values, while the text is being written. */
-export function LivePreview({ templateKey, ...text }: MessageText & { /** The built-in template being edited, which may use fields of its own. */ templateKey?: string }) {
+export function LivePreview({
+  channel,
+  category,
+  subject,
+  body,
+  templateKey,
+}: MessageText & { /** The built-in template being edited, which may use fields of its own. */ templateKey?: string }) {
   const { orgId } = useStaff();
-  const draft = useDebounced(JSON.stringify(text), 400);
-  const settled = JSON.parse(draft) as MessageText;
+  const text = useMemo(() => ({ channel, category, subject, body }), [channel, category, subject, body]);
+  const settled = useDebounced(text, 400);
   const ready = settled.body.trim() !== '' && (settled.channel === 'sms' || settled.subject.trim() !== '');
   const preview = useLoad<MessagePreview>(
     ready ? () => api.POST('/v1/orgs/{orgId}/messaging/preview', { params: { path: { orgId } }, body: { ...settled, templateKey } }) : null,
-    [orgId, draft, templateKey],
+    // Each field rather than `settled`, which is a new object after every pause in typing: text that was changed and put back is not read again.
+    [orgId, settled.channel, settled.category, settled.subject, settled.body, templateKey],
   );
-  if (!ready) return <p className="text-sm text-muted">Write {text.channel === 'email' ? 'a subject and a message' : 'a message'} to see it here.</p>;
+  if (!ready) return <p className="text-sm text-muted">Write {channel === 'email' ? 'a subject and a message' : 'a message'} to see it here.</p>;
   if (preview.error) return <ErrorNote>{preview.error}</ErrorNote>;
   if (!preview.data) return <Loading />;
   const { subject: line, text: plain, html, smsSegments } = preview.data;
@@ -228,12 +233,12 @@ export function MessageLog({
   return (
     <div className="space-y-4">
       <div className="grid max-w-md grid-cols-2 gap-3">
-        <Select label="Channel" value={channel} onChange={(event) => pick(() => setChannel(event.target.value as Channel | ''))}>
+        <Select label="Channel" value={channel} onChange={(event) => pick(() => setChannel(isKeyOf(channelLabels, event.target.value) ? event.target.value : ''))}>
           <option value="">Email and texts</option>
           <option value="email">Email</option>
           <option value="sms">Texts</option>
         </Select>
-        <Select label="Status" value={status} onChange={(event) => pick(() => setStatus(event.target.value as Status | ''))}>
+        <Select label="Status" value={status} onChange={(event) => pick(() => setStatus(isKeyOf(statusLabels, event.target.value) ? event.target.value : ''))}>
           <option value="">Any status</option>
           {Object.entries(statusLabels).map(([id, label]) => (
             <option key={id} value={id}>

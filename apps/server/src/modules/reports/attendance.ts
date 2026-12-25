@@ -10,8 +10,9 @@ const LOW_FILL = { rate: 0.4, minClasses: 3 } as const;
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 /** "18:30" to "6:30 PM", as everywhere else. */
 const clock = (time: string) => {
-  const [hour, minute] = time.split(':') as [string, string];
-  return `${Number(hour) % 12 || 12}:${minute} ${Number(hour) < 12 ? 'AM' : 'PM'}`;
+  const colon = time.indexOf(':');
+  const hour = Number(time.slice(0, colon));
+  return `${hour % 12 || 12}${time.slice(colon)} ${hour < 12 ? 'AM' : 'PM'}`;
 };
 const HOURS = Array.from({ length: 24 }, (_, hour) => clock(`${hour}:00`));
 
@@ -158,9 +159,9 @@ export const attendanceReport: ReportDefinition = {
     async slots(ctx) {
       const slots = Map.groupBy(await heldClasses(ctx), (c) => `${c.weekday} ${c.time} ${c.name}`);
       const rows: Row[] = [...slots.values()]
-        .map((classes) => ({ first: classes[0]!, ...outcome(classes) }))
-        .sort((a, b) => a.fill_rate! - b.fill_rate! || a.first.weekday - b.first.weekday || a.first.time.localeCompare(b.first.time) || a.first.name.localeCompare(b.first.name))
-        .map(({ first, fill_rate, classes_held, booked, waitlisted, waitlist_missed }) => ({
+        .map((classes) => ({ first: classes[0]!, totals: outcome(classes) }))
+        .sort((a, b) => a.totals.fill_rate! - b.totals.fill_rate! || a.first.weekday - b.first.weekday || a.first.time.localeCompare(b.first.time) || a.first.name.localeCompare(b.first.name))
+        .map(({ first, totals: { fill_rate, classes_held, booked, waitlisted, waitlist_missed } }) => ({
           slot: `${first.name}, ${WEEKDAYS[first.weekday - 1]} ${clock(first.time)}`,
           fill_rate,
           low: fill_rate! < LOW_FILL.rate && classes_held >= LOW_FILL.minClasses ? 'Low' : null,

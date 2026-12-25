@@ -1,14 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { OutsideItem } from '@openjim/provider-kit';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addStaff, startHarness, type Harness } from '../../test/harness.js';
+import { describe, expect, it } from 'vitest';
+import { addStaff, harnessForFile } from '../../test/harness.js';
 import { openShop, type Shop } from '../../test/shop.js';
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(() => h.close());
+const h = harnessForFile();
 
 const message = (res: { json(): any }) => res.json().error.message as string;
 const settings = (shop: Shop, owner: 'openjim' | 'outside') => ({ provider: 'fake-register', owner, locations: [{ locationId: shop.locationId, externalId: 'main' }] });

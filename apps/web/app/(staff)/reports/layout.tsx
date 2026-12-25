@@ -8,13 +8,13 @@ import { Loading } from '@/app/ui';
 import { useStaff } from '@/lib/session';
 
 /** What holds for every report. Grouping and location depend on the one that is open. */
-const KEPT = ['period', 'from', 'to', 'currency'];
+const KEPT = new Set(['period', 'from', 'to', 'currency']);
 
 function ReportTabs() {
   const { can } = useStaff();
   const pathname = usePathname();
   const search = useSearchParams();
-  const query = new URLSearchParams([...search].filter(([key]) => KEPT.includes(key))).toString();
+  const query = new URLSearchParams([...search].filter(([key]) => KEPT.has(key))).toString();
   const tabs = useRef<HTMLElement>(null);
   // On a phone not all tabs fit, and the open one may be among those out of sight.
   useEffect(() => {

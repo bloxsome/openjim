@@ -17,22 +17,21 @@ const errors = { 400: api.ErrorResponse, 403: api.ErrorResponse, 404: api.ErrorR
 
 const frame = (ctx: ReportContext) => ({ range: ctx.range, previous: previousRange(ctx.range), timezone: ctx.zone, partial: ctx.range.to === today(ctx) });
 
-export const reportRoutes =
-  ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
-  async (app) => {
-    /** The caller, who may see at least one report. */
-    async function readerContext(req: FastifyRequest, orgId: string) {
-      const ctx = await auth.orgContext(req, orgId);
-      if (!REPORT_KEYS.some((key) => isReportAllowed(key, (p) => ctx.permissions.has(p)))) throw forbidden();
-      return ctx;
-    }
+export const reportRoutes = ({ db, auth }: AppDeps): FastifyPluginAsyncZod => {
+  /** The caller, who may see at least one report. */
+  async function readerContext(req: FastifyRequest, orgId: string) {
+    const ctx = await auth.orgContext(req, orgId);
+    if (!REPORT_KEYS.some((key) => isReportAllowed(key, (p) => ctx.permissions.has(p)))) throw forbidden();
+    return ctx;
+  }
 
-    async function withReport<T>(req: FastifyRequest, orgId: string, report: ReportKey, query: z.infer<typeof api.ReportQuery>, read: (ctx: ReportContext) => Promise<T>): Promise<T> {
-      const caller = await auth.orgContext(req, orgId, REPORTS[report].permission);
-      if (query.locationId && !REPORTS[report].byLocation) throw badRequest('This report cannot be split by location');
-      return db.withOrg(orgId, async (tx) => read(await openReport(tx, orgId, query, (p) => caller.permissions.has(p), new Date())));
-    }
+  async function withReport<T>(req: FastifyRequest, orgId: string, report: ReportKey, query: z.infer<typeof api.ReportQuery>, read: (ctx: ReportContext) => Promise<T>): Promise<T> {
+    const caller = await auth.orgContext(req, orgId, REPORTS[report].permission);
+    if (query.locationId && !REPORTS[report].byLocation) throw badRequest('This report cannot be split by location');
+    return db.withOrg(orgId, async (tx) => read(await openReport(tx, orgId, query, (p) => caller.permissions.has(p), new Date())));
+  }
 
+  return async (app) => {
     app.get(
       '/orgs/:orgId/reports/overview',
       {
@@ -130,3 +129,4 @@ export const reportRoutes =
       },
     );
   };
+};

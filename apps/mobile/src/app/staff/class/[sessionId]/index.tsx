@@ -3,9 +3,11 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { CheckIn, type CheckinResult } from '@/components/staff/CheckIn';
 import { ClassGone } from '@/components/staff/ClassGone';
+import { ClassHeader } from '@/components/ClassHeader';
 import { PartView } from '@/components/WorkoutParts';
 import { Badge, Button, Capacity, Card, Empty, ErrorNotice, Loading, Muted, Notice, Screen, SectionTitle } from '@/components/ui';
-import { calendarLong, dayIn, fullName, timeRangeIn } from '@/lib/format';
+import type { StaffWorkout } from '@/lib/api';
+import { fullName } from '@/lib/format';
 import { checkinNews } from '@/lib/refusals';
 import { useStaff } from '@/lib/staff';
 import { coachLine, partsToLog } from '@/lib/staffClasses';
@@ -25,7 +27,6 @@ export default function StaffClassScreen() {
   if (query.loading) return <Loading />;
   if (!query.data) return <ClassGone query={query} />;
   const { session: s, roster } = query.data;
-  const zone = s.timezone;
   const canceled = s.status === 'canceled';
   const booked = roster?.filter((r) => r.status === 'booked') ?? [];
   const waiting = roster?.filter((r) => r.status === 'waitlisted') ?? [];
@@ -37,47 +38,13 @@ export default function StaffClassScreen() {
     setNews({ tone: result.checkin.problems.length > 0 ? 'neutral' : 'success', text: checkinNews(r.person.firstName, s.name, result) });
     void query.reload();
   };
-  const line = (r: OnRoster) => {
-    const about = (
-      <>
-        <Text style={styles.person}>{fullName(r.person)}</Text>
-        {r.isNew || r.trial || r.waitlistPosition ? (
-          <View style={styles.badges}>
-            {r.waitlistPosition ? <Badge label={`Waitlist #${r.waitlistPosition}`} /> : null}
-            {r.isNew ? <Badge label="New here" tone="brand" /> : null}
-            {r.trial ? <Badge label="Free trial" /> : null}
-          </View>
-        ) : null}
-        {r.unsigned?.length ? <Text style={styles.unsigned}>Not signed: {r.unsigned.join(', ')}</Text> : null}
-      </>
-    );
-    return (
-      <Card key={r.id}>
-        {mayCheckIn ? (
-          <CheckIn target={{ personId: r.personId, sessionId }} name={fullName(r.person)} what={s.name} done={r.checkedIn} onDone={checkedIn(r)}>
-            {about}
-          </CheckIn>
-        ) : (
-          <View style={styles.line}>
-            <View style={styles.about}>{about}</View>
-            {r.checkedIn ? <Badge label="Checked in" tone="success" /> : null}
-          </View>
-        )}
-      </Card>
-    );
-  };
+  const line = (r: OnRoster) => <RosterLine key={r.id} entry={r} checkIn={mayCheckIn ? { sessionId, what: s.name, onDone: checkedIn(r) } : undefined} />;
 
   return (
     <Screen refreshing={query.refreshing} onRefresh={() => void Promise.all([query.refresh(), workout.reload()])}>
-      <View style={styles.header}>
-        <Text accessibilityRole="header" style={styles.title}>
-          {s.name}
-        </Text>
-        <Text style={styles.when}>{calendarLong(dayIn(s.startsAt, zone))}</Text>
-        <Text style={styles.when}>{timeRangeIn(s, zone)}</Text>
-        <Text style={styles.when}>{[placeOf(s.locationId), coachLine(s.coaches)].filter(Boolean).join(' · ')}</Text>
+      <ClassHeader session={s} detail={[placeOf(s.locationId), coachLine(s.coaches)].filter(Boolean).join(' · ')}>
         {canceled ? <Badge label="Canceled" tone="danger" /> : s.cover ? <Badge label="Looking for cover" tone="brand" /> : null}
-      </View>
+      </ClassHeader>
       <ErrorNotice error={query.error} />
       {news ? <Notice tone={news.tone}>{news.text}</Notice> : null}
       {mayLog ? <Button label="Enter results" onPress={() => router.push({ pathname: '/staff/class/[sessionId]/results', params: { sessionId } })} /> : null}
@@ -110,27 +77,59 @@ export default function StaffClassScreen() {
       )}
 
       <ErrorNotice error={workout.error} />
-      {workout.data ? (
-        <>
-          <SectionTitle>{`Workout: ${workout.data.title}`}</SectionTitle>
-          {workout.data.visible ? null : <Muted>Members cannot see this workout yet.</Muted>}
-          {workout.data.coachNotes ? <Notice title="Coach notes">{workout.data.coachNotes}</Notice> : null}
-          {workout.data.description ? <Text style={styles.description}>{workout.data.description}</Text> : null}
-          {workout.data.parts.map((part) => (
-            <PartView key={part.id} part={part} />
-          ))}
-        </>
-      ) : null}
+      {workout.data ? <Workout workout={workout.data} /> : null}
     </Screen>
+  );
+}
+
+function Workout({ workout }: { workout: StaffWorkout }) {
+  return (
+    <>
+      <SectionTitle>{`Workout: ${workout.title}`}</SectionTitle>
+      {workout.visible ? null : <Muted>Members cannot see this workout yet.</Muted>}
+      {workout.coachNotes ? <Notice title="Coach notes">{workout.coachNotes}</Notice> : null}
+      {workout.description ? <Text style={styles.description}>{workout.description}</Text> : null}
+      {workout.parts.map((part) => (
+        <PartView key={part.id} part={part} />
+      ))}
+    </>
+  );
+}
+
+/** Someone on the roster or the waitlist. With `checkIn`, the line has the button that checks them in. */
+function RosterLine({ entry: r, checkIn }: { entry: OnRoster; checkIn: { sessionId: string; what: string; onDone: (result: CheckinResult) => void } | undefined }) {
+  const about = (
+    <>
+      <Text style={styles.person}>{fullName(r.person)}</Text>
+      {r.isNew || r.trial || r.waitlistPosition ? (
+        <View style={styles.badges}>
+          {r.waitlistPosition ? <Badge label={`Waitlist #${r.waitlistPosition}`} /> : null}
+          {r.isNew ? <Badge label="New here" tone="brand" /> : null}
+          {r.trial ? <Badge label="Free trial" /> : null}
+        </View>
+      ) : null}
+      {r.unsigned?.length ? <Text style={styles.unsigned}>Not signed: {r.unsigned.join(', ')}</Text> : null}
+    </>
+  );
+  return (
+    <Card>
+      {checkIn ? (
+        <CheckIn target={{ personId: r.personId, sessionId: checkIn.sessionId }} name={fullName(r.person)} what={checkIn.what} done={r.checkedIn} onDone={checkIn.onDone}>
+          {about}
+        </CheckIn>
+      ) : (
+        <View style={styles.line}>
+          <View style={styles.about}>{about}</View>
+          {r.checkedIn ? <Badge label="Checked in" tone="success" /> : null}
+        </View>
+      )}
+    </Card>
   );
 }
 
 const { color, space, font } = theme;
 const styles = StyleSheet.create({
-  header: { gap: space.xs },
   booked: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  title: { ...theme.type.title, color: color.text },
-  when: { fontSize: font.size.md, color: color.textMuted },
   person: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   unsigned: { fontSize: font.size.sm, color: color.danger },

@@ -11,6 +11,7 @@ import {
   type SendResult,
 } from '@openjim/provider-kit';
 import { isKeyError, mapSendFailure, type ResendFailure } from './errors.js';
+import { record } from './json.js';
 import { MESSAGE_ID_TAG, translateEvent, verifySignature, WEBHOOK_SECRET_PATTERN } from './webhook.js';
 
 export interface ResendCredentials {
@@ -139,8 +140,6 @@ export class ResendEmailProvider implements EmailProvider {
   }
 
   async send(account: MessagingAccountRef, input: EmailInput): Promise<SendResult> {
-    const refuse = (reason: RejectReason, message: string): SendResult => ({ status: 'rejected', reason, retryable: false, message });
-
     const credentials = await this.resolveCredentials(account.orgId);
     if (!credentials) return refuse('unauthorized', NOT_CONNECTED_MESSAGE);
     const apiKey = credentials.apiKey.trim();
@@ -196,9 +195,11 @@ export class ResendEmailProvider implements EmailProvider {
     } catch {
       // Proxies in front of the API answer in HTML. The status still counts.
     }
-    return { ok: response.ok, status: response.status, body: (parsed && typeof parsed === 'object' ? parsed : {}) as Record<string, unknown> };
+    return { ok: response.ok, status: response.status, body: record(parsed) };
   }
 }
+
+const refuse = (reason: RejectReason, message: string): SendResult => ({ status: 'rejected', reason, retryable: false, message });
 
 function failureOf(answer: { status: number; body: Record<string, unknown> }, apiKey: string): ResendFailure {
   const { name, message } = answer.body;

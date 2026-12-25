@@ -1,14 +1,18 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { api, failure, type AppointmentType, type Body, type Coach, type Location, type TaxRate } from '@/lib/api';
+import { api, failure, type AppointmentType, type Coach, type Location, type TaxRate } from '@/lib/api';
 import { formatMoney, minorToInput, moneyHint, parseMoney, taxLabel, text, wholeNumber } from '@/lib/format';
 import { useLoad, type Loaded } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Card, Checkbox, CopyLine, EmptyState, ErrorNote, Field, Form, Loading, Modal, Select, Textarea } from '@/app/ui';
+import { oneOf } from './choice';
 
 const price = (type: AppointmentType) =>
   type.totalAmount === null ? 'Membership or pack only' : type.totalAmount === 0 ? 'Free' : formatMoney(type.totalAmount, type.currency);
+
+const names = (ids: string[] | null, all: string, of: Array<{ id: string; name: string }>) =>
+  ids ? ids.map((id) => of.find((x) => x.id === id)?.name).filter(Boolean).join(', ') : all;
 
 export function AppointmentTypesCard({ types, coaches, locations }: { types: Loaded<AppointmentType[]>; coaches: Coach[]; locations: Location[] }) {
   const { orgId, org, can } = useStaff();
@@ -17,8 +21,6 @@ export function AppointmentTypesCard({ types, coaches, locations }: { types: Loa
   const [origin, setOrigin] = useState('');
   useEffect(() => setOrigin(window.location.origin), []);
   const list = types.data ?? [];
-  const names = (ids: string[] | null, all: string, of: Array<{ id: string; name: string }>) =>
-    ids ? ids.map((id) => of.find((x) => x.id === id)?.name).filter(Boolean).join(', ') : all;
   const waiting = coaches.filter((c) => c.active && !c.hasHours);
 
   return (
@@ -138,15 +140,87 @@ function Chosen({ legend, name, choices, initial, all, some }: { legend: string;
 
 const chosen = (form: FormData, name: string) => (form.get(`${name}Limited`) === 'some' ? form.getAll(name).map(String) : null);
 
+/** What a new type starts with. */
+const NEW_TYPE = {
+  description: null,
+  durationMinutes: 60,
+  capacity: 1,
+  startEveryMinutes: 30,
+  taxRateId: null,
+  coachUserIds: null,
+  locationIds: null,
+  public: false,
+  minNoticeMinutes: 120,
+  bookingHorizonDays: 28,
+  bufferBeforeMinutes: 0,
+  bufferAfterMinutes: 0,
+  cancelCutoffMinutes: 1440,
+  lateCancelForfeits: true,
+  lateCancelFeeAmount: 0,
+  noShowForfeits: true,
+  noShowFeeAmount: 0,
+} satisfies Partial<AppointmentType>;
+
+type Rules = Pick<
+  AppointmentType,
+  | 'minNoticeMinutes'
+  | 'bookingHorizonDays'
+  | 'bufferBeforeMinutes'
+  | 'bufferAfterMinutes'
+  | 'cancelCutoffMinutes'
+  | 'lateCancelForfeits'
+  | 'lateCancelFeeAmount'
+  | 'noShowForfeits'
+  | 'noShowFeeAmount'
+>;
+
+/** When it can be booked, and what canceling late or not coming costs. */
+function RuleFields({ rules, currency }: { rules: Rules; currency: string }) {
+  return (
+    <>
+    <fieldset className="space-y-4 border-t border-border pt-4">
+      <legend className="sr-only">Booking rules</legend>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TimeBefore label="Members can book until" name="minNoticeMinutes" value={rules.minNoticeMinutes} none="The start" />
+        <Field label="Days ahead it can be booked" name="bookingHorizonDays" type="number" min={1} max={180} required defaultValue={rules.bookingHorizonDays} />
+        <Field label="Minutes kept free before" name="bufferBeforeMinutes" type="number" min={0} max={120} required defaultValue={rules.bufferBeforeMinutes} />
+        <Field label="Minutes kept free after" name="bufferAfterMinutes" type="number" min={0} max={120} required defaultValue={rules.bufferAfterMinutes} />
+      </div>
+    </fieldset>
+    <fieldset className="space-y-4 border-t border-border pt-4">
+      <legend className="sr-only">Canceling and not coming</legend>
+      <TimeBefore
+        label="Members can cancel or move it at no cost until"
+        name="cancelCutoffMinutes"
+        value={rules.cancelCutoffMinutes}
+        none="The start"
+        hint="After that they can only cancel, and it counts as late. Nothing is charged for bookings made without an account, because nobody has proved who made them."
+      />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-3">
+          <Checkbox name="lateCancelForfeits" defaultChecked={rules.lateCancelForfeits} label="Canceling late loses the credit or payment" />
+          <Field label={`Fee for canceling late (${currency})`} name="lateCancelFee" inputMode="decimal" defaultValue={minorToInput(rules.lateCancelFeeAmount, currency)} />
+        </div>
+        <div className="space-y-3">
+          <Checkbox name="noShowForfeits" defaultChecked={rules.noShowForfeits} label="Not coming loses the credit or payment" />
+          <Field label={`Fee for not coming (${currency})`} name="noShowFee" inputMode="decimal" defaultValue={minorToInput(rules.noShowFeeAmount, currency)} />
+        </div>
+      </div>
+    </fieldset>
+    </>
+  );
+}
+
 function TypeForm({ type, coaches, locations, onCancel, onDone }: { type?: AppointmentType; coaches: Coach[]; locations: Location[]; onCancel: () => void; onDone: () => void }) {
   const { orgId, org } = useStaff();
   const currency = type?.currency ?? org.defaultCurrency;
   const rates = useLoad<TaxRate[]>(() => api.GET('/v1/orgs/{orgId}/tax-rates', { params: { path: { orgId } } }), [orgId]);
+  const shown = type ?? NEW_TYPE;
   const [priced, setPriced] = useState(type ? type.priceAmount !== null : true);
   if (rates.error) return <ErrorNote>{rates.error}</ErrorNote>;
   if (!rates.data) return <Loading />;
-  const rateChoices = rates.data.filter((r) => r.active || r.id === type?.taxRateId);
-  const coachChoices = coaches.filter((c) => c.active || type?.coachUserIds?.includes(c.userId)).map((c) => ({ id: c.userId, name: c.name }));
+  const rateChoices = rates.data.filter((r) => r.active || r.id === shown.taxRateId);
+  const coachChoices = coaches.filter((c) => c.active || shown.coachUserIds?.includes(c.userId)).map((c) => ({ id: c.userId, name: c.name }));
 
   return (
     <Form
@@ -160,7 +234,7 @@ function TypeForm({ type, coaches, locations, onCancel, onDone }: { type?: Appoi
         if (lateCancelFeeAmount === null || noShowFeeAmount === null) return `Enter each fee as a number. ${moneyHint(currency)}.`;
         const coachUserIds = chosen(form, 'coachUserIds');
         if (coachUserIds?.length === 0) return 'Choose at least one coach, or every coach.';
-        const locationIds = locations.length > 1 ? chosen(form, 'locationIds') : (type?.locationIds ?? null);
+        const locationIds = locations.length > 1 ? chosen(form, 'locationIds') : shown.locationIds;
         if (locationIds?.length === 0) return 'Choose at least one location, or every location.';
         const body = {
           name: text(form, 'name') ?? '',
@@ -169,7 +243,7 @@ function TypeForm({ type, coaches, locations, onCancel, onDone }: { type?: Appoi
           capacity: wholeNumber(form, 'capacity') ?? 1,
           bufferBeforeMinutes: wholeNumber(form, 'bufferBeforeMinutes') ?? 0,
           bufferAfterMinutes: wholeNumber(form, 'bufferAfterMinutes') ?? 0,
-          startEveryMinutes: Number(form.get('startEveryMinutes')) as Body<'/v1/orgs/{orgId}/appointment-types', 'post'>['startEveryMinutes'],
+          startEveryMinutes: oneOf([15, 30, 60], Number(form.get('startEveryMinutes'))),
           priceAmount,
           taxRateId: priced ? (text(form, 'taxRateId') ?? null) : null,
           coachUserIds,
@@ -193,11 +267,11 @@ function TypeForm({ type, coaches, locations, onCancel, onDone }: { type?: Appoi
     >
       {type && <p className="text-sm text-muted">Appointments that are already booked keep their time, length and price. The rules for canceling and not coming apply to them too.</p>}
       <Field label="Name" name="name" required maxLength={80} defaultValue={type?.name} placeholder="e.g. Personal training" />
-      <Textarea label="Description (optional)" name="description" rows={2} maxLength={1000} defaultValue={type?.description ?? ''} hint="Shown to people when they book" />
+      <Textarea label="Description (optional)" name="description" rows={2} maxLength={1000} defaultValue={shown.description ?? ''} hint="Shown to people when they book" />
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Length (minutes)" name="durationMinutes" type="number" min={5} max={480} required defaultValue={type?.durationMinutes ?? 60} />
-        <Field label="People" name="capacity" type="number" min={1} max={20} required defaultValue={type?.capacity ?? 1} hint="More than one lets others join" />
-        <Select label="Times offered" name="startEveryMinutes" defaultValue={type?.startEveryMinutes ?? 30}>
+        <Field label="Length (minutes)" name="durationMinutes" type="number" min={5} max={480} required defaultValue={shown.durationMinutes} />
+        <Field label="People" name="capacity" type="number" min={1} max={20} required defaultValue={shown.capacity} hint="More than one lets others join" />
+        <Select label="Times offered" name="startEveryMinutes" defaultValue={shown.startEveryMinutes}>
           <option value={15}>Every 15 minutes</option>
           <option value={30}>Every half hour</option>
           <option value={60}>Every hour</option>
@@ -219,7 +293,7 @@ function TypeForm({ type, coaches, locations, onCancel, onDone }: { type?: Appoi
           />
         )}
         {priced && rateChoices.length > 0 && (
-          <Select label="Tax" name="taxRateId" defaultValue={type?.taxRateId ?? ''}>
+          <Select label="Tax" name="taxRateId" defaultValue={shown.taxRateId ?? ''}>
             <option value="">No tax</option>
             {rateChoices.map((r) => (
               <option key={r.id} value={r.id}>
@@ -230,44 +304,16 @@ function TypeForm({ type, coaches, locations, onCancel, onDone }: { type?: Appoi
         )}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Chosen legend="Given by" name="coachUserIds" choices={coachChoices} initial={type?.coachUserIds ?? null} all="Every coach" some="Only some coaches" />
-        {locations.length > 1 && <Chosen legend="Where" name="locationIds" choices={locations} initial={type?.locationIds ?? null} all="Every location" some="Only some locations" />}
+        <Chosen legend="Given by" name="coachUserIds" choices={coachChoices} initial={shown.coachUserIds} all="Every coach" some="Only some coaches" />
+        {locations.length > 1 && <Chosen legend="Where" name="locationIds" choices={locations} initial={shown.locationIds} all="Every location" some="Only some locations" />}
       </div>
       <Checkbox
         name="public"
-        defaultChecked={type?.public ?? false}
+        defaultChecked={shown.public}
         label="Anyone can book it from the gym’s booking link"
         hint="For intro sessions. No account is needed, and new people become leads. A price is paid at the gym."
       />
-      <fieldset className="space-y-4 border-t border-border pt-4">
-        <legend className="sr-only">Booking rules</legend>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TimeBefore label="Members can book until" name="minNoticeMinutes" value={type?.minNoticeMinutes ?? 120} none="The start" />
-          <Field label="Days ahead it can be booked" name="bookingHorizonDays" type="number" min={1} max={180} required defaultValue={type?.bookingHorizonDays ?? 28} />
-          <Field label="Minutes kept free before" name="bufferBeforeMinutes" type="number" min={0} max={120} required defaultValue={type?.bufferBeforeMinutes ?? 0} />
-          <Field label="Minutes kept free after" name="bufferAfterMinutes" type="number" min={0} max={120} required defaultValue={type?.bufferAfterMinutes ?? 0} />
-        </div>
-      </fieldset>
-      <fieldset className="space-y-4 border-t border-border pt-4">
-        <legend className="sr-only">Canceling and not coming</legend>
-        <TimeBefore
-          label="Members can cancel or move it at no cost until"
-          name="cancelCutoffMinutes"
-          value={type?.cancelCutoffMinutes ?? 1440}
-          none="The start"
-          hint="After that they can only cancel, and it counts as late. Nothing is charged for bookings made without an account, because nobody has proved who made them."
-        />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-3">
-            <Checkbox name="lateCancelForfeits" defaultChecked={type?.lateCancelForfeits ?? true} label="Canceling late loses the credit or payment" />
-            <Field label={`Fee for canceling late (${currency})`} name="lateCancelFee" inputMode="decimal" defaultValue={minorToInput(type?.lateCancelFeeAmount ?? 0, currency)} />
-          </div>
-          <div className="space-y-3">
-            <Checkbox name="noShowForfeits" defaultChecked={type?.noShowForfeits ?? true} label="Not coming loses the credit or payment" />
-            <Field label={`Fee for not coming (${currency})`} name="noShowFee" inputMode="decimal" defaultValue={minorToInput(type?.noShowFeeAmount ?? 0, currency)} />
-          </div>
-        </div>
-      </fieldset>
+      <RuleFields rules={shown} currency={currency} />
     </Form>
   );
 }

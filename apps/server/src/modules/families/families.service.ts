@@ -182,7 +182,12 @@ async function paidByPayer(tx: Tx, payerId: string, onlyFor?: string) {
     .where(and(eq(paymentMethods.personId, payerId), onlyFor ? eq(subscriptions.personId, onlyFor) : ne(subscriptions.personId, payerId)))
     .orderBy(asc(subscriptions.id))
     .for('update', { of: subscriptions });
-  return rows.map((r) => ({ ...r, next: r.sub.status === 'past_due' || (r.sub.status === 'active' && r.kind === 'recurring' && !r.sub.cancelAtPeriodEnd) }));
+  return rows.map(({ sub, person, planName, kind }) => ({
+    sub,
+    person,
+    planName,
+    next: sub.status === 'past_due' || (sub.status === 'active' && kind === 'recurring' && !sub.cancelAtPeriodEnd),
+  }));
 }
 
 /**

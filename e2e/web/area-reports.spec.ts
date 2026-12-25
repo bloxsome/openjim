@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expectSent } from '../support/outbox.ts';
 import { expectNoSidewaysScroll, expect, test } from '../support/test.ts';
-import { dialog, row } from '../support/web.ts';
+import { dialog, PHONE, row } from '../support/web.ts';
 
 const HOUR = 3_600_000;
 
@@ -72,7 +72,7 @@ test('leads, appointments, coaches and messages each have a report', async ({ ow
   await expect(page.getByText('Net sales')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Reports' }).getByRole('link', { name: 'Coaches' })).toHaveCount(0);
 
-  await owner.setViewportSize({ width: 390, height: 844 });
+  await owner.setViewportSize(PHONE);
   for (const report of ['leads', 'shop', 'appointments', 'coaches', 'messages']) {
     await owner.goto(`/reports/${report}`);
     await expect(owner.getByRole('heading', { level: 1 })).toBeVisible();

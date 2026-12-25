@@ -1,3 +1,5 @@
+import { keysOf } from './keys.js';
+
 /**
  * Permission catalogue. Roles are named sets of these strings and are fully
  * editable per organization. Add new permissions here as modules land.
@@ -35,7 +37,7 @@ export const PERMISSIONS = {
 
 export type Permission = keyof typeof PERMISSIONS;
 
-export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
+export const ALL_PERMISSIONS: Permission[] = keysOf(PERMISSIONS);
 
 export function isPermission(value: string): value is Permission {
   return Object.hasOwn(PERMISSIONS, value);

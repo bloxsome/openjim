@@ -1,11 +1,12 @@
 import { memberCode, STEP_SECONDS } from '@openjim/checkin-code';
 import { randomUUID } from 'node:crypto';
 import { expect } from 'vitest';
-import { addMemberWithAccount, ORIGIN, registerOwner, type Actor, type Harness } from './harness.js';
+import type { LightMyRequestResponse } from 'fastify';
+import { addLocation, addMemberWithAccount, creditsOf, eventsOf, ORIGIN, refusal, registerOwner, type Actor, type Harness } from './harness.js';
 
 /** A gym, its members and its kiosks, for tests about checking in. */
 export function checkinWorld(h: Harness) {
-  type Reply = { statusCode: number; json: () => any };
+  type Reply = LightMyRequestResponse;
   const call = (who: Pick<Actor, 'headers'>, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object): Promise<Reply> =>
     h.app.inject({ method, url: `/v1${url}`, headers: who.headers, ...(payload ? { payload } : {}) });
   const ok = async (reply: Promise<Reply>) => {
@@ -13,17 +14,10 @@ export function checkinWorld(h: Harness) {
     expect(res.statusCode, JSON.stringify(res.json())).toBeLessThan(300);
     return res.json();
   };
-  const refusal = async (reply: Promise<Reply>): Promise<[number, string]> => {
-    const res = await reply;
-    return [res.statusCode, res.json().error?.code];
-  };
-
-  const addLocation = async (owner: Actor, name: string): Promise<string> =>
-    (await ok(call(owner, 'POST', `/orgs/${owner.orgId}/locations`, { name, timezone: 'UTC' }))).id;
 
   async function gym(settings?: object) {
     const owner = await registerOwner(h);
-    const locationId = await addLocation(owner, 'Main floor');
+    const locationId = await addLocation(h, owner, 'UTC', 'Main floor');
     if (settings) await ok(call(owner, 'PATCH', `/orgs/${owner.orgId}/checkin-settings`, settings));
     return { ...owner, locationId };
   }
@@ -70,15 +64,12 @@ export function checkinWorld(h: Harness) {
     };
   }
 
-  const credits = async (subscriptionId: string): Promise<number | null> =>
-    (await h.db.pool.query('select credits_remaining from subscriptions where id = $1', [subscriptionId])).rows[0].credits_remaining;
   const setSubscription = (subscriptionId: string, status: string) => h.db.pool.query('update subscriptions set status = $2 where id = $1', [subscriptionId, status]);
 
   /** A document everyone at the gym must sign. */
   const addWaiver = (g: Gym) => ok(call(g, 'POST', `/orgs/${g.orgId}/documents`, { name: 'Liability waiver', body: 'I accept the risks.', required: true }));
   const checkinRows = async (g: Gym) => (await h.db.pool.query('select * from checkins where org_id = $1 order by checked_in_at', [g.orgId])).rows;
-  const events = async (g: Gym, type: string) =>
-    (await h.db.pool.query('select payload from outbox_events where org_id = $1 and type = $2 order by occurred_at, id', [g.orgId, type])).rows.map((r) => r.payload);
+  const events = (g: Gym, type: string) => eventsOf(h, g.orgId, type);
 
   const device = (cookie: string) => ({
     cookie,
@@ -95,7 +86,7 @@ export function checkinWorld(h: Harness) {
     },
   });
 
-  const pair = (code: string, headers: Record<string, string> = {}): Promise<Reply & { cookies: Array<{ name: string; value: string }> }> => h.app.inject({ method: 'POST', url: '/v1/kiosk/pair', headers, payload: { code } });
+  const pair = (code: string, headers: Record<string, string> = {}): Promise<Reply> => h.app.inject({ method: 'POST', url: '/v1/kiosk/pair', headers, payload: { code } });
   async function pairWith(code: string) {
     const res = await pair(code);
     expect(res.statusCode).toBe(200);
@@ -107,5 +98,9 @@ export function checkinWorld(h: Harness) {
     return { id: made.id as string, ...(await pairWith(made.pairingCode)) };
   }
 
-  return { call, ok, refusal, gym, addLocation, addClass, member, credits, setSubscription, addWaiver, checkinRows, events, device, pair, pairWith, kiosk };
+  return {
+    call, ok, refusal, gym, addClass, member, setSubscription, addWaiver, checkinRows, events, device, pair, pairWith, kiosk,
+    addLocation: (owner: Actor, name: string) => addLocation(h, owner, 'UTC', name),
+    credits: (subscriptionId: string) => creditsOf(h, subscriptionId),
+  };
 }

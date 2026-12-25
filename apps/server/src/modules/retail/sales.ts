@@ -20,9 +20,8 @@ import { usableMethod } from '../families/relations.js';
 import { assertLocation } from '../schedule.service.js';
 import { priceCart } from './cart.js';
 import { returnedByLine } from './returned.js';
-import { lockVariants, moveStock } from './stock.js';
+import { lockVariants, moveStock, type Who } from './stock.js';
 
-type Who = { orgId: string; userId: string };
 type SaleRow = typeof sales.$inferSelect;
 type CreateSale = z.infer<typeof api.CreateSaleBody>;
 type ReturnInput = z.infer<typeof api.ReturnBody>;
@@ -155,13 +154,12 @@ export async function createSale(deps: BillingDeps, who: Who, input: CreateSale,
 
 /** Ask how the payment at the card reader is going, or cancel it. */
 export async function followSale(deps: BillingDeps, orgId: string, saleId: string, what: 'look' | 'cancel', now: Date): Promise<void> {
-  const payment = await deps.db.withOrg(orgId, async (tx) => {
+  const [payment] = await deps.db.withOrg(orgId, async (tx) => {
     const sale = await requireSale(tx, saleId);
-    const [payment] = await tx
+    return tx
       .select()
       .from(payments)
       .where(and(eq(payments.invoiceId, sale.invoiceId), eq(payments.status, 'pending'), eq(payments.tender, 'reader')));
-    return payment;
   });
   if (payment) await followReaderPayment(deps, orgId, payment.id, what, now);
 }
@@ -232,7 +230,7 @@ export async function returnSale(deps: BillingDeps, who: Who, saleId: string, in
 
     const due = back.reduce((sum, b) => sum + b.worth, 0);
     const paid = rows.find((p) => p.status === 'succeeded');
-    let refundId: string | null = null;
+    let reserved: string | null = null;
     if (invoice.status !== 'paid') {
       const everything = [...lines.values()].every((l) => back.some((b) => b.line.id === l.id && b.quantity === l.quantity));
       if (!everything) throw conflict('This has not been paid for yet. Take all of it back, or take the payment first and then return a part');
@@ -247,13 +245,13 @@ export async function returnSale(deps: BillingDeps, who: Who, saleId: string, in
       if (amount > 0) {
         if (!refunder) throw conflict('The payment for this sale has just gone through. Try again');
         const tax = back.reduce((sum, b) => sum + b.tax, 0);
-        refundId = await reserveRefund(tx, paid!, refunder, { amount, taxOfGoods: share(tax, amount, due), reason: input.reason });
+        reserved = await reserveRefund(tx, paid!, refunder, { amount, taxOfGoods: share(tax, amount, due), reason: input.reason });
       }
     }
 
     const [made] = await tx
       .insert(saleReturns)
-      .values({ orgId, saleId, requestId: input.requestId, refundId, reason: input.reason ?? null, returnedByUserId: userId })
+      .values({ orgId, saleId, requestId: input.requestId, refundId: reserved, reason: input.reason ?? null, returnedByUserId: userId })
       .returning();
     await tx
       .insert(saleReturnLines)
@@ -275,7 +273,7 @@ export async function returnSale(deps: BillingDeps, who: Who, saleId: string, in
       })),
     );
     await emit(tx, orgId, 'sale.returned', { saleId, returnId: made!.id, invoiceId: invoice.id });
-    return refundId;
+    return reserved;
   }).catch(requestIdTaken);
   if (refundId && refunder?.provider) await sendRefund(deps, orgId, refundId, refunder.provider);
 }

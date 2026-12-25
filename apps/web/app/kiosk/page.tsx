@@ -31,38 +31,20 @@ const IDLE: Screen = { name: 'idle' };
 /** Undefined when there was no usable answer: no connection, too slow, or the server is down. */
 async function reach<T>(request: (signal: AbortSignal) => Promise<ApiResult<T>>, tries = 1): Promise<ApiResult<T> | undefined> {
   for (let i = 0; i < tries; i++) {
-    const result = await request(AbortSignal.timeout(TIMEOUT_MS)).catch(() => undefined);
-    if (result && result.response.status < 500) return result;
+    try {
+      const result = await request(AbortSignal.timeout(TIMEOUT_MS));
+      if (result.response.status < 500) return result;
+    } catch {
+      // No answer is one more failed try.
+    }
   }
   return undefined;
 }
 
-export default function KioskPage() {
-  const [connection, setConnection] = useState<Connection>('connecting');
-  const [status, setStatus] = useState<KioskStatus>();
-  const [screen, setScreen] = useState<Screen>(IDLE);
-  const [lostAccess, setLostAccess] = useState(false);
+type Heard = <T>(result: ApiResult<T> | undefined) => ApiResult<T> | undefined;
 
-  /** Takes note of what an answer says about the connection, and returns it unless the kiosk cannot go on. */
-  const heard = useCallback(<T,>(result: ApiResult<T> | undefined): ApiResult<T> | undefined => {
-    if (!result) {
-      setConnection('offline');
-      setScreen(IDLE);
-      return undefined;
-    }
-    if (result.response.status === 401) {
-      setConnection((was) => {
-        if (was === 'online' || was === 'offline') setLostAccess(true);
-        return 'unpaired';
-      });
-      setStatus(undefined);
-      setScreen(IDLE);
-      return undefined;
-    }
-    setConnection('online');
-    return result;
-  }, []);
-
+/** Asks how the kiosk is set up, at once while connecting and from then on now and then, sooner after a try without an answer. */
+function useStatus(connection: Connection, heard: Heard, setStatus: (status: KioskStatus) => void) {
   useEffect(() => {
     if (connection === 'unpaired') return;
     let stopped = false;
@@ -81,25 +63,65 @@ export default function KioskPage() {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [connection, heard]);
+  }, [connection, heard, setStatus]);
+}
 
-  // Any touch or key starts the wait again.
+/** Keeps the tablet's screen on while `active`. Where the browser cannot, the tablet's own settings decide. */
+function useStayAwake(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    // Browsers let go of the lock whenever the page is hidden.
+    const stayAwake = () => {
+      if (document.visibilityState === 'visible' && 'wakeLock' in navigator) navigator.wakeLock.request('screen').catch(() => {});
+    };
+    stayAwake();
+    document.addEventListener('visibilitychange', stayAwake);
+    return () => document.removeEventListener('visibilitychange', stayAwake);
+  }, [active]);
+}
+
+/** Goes back to `idle` when a screen has waited its time. Returns what to call on any touch or key, which starts the wait again. */
+function useReturnToIdle(screen: Screen, setScreen: (screen: Screen) => void): () => void {
   const [touched, setTouched] = useState(0);
   useEffect(() => {
     const ms = RESET_AFTER_MS[screen.name];
     if (!ms) return;
     const timer = setTimeout(() => setScreen(IDLE), ms);
     return () => clearTimeout(timer);
-  }, [screen, touched]);
+  }, [screen, setScreen, touched]);
+  return useCallback(() => setTouched((n) => n + 1), []);
+}
 
-  useEffect(() => {
-    if (connection !== 'online') return;
-    // Browsers let go of the lock whenever the page is hidden. Where there is none, the tablet's own settings decide.
-    const stayAwake = () => void (document.visibilityState === 'visible' && navigator.wakeLock?.request('screen').catch(() => undefined));
-    stayAwake();
-    document.addEventListener('visibilitychange', stayAwake);
-    return () => document.removeEventListener('visibilitychange', stayAwake);
-  }, [connection]);
+export default function KioskPage() {
+  const [connection, setConnection] = useState<Connection>('connecting');
+  const [status, setStatus] = useState<KioskStatus>();
+  const [screen, setScreen] = useState<Screen>(IDLE);
+  const [lostAccess, setLostAccess] = useState(false);
+
+  /** Takes note of what an answer says about the connection, and returns it unless the kiosk cannot go on. */
+  const heard: Heard = useCallback(<T,>(result: ApiResult<T> | undefined): ApiResult<T> | undefined => {
+    if (!result) {
+      setConnection('offline');
+      setScreen(IDLE);
+      return undefined;
+    }
+    if (result.response.status === 401) {
+      setConnection((was) => {
+        if (was === 'online' || was === 'offline') setLostAccess(true);
+        return 'unpaired';
+      });
+      setStatus(undefined);
+      setScreen(IDLE);
+      return undefined;
+    }
+    setConnection('online');
+    return result;
+  }, []);
+
+  useStatus(connection, heard, setStatus);
+
+  const touch = useReturnToIdle(screen, setScreen);
+  useStayAwake(connection === 'online');
 
   const checkIn = useCallback(
     async (visitId: string, option: CheckinOption | null) => {
@@ -152,7 +174,7 @@ export default function KioskPage() {
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- only notes that someone is there, to put off the reset
-    <main className="flex min-h-dvh flex-col select-none" onPointerDown={() => setTouched((n) => n + 1)} onKeyDown={() => setTouched((n) => n + 1)}>
+    <main className="flex min-h-dvh flex-col select-none" onPointerDown={touch} onKeyDown={touch}>
       <header className="flex items-center gap-4 border-b border-border bg-surface px-6 py-3.5">
         <BrandMark size="lg" />
         <p className="font-display min-w-0 flex-1 text-2xl break-words">{status.gymName}</p>

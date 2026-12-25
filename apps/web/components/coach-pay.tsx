@@ -6,10 +6,11 @@ import { api, errorMessage, failure, type CoachPrivate, type PayPeriod } from '@
 import { addDays, formatCalendarDate, formatDateRange, formatMoney, moneyHint, parseMoney, text, todayIn } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
+import { oneOf } from './choice';
 import { ActionButton, Badge, Button, Card, EmptyState, ErrorNote, Field, Form, Loading, Modal, Notice, Select, Table, Td, Textarea, Th } from '@/app/ui';
 
 export const BASIS = { class: 'per class', hour: 'per hour', head: 'per person who came' } as const;
-export const ROLE = { lead: 'Leading', assistant: 'Assisting', appointment: 'Appointments' } as const;
+const ROLE = { lead: 'Leading', assistant: 'Assisting', appointment: 'Appointments' } as const;
 
 /** Pay rates and notes: what neither members, other staff nor the coach can see without the permission. */
 export function PrivateCard({ userId }: { userId: string }) {
@@ -106,45 +107,72 @@ export function PrivateCard({ userId }: { userId: string }) {
         </section>
       </div>
       {adding && (
-        <Modal title="Add a pay rate" onClose={() => setAdding(false)}>
-          <Form
-            submit="Add rate"
-            onCancel={() => setAdding(false)}
-            onSubmit={async (form) => {
-              const amount = parseMoney(String(form.get('amount') ?? ''), currency);
-              if (amount === null) return `Enter an amount. ${moneyHint(currency)}.`;
-              const result = await api.POST('/v1/orgs/{orgId}/coaches/{userId}/private/rates', {
-                params: { path },
-                body: {
-                  role: form.get('role') as keyof typeof ROLE,
-                  basis: form.get('basis') as 'class' | 'hour' | 'head',
-                  amount,
-                  effectiveFrom: text(form, 'effectiveFrom') ?? '',
-                },
-              });
-              if (!result.data) return errorMessage(result.error, 'Could not add the rate');
-              load.set(result.data);
-              setAdding(false);
-            }}
-          >
-            <Select label="For" name="role">
-              <option value="lead">Leading a class</option>
-              <option value="assistant">Assisting in a class</option>
-              <option value="appointment">Appointments</option>
-            </Select>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Amount" name="amount" inputMode="decimal" required hint={moneyHint(currency)} />
-              <Select label="Paid" name="basis">
-                <option value="class">Per class or appointment</option>
-                <option value="hour">Per hour</option>
-                <option value="head">Per person who came</option>
-              </Select>
-            </div>
-            <Field label="From" name="effectiveFrom" type="date" required defaultValue={today} hint="Work before this day keeps the rate it had." />
-          </Form>
-        </Modal>
+        <AddRate
+          userId={userId}
+          currency={currency}
+          today={today}
+          onClose={() => setAdding(false)}
+          onAdded={(next) => {
+            load.set(next);
+            setAdding(false);
+          }}
+        />
       )}
     </Card>
+  );
+}
+
+function AddRate({
+  userId,
+  currency,
+  today,
+  onClose,
+  onAdded,
+}: {
+  userId: string;
+  currency: string;
+  today: string;
+  onClose: () => void;
+  onAdded: (next: CoachPrivate) => void;
+}) {
+  const { orgId } = useStaff();
+  return (
+    <Modal title="Add a pay rate" onClose={onClose}>
+      <Form
+        submit="Add rate"
+        onCancel={onClose}
+        onSubmit={async (form) => {
+          const amount = parseMoney(String(form.get('amount') ?? ''), currency);
+          if (amount === null) return `Enter an amount. ${moneyHint(currency)}.`;
+          const result = await api.POST('/v1/orgs/{orgId}/coaches/{userId}/private/rates', {
+            params: { path: { orgId, userId } },
+            body: {
+              role: oneOf(['lead', 'assistant', 'appointment'], form.get('role')) ?? 'lead',
+              basis: oneOf(['class', 'hour', 'head'], form.get('basis')) ?? 'class',
+              amount,
+              effectiveFrom: text(form, 'effectiveFrom') ?? '',
+            },
+          });
+          if (!result.data) return errorMessage(result.error, 'Could not add the rate');
+          onAdded(result.data);
+        }}
+      >
+        <Select label="For" name="role">
+          <option value="lead">Leading a class</option>
+          <option value="assistant">Assisting in a class</option>
+          <option value="appointment">Appointments</option>
+        </Select>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Amount" name="amount" inputMode="decimal" required hint={moneyHint(currency)} />
+          <Select label="Paid" name="basis">
+            <option value="class">Per class or appointment</option>
+            <option value="hour">Per hour</option>
+            <option value="head">Per person who came</option>
+          </Select>
+        </div>
+        <Field label="From" name="effectiveFrom" type="date" required defaultValue={today} hint="Work before this day keeps the rate it had." />
+      </Form>
+    </Modal>
   );
 }
 

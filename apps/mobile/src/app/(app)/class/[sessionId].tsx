@@ -1,14 +1,15 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { ClassHeader } from '@/components/ClassHeader';
 import { availabilityLabel, myStateLabel } from '@/components/ClassState';
 import { WorkoutParts } from '@/components/WorkoutParts';
 import { Badge, Button, Capacity, Card, Empty, ErrorNotice, Loading, Muted, Notice, Row, Screen, SectionTitle } from '@/components/ui';
-import { toApiError, unwrap } from '@/lib/api';
+import { toApiError, unwrap, type MyCheckinSettings, type MyReservation, type Ok } from '@/lib/api';
 import { canCheckIn as mayCheckIn, checkinOpensLabel, needsGymCode } from '@/lib/checkin';
 import { classActions } from '@/lib/classActions';
 import { confirm } from '@/lib/confirm';
-import { calendarLong, dayIn, spotsLeft, timeRangeIn, withCoaches } from '@/lib/format';
+import { spotsLeft, withCoaches } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
 import { theme } from '@/lib/theme';
@@ -26,6 +27,10 @@ const REFUSAL_TITLES = {
   not_started: 'Before your membership starts',
 } as const;
 
+type Session = Ok<'/v1/my/orgs/{orgId}/class-sessions/{sessionId}', 'get'>;
+/** Runs one action of the screen, shows the sentence it answers with, and loads the class again. */
+type Act = (name: string, action: () => Promise<string>) => Promise<boolean>;
+
 export default function ClassScreen() {
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
   const { api } = useSession();
@@ -34,7 +39,6 @@ export default function ClassScreen() {
   const now = useNow(15_000);
   const { busy, error, run } = useAction();
   const [done, setDone] = useState<string | null>(null);
-  const actions = classActions(api, orgId);
 
   const query = useQuery(`class:${orgId}:${sessionId}`, async () => {
     const path = { orgId };
@@ -45,7 +49,7 @@ export default function ClassScreen() {
         throw err;
       }),
       unwrap(api.GET('/v1/my/orgs/{orgId}/reservations', { params: { path } })),
-      actions.checkinRules(),
+      classActions(api, orgId).checkinRules(),
     ]);
     return { session, rules, reservation: reservations.find((r) => r.sessionId === sessionId) };
   });
@@ -60,7 +64,7 @@ export default function ClassScreen() {
   });
 
   if (query.loading) return <Loading />;
-  const { session, rules } = query.data ?? {};
+  const { session, rules, reservation } = query.data ?? {};
   if (!session || !rules) {
     return (
       <Screen refreshing={query.refreshing} onRefresh={() => void query.refresh()}>
@@ -71,13 +75,7 @@ export default function ClassScreen() {
     );
   }
 
-  const reservation = query.data?.reservation;
-  const started = now >= new Date(session.startsAt).getTime();
-  const ended = now >= new Date(session.endsAt).getTime();
-  const full = spotsLeft(session) === 0;
-  const canCheckIn = reservation !== undefined && mayCheckIn(reservation, session, rules, now);
-
-  const act = (name: string, action: () => Promise<string>) =>
+  const act: Act = (name, action) =>
     run(name, async () => {
       setDone(null);
       try {
@@ -87,6 +85,60 @@ export default function ClassScreen() {
       }
     });
 
+  // Every action reloads the class, so a refusal over membership is already shown below in place of the button.
+  const shownBelow = error && ['no_membership', 'no_credits', 'past_due'].includes(error.code) && session.access.refusal && !reservation;
+  // Some refusals have an obvious next step; offer it right next to the message.
+  const errorAction = error?.code === 'waiver_required' ? <Button label="Sign the waiver" onPress={() => void recheckDocuments()} /> : undefined;
+
+  return (
+    <Screen refreshing={query.refreshing} onRefresh={() => void Promise.all([query.refresh(), workout.reload()])}>
+      <ClassHeader session={session} detail={withCoaches(session) ?? undefined}>
+        {reservation ? <Badge label={myStateLabel(reservation)} tone={reservation.checkedIn ? 'success' : reservation.status === 'waitlisted' ? 'neutral' : 'brand'} /> : null}
+      </ClassHeader>
+
+      <Card>
+        <View style={styles.spots}>
+          <Muted>{spotsLeft(session) === 0 ? 'Spots' : `${spotsLeft(session)} of ${session.capacity} spots left`}</Muted>
+          <Capacity booked={session.bookedCount} capacity={session.capacity} waitlist={session.waitlistCount} />
+        </View>
+        {session.waitlistCount > 0 ? <Row label="Waitlist" value={`${session.waitlistCount} waiting`} /> : null}
+      </Card>
+
+      <ErrorNotice error={query.error} />
+      {done && !error ? <Notice tone="success">{done}</Notice> : null}
+      {shownBelow ? null : <ErrorNotice error={error} action={errorAction} />}
+
+      <NextStep session={session} rules={rules} reservation={reservation} now={now} busy={busy} act={act} />
+
+      {workout.data?.workout ? (
+        <>
+          <SectionTitle>{workout.data.workout.title}</SectionTitle>
+          <WorkoutParts workout={workout.data.workout} today={workout.data.today} />
+        </>
+      ) : null}
+    </Screen>
+  );
+}
+
+interface NextStepProps {
+  session: Session;
+  rules: MyCheckinSettings;
+  reservation: MyReservation | undefined;
+  now: number;
+  busy: string | null;
+  act: Act;
+}
+
+/** What the member can do about the class now: book it, check in, cancel, or read why none of these. */
+function NextStep({ session, rules, reservation, now, busy, act }: NextStepProps) {
+  const { api } = useSession();
+  const { orgId } = useGym();
+  const router = useRouter();
+  const actions = classActions(api, orgId);
+  const started = now >= new Date(session.startsAt).getTime();
+  const full = spotsLeft(session) === 0;
+  const { covered, coveredBy, refusal } = session.access;
+
   const book = () =>
     act('book', async () => {
       const made = await actions.book(session.id);
@@ -95,9 +147,8 @@ export default function ClassScreen() {
         : 'You are booked. See you there!';
     });
 
-  const cancel = async () => {
-    if (!reservation) return;
-    const waitlisted = reservation.status === 'waitlisted';
+  const cancel = async (mine: MyReservation) => {
+    const waitlisted = mine.status === 'waitlisted';
     const ok = await confirm({
       title: waitlisted ? 'Leave the waitlist?' : 'Cancel this booking?',
       message: waitlisted ? `You will lose your place in the queue for ${session.name}.` : `Your spot in ${session.name} will be given to someone else.`,
@@ -106,7 +157,7 @@ export default function ClassScreen() {
     });
     if (!ok) return;
     void act('cancel', async () => {
-      await actions.cancel(reservation.id);
+      await actions.cancel(mine.id);
       return waitlisted ? 'You left the waitlist.' : 'Your booking is canceled.';
     });
   };
@@ -119,106 +170,55 @@ export default function ClassScreen() {
     });
   };
 
-  const { covered, coveredBy, refusal } = session.access;
-  // Some refusals have an obvious next step; offer it right next to the message.
-  const errorAction =
-    error?.code === 'waiver_required' ? (
-      <Button label="Sign the waiver" onPress={() => void recheckDocuments()} />
-    ) : undefined;
-
-  return (
-    <Screen refreshing={query.refreshing} onRefresh={() => void Promise.all([query.refresh(), workout.reload()])}>
-      <View style={styles.header}>
-        <Text accessibilityRole="header" style={styles.title}>
-          {session.name}
-        </Text>
-        <Text style={styles.when}>{calendarLong(dayIn(session.startsAt, session.timezone))}</Text>
-        <Text style={styles.when}>{timeRangeIn(session, session.timezone)}</Text>
-        {session.coaches.length > 0 ? <Text style={styles.when}>{withCoaches(session)}</Text> : null}
-        {reservation ? <Badge label={myStateLabel(reservation)} tone={reservation.checkedIn ? 'success' : reservation.status === 'waitlisted' ? 'neutral' : 'brand'} /> : null}
-      </View>
-
-      <Card>
-        <View style={styles.spots}>
-          <Muted>{full ? 'Spots' : `${spotsLeft(session)} of ${session.capacity} spots left`}</Muted>
-          <Capacity booked={session.bookedCount} capacity={session.capacity} waitlist={session.waitlistCount} />
-        </View>
-        {session.waitlistCount > 0 ? <Row label="Waitlist" value={`${session.waitlistCount} waiting`} /> : null}
-      </Card>
-
-      <ErrorNotice error={query.error} />
-      {done && !error ? <Notice tone="success">{done}</Notice> : null}
-      {/* Every action reloads the class, so a refusal over membership is already shown below in place of the button. */}
-      {error && ['no_membership', 'no_credits', 'past_due'].includes(error.code) && refusal && !reservation ? null : <ErrorNotice error={error} action={errorAction} />}
-
-      {ended ? (
-        <Muted>This class has ended.</Muted>
-      ) : reservation ? (
-        <>
-          {reservation.status === 'booked' && !reservation.checkedIn && rules.appCheckin !== 'off' ? (
-            <>
-              <Button label="Check in" busyLabel="Checking in…" busy={busy === 'checkin'} disabled={!canCheckIn || busy !== null} onPress={checkIn} />
-              {!canCheckIn ? (
-                <Muted>
-                  Check-in opens at {checkinOpensLabel(session, rules)}, {rules.opensMinutesBefore} minutes before the class starts.
-                </Muted>
-              ) : null}
-            </>
-          ) : null}
-          {!started && !reservation.checkedIn ? (
-            <Button
-              label={reservation.status === 'waitlisted' ? 'Leave waitlist' : 'Cancel booking'}
-              busyLabel="Canceling…"
-              variant="danger"
-              busy={busy === 'cancel'}
-              disabled={busy !== null}
-              onPress={() => void cancel()}
-            />
-          ) : null}
-        </>
-      ) : started ? (
-        <Muted>This class has already started, so it can no longer be booked.</Muted>
-      ) : !covered && refusal ? (
-        <Notice
-          title={REFUSAL_TITLES[refusal.reason]}
-          action={
-            refusal.reason === 'past_due' ? (
-              <Button label="Go to membership" onPress={() => router.navigate('/membership')} />
-            ) : refusal.plans.length > 0 ? (
-              <Button label="See plans" onPress={() => router.navigate('/membership')} />
-            ) : undefined
-          }
-        >
-          {refusal.message}
-        </Notice>
-      ) : (
-        <>
+  if (now >= new Date(session.endsAt).getTime()) return <Muted>This class has ended.</Muted>;
+  if (reservation) {
+    const canCheckIn = mayCheckIn(reservation, session, rules, now);
+    return (
+      <>
+        {reservation.status === 'booked' && !reservation.checkedIn && rules.appCheckin !== 'off' ? (
+          <>
+            <Button label="Check in" busyLabel="Checking in…" busy={busy === 'checkin'} disabled={!canCheckIn || busy !== null} onPress={checkIn} />
+            {!canCheckIn ? (
+              <Muted>
+                Check-in opens at {checkinOpensLabel(session, rules)}, {rules.opensMinutesBefore} minutes before the class starts.
+              </Muted>
+            ) : null}
+          </>
+        ) : null}
+        {!started && !reservation.checkedIn ? (
           <Button
-            label={full ? 'Join waitlist' : 'Book'}
-            busyLabel={full ? 'Joining…' : 'Booking…'}
-            busy={busy === 'book'}
+            label={reservation.status === 'waitlisted' ? 'Leave waitlist' : 'Cancel booking'}
+            busyLabel="Canceling…"
+            variant="danger"
+            busy={busy === 'cancel'}
             disabled={busy !== null}
-            onPress={() => void book()}
+            onPress={() => void cancel(reservation)}
           />
-          <Muted>{full ? 'This class is full. Join the waitlist and you get a spot automatically if one opens up.' : availabilityLabel(session)}</Muted>
-          {coveredBy?.usesCredit ? <Muted>Uses one class from {coveredBy.planName}.</Muted> : null}
-        </>
-      )}
-
-      {workout.data?.workout ? (
-        <>
-          <SectionTitle>{workout.data.workout.title}</SectionTitle>
-          <WorkoutParts workout={workout.data.workout} today={workout.data.today} />
-        </>
-      ) : null}
-    </Screen>
+        ) : null}
+      </>
+    );
+  }
+  if (started) return <Muted>This class has already started, so it can no longer be booked.</Muted>;
+  if (!covered && refusal) {
+    const toMembership = () => router.navigate('/membership');
+    return (
+      <Notice
+        title={REFUSAL_TITLES[refusal.reason]}
+        action={refusal.reason === 'past_due' ? <Button label="Go to membership" onPress={toMembership} /> : refusal.plans.length > 0 ? <Button label="See plans" onPress={toMembership} /> : undefined}
+      >
+        {refusal.message}
+      </Notice>
+    );
+  }
+  return (
+    <>
+      <Button label={full ? 'Join waitlist' : 'Book'} busyLabel={full ? 'Joining…' : 'Booking…'} busy={busy === 'book'} disabled={busy !== null} onPress={() => void book()} />
+      <Muted>{full ? 'This class is full. Join the waitlist and you get a spot automatically if one opens up.' : availabilityLabel(session)}</Muted>
+      {coveredBy?.usesCredit ? <Muted>Uses one class from {coveredBy.planName}.</Muted> : null}
+    </>
   );
 }
 
-const { color, space, font } = theme;
 const styles = StyleSheet.create({
-  header: { gap: space.xs },
-  spots: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, paddingVertical: space.xs },
-  title: { ...theme.type.title, color: color.text },
-  when: { fontSize: font.size.md, color: color.textMuted },
+  spots: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.space.md, paddingVertical: theme.space.xs },
 });

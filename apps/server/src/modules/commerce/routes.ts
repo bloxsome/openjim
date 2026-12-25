@@ -6,7 +6,7 @@ import type { AppDeps } from '../../app.js';
 import { orgs } from '../../db/schema.js';
 import { badRequest, notFound } from '../../lib/errors.js';
 import { webhookUrl } from '../billing/provider.js';
-import { lookNow } from './connection.js';
+import { displayNameOf, lookNow } from './connection.js';
 import { ask, describeConnection, disconnect, listLinks, listLog, previewSettings, resolve, saveSettings, setExcluded } from './settings.js';
 
 const OrgParams = z.object({ orgId: z.uuid() });
@@ -14,19 +14,20 @@ const ProviderParams = OrgParams.extend({ provider: z.string().min(1).max(40) })
 const errors = { 400: api.ErrorResponse, 403: api.ErrorResponse, 404: api.ErrorResponse, 409: api.ErrorResponse };
 const asking = { ...errors, 502: api.ErrorResponse };
 
+/** A provider whose keys the gym has entered. */
+async function connectable({ commerce, credentials }: Pick<AppDeps, 'commerce' | 'credentials'>, orgId: string, id: string): Promise<CommerceProvider> {
+  const provider = commerce.find(id);
+  if (!provider) throw badRequest(`"${id}" is not installed on this server`);
+  if (provider.credentialFields?.length && !(await credentials.has(orgId, id))) throw badRequest(`Enter your ${provider.displayName} keys first`);
+  return provider;
+}
+
 /** Keeping products and stock alike with a till outside OpenJim. */
 export const commerceRoutes =
-  ({ db, auth, commerce, credentials, config }: AppDeps): FastifyPluginAsyncZod =>
+  (deps: AppDeps): FastifyPluginAsyncZod =>
   async (app) => {
-    const nameOf = (id: string) => commerce.find(id)?.displayName ?? id;
-
-    /** A provider whose keys the gym has entered. */
-    const connectable = async (orgId: string, id: string): Promise<CommerceProvider> => {
-      const provider = commerce.find(id);
-      if (!provider) throw badRequest(`"${id}" is not installed on this server`);
-      if (provider.credentialFields?.length && !(await credentials.has(orgId, id))) throw badRequest(`Enter your ${provider.displayName} keys first`);
-      return provider;
-    };
+    const { db, auth, commerce, credentials, config } = deps;
+    const nameOf = displayNameOf(commerce);
 
     const status = async (orgId: string) => {
       const available = await Promise.all(
@@ -79,7 +80,7 @@ export const commerceRoutes =
       { schema: { tags: ['commerce'], summary: 'The locations of the account at an outside till', params: ProviderParams, response: { 200: z.array(api.OutsideLocation), ...asking } } },
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'payments.configure');
-        const provider = await connectable(ctx.orgId, req.params.provider);
+        const provider = await connectable(deps, ctx.orgId, req.params.provider);
         return (await ask(provider, provider.readAccount(ctx.orgId))).locations;
       },
     );
@@ -97,7 +98,7 @@ export const commerceRoutes =
       },
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'payments.configure');
-        return previewSettings(db, ctx.orgId, await connectable(ctx.orgId, req.body.provider), req.body);
+        return previewSettings(db, ctx.orgId, await connectable(deps, ctx.orgId, req.body.provider), req.body);
       },
     );
 
@@ -115,7 +116,7 @@ export const commerceRoutes =
       },
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'payments.configure');
-        await saveSettings(db, ctx.orgId, ctx.user.id, await connectable(ctx.orgId, req.body.provider), req.body);
+        await saveSettings(db, ctx.orgId, ctx.user.id, await connectable(deps, ctx.orgId, req.body.provider), req.body);
         return status(ctx.orgId);
       },
     );
@@ -147,7 +148,12 @@ export const commerceRoutes =
         return reply.code(204).send(null);
       },
     );
+  };
 
+/** What the sync wrote down, what it asks, and which product it takes for which item. */
+export const commerceLogRoutes =
+  ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
     app.get(
       '/orgs/:orgId/commerce/log',
       {

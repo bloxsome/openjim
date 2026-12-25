@@ -50,9 +50,9 @@ export const taxRateRoutes =
         const rate = await uniquely(
           NAME_TAKEN,
           db.withOrg(ctx.orgId, async (tx) => {
-            const [rate] = await tx.insert(taxRates).values({ orgId: ctx.orgId, name, ratePpm: toRatePpm(percentage), inclusive }).returning();
-            await emit(tx, ctx.orgId, 'tax_rate.created', { taxRateId: rate!.id, name, percentage, inclusive });
-            return rate!;
+            const [created] = await tx.insert(taxRates).values({ orgId: ctx.orgId, name, ratePpm: toRatePpm(percentage), inclusive }).returning();
+            await emit(tx, ctx.orgId, 'tax_rate.created', { taxRateId: created!.id, name, percentage, inclusive });
+            return created!;
           }),
         );
         return reply.code(201).send(toTaxRate(rate));
@@ -96,7 +96,7 @@ export const taxRateRoutes =
                 .orderBy(asc(appointmentTypes.name));
               if (types.length) throw conflict(`Choose another tax for these appointment types first: ${types.map((t) => t.name).join(', ')}`);
             }
-            const [rate] = await tx
+            const [updated] = await tx
               .update(taxRates)
               .set({
                 name: name ?? current.name,
@@ -106,9 +106,9 @@ export const taxRateRoutes =
               })
               .where(eq(taxRates.id, current.id))
               .returning();
-            const { id, ...changed } = toAppliedTax(rate!);
-            await emit(tx, ctx.orgId, 'tax_rate.updated', { taxRateId: id, ...changed, active: rate!.active });
-            return rate!;
+            const { id, ...changed } = toAppliedTax(updated!);
+            await emit(tx, ctx.orgId, 'tax_rate.updated', { taxRateId: id, ...changed, active: updated!.active });
+            return updated!;
           }),
         );
         return toTaxRate(rate);

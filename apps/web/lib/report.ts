@@ -11,7 +11,7 @@ export type Bucket = Report['bucket'];
 const calendar = (date: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(undefined, { ...options, timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
 
 /** "Dec 3, 2026" */
-export const formatDay = (date: string): string => calendar(date, { year: 'numeric', month: 'short', day: 'numeric' });
+const formatDay = (date: string): string => calendar(date, { year: 'numeric', month: 'short', day: 'numeric' });
 export const formatRange = ({ from, to }: { from: string; to: string }): string => (from === to ? formatDay(from) : `${formatDay(from)} to ${formatDay(to)}`);
 
 /** A bucket on the axis of a chart, which has little room, and in full next to a value. */

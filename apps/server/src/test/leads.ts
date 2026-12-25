@@ -1,12 +1,13 @@
 import type { LightMyRequestResponse } from 'fastify';
 import { expect } from 'vitest';
 import { issueFormToken } from '../modules/leads/enquiries.js';
-import { addStaff, registerOwner, unique, type Actor, type Harness } from './harness.js';
+import { addStaff, eventsOf, registerOwner, unique, orgCaller, type Actor, type Harness } from './harness.js';
+
+const newEmail = () => `lead-${unique()}@example.com`;
 
 /** Requests and set-up shared by the lead tests. */
-export function leadKit(h: () => Harness) {
-  const call = (actor: Actor, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, payload?: object): Promise<LightMyRequestResponse> =>
-    h().app.inject({ method, url: `/v1/orgs/${actor.orgId}${path}`, headers: actor.headers, ...(payload ? { payload } : {}) });
+export function leadKit(h: Harness) {
+  const call = orgCaller(h);
 
   const ok = async (actor: Actor, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, payload?: object) => {
     const res = await call(actor, method, path, payload);
@@ -15,11 +16,11 @@ export function leadKit(h: () => Harness) {
   };
 
   const publicPost = (path: string, payload: object, headers: Record<string, string> = {}): Promise<LightMyRequestResponse> =>
-    h().app.inject({ method: 'POST', url: `/v1/public${path}`, payload, headers });
+    h.app.inject({ method: 'POST', url: `/v1/public${path}`, payload, headers });
 
   /** A gym with a location, its form open, and trials as given. */
   async function gym(settings: object = {}) {
-    const owner = await registerOwner(h());
+    const owner = await registerOwner(h);
     const location = await ok(owner, 'POST', '/locations', { name: 'Main floor', timezone: 'UTC' });
     await ok(owner, 'PATCH', '/lead-settings', { formEnabled: true, ...settings });
     return { ...owner, locationId: location.id as string };
@@ -28,11 +29,9 @@ export function leadKit(h: () => Harness) {
 
   /** A form token as old as a person would take to fill in the form. */
   async function formToken(owner: Actor, ageSeconds = 30): Promise<string> {
-    const { rows } = await h().db.pool.query('select form_secret from lead_settings where org_id = $1', [owner.orgId]);
+    const { rows } = await h.db.pool.query('select form_secret from lead_settings where org_id = $1', [owner.orgId]);
     return issueFormToken(rows[0].form_secret, new Date(Date.now() - ageSeconds * 1000));
   }
-
-  const newEmail = () => `lead-${unique()}@example.com`;
 
   async function enquire(g: Gym, fields: object = {}, headers: Record<string, string> = {}) {
     const payload = { token: await formToken(g), firstName: 'Lena', lastName: 'Lead', email: newEmail(), ...fields };
@@ -40,13 +39,10 @@ export function leadKit(h: () => Harness) {
   }
 
   /** The people a gym knows, straight from the database. */
-  const peopleOf = async (owner: Actor) => (await h().db.pool.query('select * from people where org_id = $1 order by created_at, id', [owner.orgId])).rows;
-
-  const eventsOf = async (owner: Actor, type: string) =>
-    (await h().db.pool.query('select payload from outbox_events where org_id = $1 and type = $2 order by occurred_at, id', [owner.orgId, type])).rows.map((r) => r.payload);
+  const peopleOf = async (owner: Actor) => (await h.db.pool.query('select * from people where org_id = $1 order by created_at, id', [owner.orgId])).rows;
 
   const messagesOf = async (owner: Actor, templateKey: string) =>
-    (await h().db.pool.query('select * from messages where org_id = $1 and template_key = $2 order by created_at, id', [owner.orgId, templateKey])).rows;
+    (await h.db.pool.query('select * from messages where org_id = $1 and template_key = $2 order by created_at, id', [owner.orgId, templateKey])).rows;
 
   async function addSession(g: Gym, inHours: number, opts: { capacity?: number; classTypeId?: string } = {}): Promise<string> {
     const session = await ok(g, 'POST', '/class-sessions', {
@@ -64,7 +60,8 @@ export function leadKit(h: () => Harness) {
   }
 
   return {
-    call, ok, publicPost, gym, formToken, newEmail, enquire, peopleOf, eventsOf, messagesOf, addSession, addLead, trialToken,
-    addStaff: (g: Gym, role: string) => addStaff(h(), g, role),
+    call, ok, publicPost, gym, formToken, newEmail, enquire, peopleOf, messagesOf, addSession, addLead, trialToken,
+    eventsOf: (owner: Actor, type: string) => eventsOf(h, owner.orgId, type),
+    addStaff: (g: Gym, role: string) => addStaff(h, g, role),
   };
 }

@@ -3,7 +3,7 @@
 import { CircleCheck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccountPage, TextLink, useLinkToken } from '@/components/account';
-import { api, errorMessage } from '@/lib/api';
+import { api, errorMessage, OFFLINE } from '@/lib/api';
 import { Button, ErrorNote, Loading } from '../ui';
 
 type State = { step: 'checking' } | { step: 'done' } | { step: 'dead' | 'failed'; message: string };
@@ -12,14 +12,14 @@ export function VerifyEmail() {
   const [token] = useLinkToken('verify-email');
   const [state, setState] = useState<State>({ step: 'checking' });
 
-  const confirm = useCallback(async (token: string) => {
+  const confirm = useCallback(async (key: string) => {
     setState({ step: 'checking' });
     try {
-      const { error, response } = await api.POST('/v1/auth/verify-email', { body: { token } });
+      const { error, response } = await api.POST('/v1/auth/verify-email', { body: { token: key } });
       if (response.ok) setState({ step: 'done' });
       else setState({ step: response.status === 404 ? 'dead' : 'failed', message: errorMessage(error, 'Could not confirm your email address.') });
     } catch {
-      setState({ step: 'failed', message: 'Could not reach the server. Check your connection and try again.' });
+      setState({ step: 'failed', message: OFFLINE });
     }
   }, []);
 

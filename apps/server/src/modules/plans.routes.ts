@@ -91,138 +91,145 @@ async function assertTaxRate(tx: Tx, taxRateId: string): Promise<void> {
   if (!rate?.active) throw badRequest('Unknown or inactive tax rate');
 }
 
+const staffPlanRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, { db, auth }) => {
+  app.get(
+    '/orgs/:orgId/plans',
+    {
+      schema: {
+        tags: ['plans'],
+        summary: 'List plans, including ones no longer for sale',
+        params: OrgParams,
+        response: { 200: z.array(api.Plan), ...errors },
+      },
+    },
+    async (req) => {
+      const ctx = await auth.orgContext(req, req.params.orgId);
+      return db.withOrg(ctx.orgId, (tx) => loadPlans(tx, eq(plans.trial, false)));
+    },
+  );
+
+  app.post(
+    '/orgs/:orgId/plans',
+    {
+      schema: {
+        tags: ['plans'],
+        summary: 'Create a membership plan, class pack or drop-in',
+        description: 'Currency defaults to the organization default. A recurring plan bills every intervalCount (default 1) intervalUnit.',
+        params: OrgParams,
+        body: api.CreatePlanBody,
+        response: { 201: api.Plan, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const ctx = await auth.orgContext(req, req.params.orgId, 'plan.manage');
+      const body = req.body;
+      const recurring = body.kind === 'recurring';
+      const plan = await db.withOrg(ctx.orgId, async (tx) => {
+        const [org] = await tx.select({ defaultCurrency: orgs.defaultCurrency }).from(orgs);
+        if (!org) throw notFound();
+        if (body.taxRateId) await assertTaxRate(tx, body.taxRateId);
+        await assertAppointmentTypes(tx, body.appointmentTypeIds);
+        const [created] = await tx
+          .insert(plans)
+          .values({
+            orgId: ctx.orgId,
+            name: body.name,
+            description: body.description ?? null,
+            kind: body.kind,
+            priceAmount: body.priceAmount,
+            currency: body.currency ?? org.defaultCurrency,
+            // Billing intervals belong to recurring plans and expiry to packs; the other kind's fields are not stored.
+            intervalUnit: recurring ? body.intervalUnit! : null,
+            intervalCount: recurring ? (body.intervalCount ?? 1) : null,
+            classCredits: body.classCredits ?? null,
+            expiresAfterDays: recurring ? null : (body.expiresAfterDays ?? null),
+            allClasses: !body.classTypeIds,
+            openGym: body.openGym,
+            appointmentTypeIds: [...new Set(body.appointmentTypeIds)],
+            taxRateId: body.taxRateId ?? null,
+            holdFeeAmount: recurring ? body.holdFeeAmount : 0,
+            membersMayChoose: recurring && body.membersMayChoose,
+          })
+          .returning();
+        assertCoversSomething(created!, body.classTypeIds ?? []);
+        if (body.classTypeIds) await setClassTypes(tx, created!, body.classTypeIds);
+        await emit(tx, ctx.orgId, 'plan.created', { planId: created!.id, name: created!.name, kind: created!.kind });
+        return loadPlan(tx, created!.id);
+      });
+      return reply.code(201).send(plan);
+    },
+  );
+
+  app.patch(
+    '/orgs/:orgId/plans/:planId',
+    {
+      schema: {
+        tags: ['plans'],
+        summary: 'Update a plan',
+        description:
+          'A new price applies to future purchases only: a subscription keeps the price it was sold at. ' +
+          'What the plan covers changes for its current members too, from their next booking, and so does its tax, from their next renewal. Set active to false to stop selling a plan.',
+        params: OrgParams.extend({ planId: z.uuid() }),
+        body: api.UpdatePlanBody,
+        response: { 200: api.Plan, ...errors },
+      },
+    },
+    async (req) => {
+      const ctx = await auth.orgContext(req, req.params.orgId, 'plan.manage');
+      const body = req.body;
+      return db.withOrg(ctx.orgId, async (tx) => {
+        const [current] = await tx.select().from(plans).where(eq(plans.id, req.params.planId)).for('update');
+        if (!current || current.trial) throw notFound('Plan not found');
+        if (body.classCredits === null && current.kind !== 'recurring') throw badRequest('A pack or drop-in needs classCredits');
+        if (body.taxRateId) await assertTaxRate(tx, body.taxRateId);
+        await assertAppointmentTypes(tx, (body.appointmentTypeIds ?? []).filter((id) => !current.appointmentTypeIds.includes(id)));
+        const [plan] = await tx
+          .update(plans)
+          .set({
+            name: body.name ?? current.name,
+            description: body.description === undefined ? current.description : body.description,
+            priceAmount: body.priceAmount ?? current.priceAmount,
+            classCredits: body.classCredits === undefined ? current.classCredits : body.classCredits,
+            allClasses: body.classTypeIds === undefined ? current.allClasses : body.classTypeIds === null,
+            openGym: body.openGym ?? current.openGym,
+            appointmentTypeIds: body.appointmentTypeIds ? [...new Set(body.appointmentTypeIds)] : current.appointmentTypeIds,
+            taxRateId: body.taxRateId === undefined ? current.taxRateId : body.taxRateId,
+            holdFeeAmount: current.kind === 'recurring' ? (body.holdFeeAmount ?? current.holdFeeAmount) : 0,
+            membersMayChoose: current.kind === 'recurring' && (body.membersMayChoose ?? current.membersMayChoose),
+            active: body.active ?? current.active,
+          })
+          .where(eq(plans.id, current.id))
+          .returning();
+        if (body.classTypeIds !== undefined) await setClassTypes(tx, plan!, body.classTypeIds);
+        assertCoversSomething(plan!, (await loadPlan(tx, plan!.id)).classTypes?.map((t) => t.id) ?? []);
+        await emit(tx, ctx.orgId, 'plan.updated', { planId: plan!.id, name: plan!.name, kind: plan!.kind });
+        return loadPlan(tx, plan!.id);
+      });
+    },
+  );
+};
+
+const myPlanRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, { db, auth }) => {
+  app.get(
+    '/my/orgs/:orgId/plans',
+    {
+      schema: {
+        tags: ['plans'],
+        summary: 'Plans a member can buy',
+        params: OrgParams,
+        response: { 200: z.array(api.Plan), 404: api.ErrorResponse },
+      },
+    },
+    async (req) => {
+      const ctx = await auth.personContext(req, req.params.orgId);
+      return db.withOrg(ctx.orgId, (tx) => loadPlans(tx, and(eq(plans.active, true), eq(plans.trial, false))));
+    },
+  );
+};
+
 export const planRoutes =
-  ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
+  (deps: AppDeps): FastifyPluginAsyncZod =>
   async (app) => {
-    app.get(
-      '/orgs/:orgId/plans',
-      {
-        schema: {
-          tags: ['plans'],
-          summary: 'List plans, including ones no longer for sale',
-          params: OrgParams,
-          response: { 200: z.array(api.Plan), ...errors },
-        },
-      },
-      async (req) => {
-        const ctx = await auth.orgContext(req, req.params.orgId);
-        return db.withOrg(ctx.orgId, (tx) => loadPlans(tx, eq(plans.trial, false)));
-      },
-    );
-
-    app.post(
-      '/orgs/:orgId/plans',
-      {
-        schema: {
-          tags: ['plans'],
-          summary: 'Create a membership plan, class pack or drop-in',
-          description: 'Currency defaults to the organization default. A recurring plan bills every intervalCount (default 1) intervalUnit.',
-          params: OrgParams,
-          body: api.CreatePlanBody,
-          response: { 201: api.Plan, ...errors },
-        },
-      },
-      async (req, reply) => {
-        const ctx = await auth.orgContext(req, req.params.orgId, 'plan.manage');
-        const body = req.body;
-        const recurring = body.kind === 'recurring';
-        const plan = await db.withOrg(ctx.orgId, async (tx) => {
-          const [org] = await tx.select({ defaultCurrency: orgs.defaultCurrency }).from(orgs);
-          if (!org) throw notFound();
-          if (body.taxRateId) await assertTaxRate(tx, body.taxRateId);
-          await assertAppointmentTypes(tx, body.appointmentTypeIds);
-          const [plan] = await tx
-            .insert(plans)
-            .values({
-              orgId: ctx.orgId,
-              name: body.name,
-              description: body.description ?? null,
-              kind: body.kind,
-              priceAmount: body.priceAmount,
-              currency: body.currency ?? org.defaultCurrency,
-              // Billing intervals belong to recurring plans and expiry to packs; the other kind's fields are not stored.
-              intervalUnit: recurring ? body.intervalUnit! : null,
-              intervalCount: recurring ? (body.intervalCount ?? 1) : null,
-              classCredits: body.classCredits ?? null,
-              expiresAfterDays: recurring ? null : (body.expiresAfterDays ?? null),
-              allClasses: !body.classTypeIds,
-              openGym: body.openGym,
-              appointmentTypeIds: [...new Set(body.appointmentTypeIds)],
-              taxRateId: body.taxRateId ?? null,
-              holdFeeAmount: recurring ? body.holdFeeAmount : 0,
-              membersMayChoose: recurring && body.membersMayChoose,
-            })
-            .returning();
-          assertCoversSomething(plan!, body.classTypeIds ?? []);
-          if (body.classTypeIds) await setClassTypes(tx, plan!, body.classTypeIds);
-          await emit(tx, ctx.orgId, 'plan.created', { planId: plan!.id, name: plan!.name, kind: plan!.kind });
-          return loadPlan(tx, plan!.id);
-        });
-        return reply.code(201).send(plan);
-      },
-    );
-
-    app.patch(
-      '/orgs/:orgId/plans/:planId',
-      {
-        schema: {
-          tags: ['plans'],
-          summary: 'Update a plan',
-          description:
-            'A new price applies to future purchases only: a subscription keeps the price it was sold at. ' +
-            'What the plan covers changes for its current members too, from their next booking, and so does its tax, from their next renewal. Set active to false to stop selling a plan.',
-          params: OrgParams.extend({ planId: z.uuid() }),
-          body: api.UpdatePlanBody,
-          response: { 200: api.Plan, ...errors },
-        },
-      },
-      async (req) => {
-        const ctx = await auth.orgContext(req, req.params.orgId, 'plan.manage');
-        const body = req.body;
-        return db.withOrg(ctx.orgId, async (tx) => {
-          const [current] = await tx.select().from(plans).where(eq(plans.id, req.params.planId)).for('update');
-          if (!current || current.trial) throw notFound('Plan not found');
-          if (body.classCredits === null && current.kind !== 'recurring') throw badRequest('A pack or drop-in needs classCredits');
-          if (body.taxRateId) await assertTaxRate(tx, body.taxRateId);
-          await assertAppointmentTypes(tx, (body.appointmentTypeIds ?? []).filter((id) => !current.appointmentTypeIds.includes(id)));
-          const [plan] = await tx
-            .update(plans)
-            .set({
-              name: body.name ?? current.name,
-              description: body.description === undefined ? current.description : body.description,
-              priceAmount: body.priceAmount ?? current.priceAmount,
-              classCredits: body.classCredits === undefined ? current.classCredits : body.classCredits,
-              allClasses: body.classTypeIds === undefined ? current.allClasses : body.classTypeIds === null,
-              openGym: body.openGym ?? current.openGym,
-              appointmentTypeIds: body.appointmentTypeIds ? [...new Set(body.appointmentTypeIds)] : current.appointmentTypeIds,
-              taxRateId: body.taxRateId === undefined ? current.taxRateId : body.taxRateId,
-              holdFeeAmount: current.kind === 'recurring' ? (body.holdFeeAmount ?? current.holdFeeAmount) : 0,
-              membersMayChoose: current.kind === 'recurring' && (body.membersMayChoose ?? current.membersMayChoose),
-              active: body.active ?? current.active,
-            })
-            .where(eq(plans.id, current.id))
-            .returning();
-          if (body.classTypeIds !== undefined) await setClassTypes(tx, plan!, body.classTypeIds);
-          assertCoversSomething(plan!, (await loadPlan(tx, plan!.id)).classTypes?.map((t) => t.id) ?? []);
-          await emit(tx, ctx.orgId, 'plan.updated', { planId: plan!.id, name: plan!.name, kind: plan!.kind });
-          return loadPlan(tx, plan!.id);
-        });
-      },
-    );
-
-    app.get(
-      '/my/orgs/:orgId/plans',
-      {
-        schema: {
-          tags: ['plans'],
-          summary: 'Plans a member can buy',
-          params: OrgParams,
-          response: { 200: z.array(api.Plan), 404: api.ErrorResponse },
-        },
-      },
-      async (req) => {
-        const ctx = await auth.personContext(req, req.params.orgId);
-        return db.withOrg(ctx.orgId, (tx) => loadPlans(tx, and(eq(plans.active, true), eq(plans.trial, false))));
-      },
-    );
+    await staffPlanRoutes(app, deps);
+    await myPlanRoutes(app, deps);
   };

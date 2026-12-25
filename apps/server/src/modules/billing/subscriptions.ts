@@ -1,5 +1,6 @@
-import type { CancelReason } from '@openjim/contracts';
-import { and, eq } from 'drizzle-orm';
+import type { api } from '@openjim/contracts';
+import { and, asc, eq } from 'drizzle-orm';
+import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
 import { invoices, payments, people, plans, subscriptions } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
@@ -112,13 +113,23 @@ export async function recordManualPayment(
   await payInvoice(tx, invoice, sub, now);
 }
 
-export async function cancelSubscription(tx: Tx, subscriptionId: string, personId: string | undefined, atPeriodEnd: boolean, now: Date, reason?: CancelReason): Promise<void> {
+/** What a member may change is counted over all of their memberships, so those are locked together, in one order. */
+export const lockMemberships = (tx: Tx, personId: string) =>
+  tx.select({ id: subscriptions.id }).from(subscriptions).where(eq(subscriptions.personId, personId)).orderBy(asc(subscriptions.id)).for('update');
+
+/** Lock a subscription, which has to be this person's when one is given. */
+export async function lockSubscription(tx: Tx, subscriptionId: string, personId?: string): Promise<SubscriptionRow> {
   const [sub] = await tx
     .select()
     .from(subscriptions)
     .where(and(eq(subscriptions.id, subscriptionId), personId ? eq(subscriptions.personId, personId) : undefined))
     .for('update');
   if (!sub) throw notFound('Subscription not found');
+  return sub;
+}
+
+export async function cancelSubscription(tx: Tx, subscriptionId: string, personId: string | undefined, { atPeriodEnd, reason }: z.infer<typeof api.CancelSubscriptionBody>, now: Date): Promise<void> {
+  const sub = await lockSubscription(tx, subscriptionId, personId);
   if (hasEnded(sub)) throw conflict('This subscription has already ended');
 
   if (reason) await tx.update(subscriptions).set({ cancelReason: reason }).where(eq(subscriptions.id, sub.id));
@@ -157,13 +168,8 @@ export async function cancelSubscription(tx: Tx, subscriptionId: string, personI
 }
 
 /** Undo a cancellation that has not taken effect yet. */
-export async function resumeSubscription(tx: Tx, subscriptionId: string, personId: string | undefined): Promise<void> {
-  const [sub] = await tx
-    .select()
-    .from(subscriptions)
-    .where(and(eq(subscriptions.id, subscriptionId), personId ? eq(subscriptions.personId, personId) : undefined))
-    .for('update');
-  if (!sub) throw notFound('Subscription not found');
+export async function resumeSubscription(tx: Tx, subscriptionId: string, personId?: string): Promise<void> {
+  const sub = await lockSubscription(tx, subscriptionId, personId);
   if (hasEnded(sub)) throw conflict('This subscription has already ended');
   if (!sub.cancelAtPeriodEnd) return;
   await tx.update(subscriptions).set({ cancelAtPeriodEnd: false, cancelReason: null }).where(eq(subscriptions.id, sub.id));

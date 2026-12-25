@@ -229,8 +229,8 @@ export class FakeSquare {
       const object = account.catalogue.get(decodeURIComponent(objectId));
       return object && !object.is_deleted ? { status: 200, body: { object: structuredClone(object) } } : refuse(404, 'NOT_FOUND');
     }
-    const [, kind, id] = /^\/v2\/(cards|payments)\/([^/]+)$/.exec(path) ?? [];
-    const found = kind === 'cards' ? account.cards.get(decodeURIComponent(id!))?.object : kind && account.payments.get(decodeURIComponent(id!));
+    const [, kind, id] = /^\/v2\/(cards|payments|refunds)\/([^/]+)$/.exec(path) ?? [];
+    const found = kind === 'cards' ? account.cards.get(decodeURIComponent(id!))?.object : kind && account[kind as 'payments' | 'refunds'].get(decodeURIComponent(id!));
     return found ? { status: 200, body: { [kind!.slice(0, -1)]: found } } : refuse(404, 'NOT_FOUND');
   }
 

@@ -12,43 +12,43 @@ import { totalOf } from './tax.js';
 
 type Handlers = { [T in EventType]?: (event: DomainEvent, payload: EventPayload<T>) => Promise<void> };
 
+async function loadHold(tx: Tx, holdId: string) {
+  const [row] = await tx
+    .select({ hold: membershipHolds, sub: subscriptions, plan: plans, person: people })
+    .from(membershipHolds)
+    .innerJoin(subscriptions, eq(subscriptions.id, membershipHolds.subscriptionId))
+    .innerJoin(plans, eq(plans.id, subscriptions.planId))
+    .innerJoin(people, eq(people.id, subscriptions.personId))
+    .where(eq(membershipHolds.id, holdId));
+  const { hold, sub, plan, person } = row!;
+  const from = formatDay(hold.startsAt, hold.timezone);
+  const fee = hold.feeAmount ? formatAmount(totalOf(hold.feeAmount, await findTaxRate(tx, plan.taxRateId)), sub.currency) : '';
+  const every = plan.intervalCount === 1 ? plan.intervalUnit : `${plan.intervalCount} ${plan.intervalUnit}s`;
+  return {
+    hold,
+    sub,
+    person,
+    data: {
+      plan: { name: plan.name },
+      hold: {
+        dates: hold.endsAt ? `from ${from} until ${formatDay(hold.endsAt, hold.timezone)}` : `from ${from}`,
+        terms: fee ? `The fee is ${fee} when the hold begins, and again for every further ${every} it lasts.` : 'Nothing is charged while it lasts.',
+      },
+    },
+  };
+}
+
+async function loadChange(tx: Tx, event: DomainEvent, { subscriptionId, planSwitchId }: { subscriptionId: string; planSwitchId: string }) {
+  const [change] = await tx.select().from(planSwitches).where(eq(planSwitches.id, planSwitchId));
+  const names = new Map((await tx.select({ id: plans.id, name: plans.name }).from(plans)).map((p) => [p.id, p.name]));
+  const [row] = await loadSubscriptions(tx, event.orgId, eq(subscriptions.id, subscriptionId));
+  return { change: change!, view: row!.view, renewal: row!.renewal, plan: { name: names.get(change!.toPlanId)!, from: names.get(change!.fromPlanId)! } };
+}
+type Change = Awaited<ReturnType<typeof loadChange>>;
+
 /** Messages about holds and plan switches. Like all others, each is sent once and only while its news is still true. */
 export function membershipMessages({ db, config, messenger }: SubscriberDeps): EventSubscriber {
   const memberLink = { url: `${config.publicWebUrl}/member` };
-
-  async function loadHold(tx: Tx, holdId: string) {
-    const [row] = await tx
-      .select({ hold: membershipHolds, sub: subscriptions, plan: plans, person: people })
-      .from(membershipHolds)
-      .innerJoin(subscriptions, eq(subscriptions.id, membershipHolds.subscriptionId))
-      .innerJoin(plans, eq(plans.id, subscriptions.planId))
-      .innerJoin(people, eq(people.id, subscriptions.personId))
-      .where(eq(membershipHolds.id, holdId));
-    const { hold, sub, plan, person } = row!;
-    const from = formatDay(hold.startsAt, hold.timezone);
-    const fee = hold.feeAmount ? formatAmount(totalOf(hold.feeAmount, await findTaxRate(tx, plan.taxRateId)), sub.currency) : '';
-    const every = plan.intervalCount === 1 ? plan.intervalUnit : `${plan.intervalCount} ${plan.intervalUnit}s`;
-    return {
-      hold,
-      sub,
-      person,
-      data: {
-        plan: { name: plan.name },
-        hold: {
-          dates: hold.endsAt ? `from ${from} until ${formatDay(hold.endsAt, hold.timezone)}` : `from ${from}`,
-          terms: fee ? `The fee is ${fee} when the hold begins, and again for every further ${every} it lasts.` : 'Nothing is charged while it lasts.',
-        },
-      },
-    };
-  }
-
-  async function loadChange(tx: Tx, event: DomainEvent, { subscriptionId, planSwitchId }: { subscriptionId: string; planSwitchId: string }) {
-    const [change] = await tx.select().from(planSwitches).where(eq(planSwitches.id, planSwitchId));
-    const names = new Map((await tx.select({ id: plans.id, name: plans.name }).from(plans)).map((p) => [p.id, p.name]));
-    const [row] = await loadSubscriptions(tx, event.orgId, eq(subscriptions.id, subscriptionId));
-    return { change: change!, view: row!.view, renewal: row!.renewal, plan: { name: names.get(change!.toPlanId)!, from: names.get(change!.fromPlanId)! } };
-  }
-  type Change = Awaited<ReturnType<typeof loadChange>>;
 
   /** Whoever pays hears of a change too, and for a child in the child's place. */
   async function tellMember(tx: Tx, event: DomainEvent, { change, view }: Pick<Change, 'change' | 'view'>, template: string, plan: Record<string, string>) {

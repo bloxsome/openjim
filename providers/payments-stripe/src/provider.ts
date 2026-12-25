@@ -1,9 +1,7 @@
-import { createHash } from 'node:crypto';
 import Stripe from 'stripe';
 import {
   assertMoney,
   ReaderUnavailableError,
-  UnknownCustomerError,
   UnsupportedCapabilityError,
   WebhookVerificationError,
   type CardReader,
@@ -12,14 +10,12 @@ import {
   type CheckoutInput,
   type CheckoutSession,
   type ClientSetupPayload,
-  type CredentialField,
   type CustomerInput,
   type InPersonInput,
   type InPersonSession,
   type InPersonState,
   type MethodKind,
   type MethodSetupOptions,
-  type Money,
   type PaymentEvent,
   type PaymentMethod,
   type PaymentProvider,
@@ -32,12 +28,12 @@ import {
   type RefundResult,
   type RegisterReaderInput,
 } from '@openjim/provider-kit';
+import { checkedKeys, CREDENTIAL_FIELDS, NOT_CONNECTED_MESSAGE, stripeMode, type StripeCredentials } from './account.js';
 import { mapDecline } from './declines.js';
-
-export interface StripeCredentials {
-  secretKey: string;
-  webhookSecret: string;
-}
+import { chargeFailure, isInvalidRequest, isStripeError, knownCustomer, stripeMessage, unlessMissing } from './errors.js';
+import { idempotencyKey, mayBeForgotten, sha256 } from './idempotency.js';
+import { BANK_DEBIT_SETUP_TYPES, idOf, money, toPaymentMethod } from './mapping.js';
+import { translateEvent } from './webhook.js';
 
 export interface StripePaymentProviderOptions {
   /**
@@ -52,53 +48,6 @@ export interface StripePaymentProviderOptions {
   maxNetworkRetries?: number;
 }
 
-export type StripeMode = 'test' | 'live';
-
-/**
- * Whether a secret or restricted key belongs to test mode or live mode, read
- * from its prefix. Undefined when the prefix says neither.
- */
-export function stripeMode(secretKey: string): StripeMode | undefined {
-  const match = /^(?:sk|rk)_(test|live)_/.exec(secretKey.trim());
-  return match ? (match[1] as StripeMode) : undefined;
-}
-
-export const NOT_CONNECTED_MESSAGE = 'Stripe is not connected for this organization';
-
-/**
- * Bank-debit payment method types the adapter can list and charge.
- */
-const BANK_DEBIT_TYPES = ['us_bank_account', 'sepa_debit', 'bacs_debit', 'au_becs_debit', 'acss_debit'] as const;
-
-/**
- * Bank-debit types offered when collecting a new method. Checkout treats this
- * list as a filter over the methods the account is eligible for, so the
- * adapter does not need to know the gym's country or currency: a US account
- * sees ACH, a euro account SEPA, and so on. `acss_debit` (Canada) is left out
- * because in setup mode it needs a currency and mandate terms up front.
- */
-const BANK_DEBIT_SETUP_TYPES = ['us_bank_account', 'sepa_debit', 'bacs_debit', 'au_becs_debit'] as const;
-
-const BANK_DEBIT_LABELS: Record<(typeof BANK_DEBIT_TYPES)[number], string> = {
-  us_bank_account: 'Bank account',
-  sepa_debit: 'SEPA Direct Debit',
-  bacs_debit: 'Bacs Direct Debit',
-  au_becs_debit: 'BECS Direct Debit',
-  acss_debit: 'Pre-authorized debit',
-};
-
-const CARD_BRANDS: Record<string, string> = {
-  amex: 'American Express',
-  cartes_bancaires: 'Cartes Bancaires',
-  diners: 'Diners Club',
-  discover: 'Discover',
-  eftpos_au: 'eftpos',
-  jcb: 'JCB',
-  mastercard: 'Mastercard',
-  unionpay: 'UnionPay',
-  visa: 'Visa',
-};
-
 /**
  * Currencies Stripe accepts for card payments in most countries. This is a
  * fixed list, not a reading of the connected account: which of these a given
@@ -108,53 +57,6 @@ const CURRENCIES = [
   'USD', 'CAD', 'EUR', 'GBP', 'AUD', 'NZD', 'CHF', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'RON', 'BGN',
   'JPY', 'SGD', 'HKD', 'MYR', 'THB', 'INR', 'AED', 'MXN', 'BRL', 'ZAR',
 ] as const;
-
-/**
- * Stripe may forget an idempotency key a day after it was used. From this age
- * on, a repeated request first looks for what the earlier one did.
- */
-const TRUST_KEY_MS = 12 * 3_600_000;
-
-const mayBeForgotten = (firstSentAt: Date | undefined): firstSentAt is Date =>
-  firstSentAt !== undefined && Date.now() - firstSentAt.getTime() > TRUST_KEY_MS;
-
-/** Stripe rejects idempotency keys longer than this. */
-const MAX_IDEMPOTENCY_KEY_LENGTH = 255;
-
-const CREDENTIAL_FIELDS: readonly CredentialField[] = [
-  {
-    key: 'secretKey',
-    label: 'Secret key',
-    help:
-      'A restricted key (starts with rk_) is recommended. Give it Write permission on Customers, Checkout Sessions, ' +
-      'PaymentIntents, Refunds and PaymentMethods, and nothing else. For card readers, add Terminal. A standard secret key (sk_) also works.',
-    secret: true,
-  },
-  {
-    key: 'webhookSecret',
-    label: 'Webhook signing secret',
-    help: 'Starts with whsec_. Shown when you add the webhook endpoint in Stripe.',
-    secret: true,
-  },
-];
-
-function money(amount: number, currency: string): Money {
-  return { amount, currency: currency.toUpperCase() };
-}
-
-function idOf(value: string | { id: string } | null | undefined): string | undefined {
-  if (!value) return undefined;
-  return typeof value === 'string' ? value : value.id;
-}
-
-function sha256(value: string): string {
-  return createHash('sha256').update(value).digest('hex');
-}
-
-function idempotencyKey(key: string): string {
-  if (!key) throw new Error('An idempotency key is required');
-  return key.length <= MAX_IDEMPOTENCY_KEY_LENGTH ? key : `openjim-${sha256(key)}`;
-}
 
 function withQueryParam(url: string, name: string, value: string): string {
   let parsed: URL;
@@ -167,29 +69,6 @@ function withQueryParam(url: string, name: string, value: string): string {
   return parsed.toString();
 }
 
-function isStripeError(err: unknown): err is InstanceType<typeof Stripe.errors.StripeError> {
-  return err instanceof Stripe.errors.StripeError;
-}
-
-function isInvalidRequest(err: unknown): err is InstanceType<typeof Stripe.errors.StripeInvalidRequestError> {
-  return err instanceof Stripe.errors.StripeInvalidRequestError;
-}
-
-/**
- * Stripe's own wording, without the request id the SDK puts in front of
- * `Error.message`. For card errors this text is written for the customer.
- */
-function stripeMessage(err: InstanceType<typeof Stripe.errors.StripeError>): string | undefined {
-  const raw = err.raw as { message?: unknown } | undefined;
-  return typeof raw?.message === 'string' && raw.message ? raw.message : undefined;
-}
-
-/**
- * Refusals of the amount or its currency, made before any money moves. Asking again gets the same answer. Only codes
- * that say so for certain belong here: a limit over a stretch of time, for one, can let the same charge through later.
- */
-const AMOUNT_REFUSALS = new Set(['amount_too_small', 'amount_too_large', 'payment_method_currency_mismatch']);
-
 /** Refusals that come before the reader shows anything. */
 const READER_REFUSALS: Record<string, string | undefined> = {
   terminal_reader_offline: 'The card reader is offline. Check that it is on and connected to the network',
@@ -197,30 +76,6 @@ const READER_REFUSALS: Record<string, string | undefined> = {
 };
 
 const toReader = (reader: Stripe.Terminal.Reader): CardReader => ({ providerReaderId: reader.id, label: reader.label || reader.id, online: reader.status === 'online' });
-
-function toPaymentMethod(method: Stripe.PaymentMethod): PaymentMethod | undefined {
-  if (method.type === 'card' && method.card) {
-    const brand = method.card.display_brand ?? method.card.brand;
-    return {
-      providerMethodId: method.id,
-      kind: 'card',
-      brand: CARD_BRANDS[brand] ?? CARD_BRANDS[method.card.brand] ?? 'Card',
-      last4: method.card.last4,
-      expMonth: method.card.exp_month,
-      expYear: method.card.exp_year,
-    };
-  }
-  for (const type of BANK_DEBIT_TYPES) {
-    if (method.type !== type) continue;
-    const details = method[type];
-    if (!details) return undefined;
-    const bankName = 'bank_name' in details ? details.bank_name : null;
-    const result: PaymentMethod = { providerMethodId: method.id, kind: 'bank_debit', brand: bankName || BANK_DEBIT_LABELS[type] };
-    if (details.last4) result.last4 = details.last4;
-    return result;
-  }
-  return undefined;
-}
 
 export class StripePaymentProvider implements PaymentProvider {
   readonly id = 'stripe';
@@ -241,23 +96,7 @@ export class StripePaymentProvider implements PaymentProvider {
   }
 
   async verifyCredentials(credentials: Record<string, string>): Promise<void> {
-    const secretKey = (credentials.secretKey ?? '').trim();
-    const webhookSecret = (credentials.webhookSecret ?? '').trim();
-
-    if (!secretKey) throw new Error('Enter your Stripe secret key.');
-    if (secretKey.startsWith('pk_')) {
-      throw new Error('That is a publishable key (it starts with pk_). OpenJim needs a secret or restricted key, which starts with sk_ or rk_.');
-    }
-    if (secretKey.startsWith('whsec_')) {
-      throw new Error('That is a webhook signing secret, not a secret key. The secret key starts with sk_ or rk_.');
-    }
-    if (!/^(sk|rk)_/.test(secretKey)) {
-      throw new Error('The Stripe secret key must start with sk_ or rk_.');
-    }
-    if (!webhookSecret) throw new Error('Enter the webhook signing secret.');
-    if (!webhookSecret.startsWith('whsec_')) {
-      throw new Error('The webhook signing secret must start with whsec_. It is shown on the webhook endpoint in Stripe, not on the API keys page.');
-    }
+    const { secretKey } = checkedKeys(credentials);
 
     // Not cached: the key has not been saved yet and may be wrong.
     const stripe = this.createClient(secretKey);
@@ -371,10 +210,7 @@ export class StripePaymentProvider implements PaymentProvider {
       if (err.code === 'resource_missing') return;
       // Stripe also refuses to detach a method that is no longer attached.
       // Ask rather than guess from the wording of the error.
-      const method = await stripe.paymentMethods.retrieve(providerMethodId).catch((retrieveErr: unknown) => {
-        if (isInvalidRequest(retrieveErr) && retrieveErr.code === 'resource_missing') return undefined;
-        throw retrieveErr;
-      });
+      const method = await stripe.paymentMethods.retrieve(providerMethodId).catch(unlessMissing);
       if (!method || !method.customer) return;
       throw err;
     }
@@ -503,23 +339,7 @@ export class StripePaymentProvider implements PaymentProvider {
         }
       }
       refund ??= await stripe.refunds.create(params, { idempotencyKey: key });
-      const amount = money(refund.amount, refund.currency);
-      switch (refund.status) {
-        case 'succeeded':
-          return { status: 'succeeded', providerRefundId: refund.id, amount };
-        case 'pending':
-        // requires_action: Stripe is waiting for the customer to supply
-        // details for a method without native refunds. The outcome arrives
-        // later as a webhook, like any pending refund.
-        case 'requires_action':
-          return { status: 'pending', providerRefundId: refund.id, amount };
-        case 'failed':
-          return { status: 'failed', message: refund.failure_reason ? `Stripe could not complete the refund (${refund.failure_reason})` : 'Stripe could not complete the refund' };
-        case 'canceled':
-          return { status: 'failed', message: 'The refund was canceled' };
-        default:
-          throw new Error(`Stripe returned refund ${refund.id} in an unexpected state`);
-      }
+      return refundResult(refund);
     } catch (err) {
       // Stripe turned the request down for good (already refunded, more than
       // the remaining amount, unknown payment, not yet settled). Anything
@@ -529,6 +349,16 @@ export class StripePaymentProvider implements PaymentProvider {
       }
       throw err;
     }
+  }
+
+  async chargeState(account: ProviderAccountRef, providerPaymentId: string): Promise<ChargeResult> {
+    const stripe = await this.clientFor(account.orgId);
+    return this.chargeResult(stripe, await stripe.paymentIntents.retrieve(providerPaymentId));
+  }
+
+  async refundState(account: ProviderAccountRef, providerRefundId: string): Promise<RefundResult> {
+    const stripe = await this.clientFor(account.orgId);
+    return refundResult(await stripe.refunds.retrieve(providerRefundId));
   }
 
   async createCheckout(account: ProviderAccountRef, input: CheckoutInput): Promise<CheckoutSession> {
@@ -589,8 +419,10 @@ export class StripePaymentProvider implements PaymentProvider {
       if (!location) throw new Error('Stripe has no Terminal location yet. Create one in the Stripe Dashboard under Terminal, then connect the reader.');
       return toReader(await stripe.terminal.readers.create({ registration_code: input.registrationCode, label: input.label, location: location.id }));
     } catch (err) {
-      if (err instanceof Stripe.errors.StripePermissionError) throw new Error('This Stripe key may not manage card readers. Give it Write permission on Terminal.');
-      if (isInvalidRequest(err)) throw new Error(stripeMessage(err) ?? 'Stripe did not accept this registration code');
+      if (err instanceof Stripe.errors.StripePermissionError) {
+        throw new Error('This Stripe key may not manage card readers. Give it Write permission on Terminal.', { cause: err });
+      }
+      if (isInvalidRequest(err)) throw new Error(stripeMessage(err) ?? 'Stripe did not accept this registration code', { cause: err });
       throw err;
     }
   }
@@ -642,10 +474,7 @@ export class StripePaymentProvider implements PaymentProvider {
 
   async cancelReaderPayment(account: ProviderAccountRef, payment: ReaderPaymentRef): Promise<InPersonState> {
     const stripe = await this.clientFor(account.orgId);
-    const reader = await stripe.terminal.readers.retrieve(payment.providerReaderId).catch((err: unknown) => {
-      if (isInvalidRequest(err) && err.code === 'resource_missing') return undefined;
-      throw err;
-    });
+    const reader = await stripe.terminal.readers.retrieve(payment.providerReaderId).catch(unlessMissing);
     // Only this payment: the reader may be showing somebody else's by now.
     if (reader && 'action' in reader && reader.action?.status === 'in_progress' && idOf(reader.action.process_payment_intent?.payment_intent) === payment.providerPaymentId) {
       await stripe.terminal.readers.cancelAction(payment.providerReaderId).catch((err: unknown) => {
@@ -713,100 +542,22 @@ export class StripePaymentProvider implements PaymentProvider {
   }
 }
 
-/** Say so when a request failed because the account does not have this customer. */
-async function knownCustomer<T>({ providerCustomerId }: ProviderCustomerRef, request: Promise<T>): Promise<T> {
-  try {
-    return await request;
-  } catch (err) {
-    if (isInvalidRequest(err) && err.code === 'resource_missing' && err.param === 'customer') throw new UnknownCustomerError(providerCustomerId);
-    throw err;
-  }
-}
-
-/**
- * Turn a thrown Stripe error into a failed charge when it is the customer's
- * payment method or the amount that was refused. Returns undefined for everything else.
- */
-function chargeFailure(err: unknown): ChargeResult | undefined {
-  if (!isStripeError(err)) return undefined;
-
-  if (err instanceof Stripe.errors.StripeCardError) {
-    const failed: ChargeResult = { status: 'failed', ...mapDecline(err) };
-    if (err.payment_intent?.id) failed.providerPaymentId = err.payment_intent.id;
-    const message = stripeMessage(err);
-    if (message) failed.message = message;
-    return failed;
-  }
-
-  // The stored method no longer exists at Stripe (deleted or detached), or its
-  // customer does not: deleted, or left behind in an account used before.
-  // Retrying cannot help; the member has to add a new one.
-  if (isInvalidRequest(err) && err.code === 'resource_missing' && (err.param === 'payment_method' || err.param === 'customer')) {
-    return { status: 'failed', reason: 'invalid_method', retryable: false, message: 'This payment method is no longer available' };
-  }
-  if (isInvalidRequest(err) && AMOUNT_REFUSALS.has(err.code ?? '')) {
-    const message = stripeMessage(err);
-    return { status: 'failed', reason: 'amount_refused', retryable: false, ...(message ? { message } : {}) };
-  }
-  return undefined;
-}
-
-function translateEvent(event: Stripe.Event): PaymentEvent[] {
-  switch (event.type) {
-    case 'payment_intent.succeeded': {
-      const intent = event.data.object;
-      return [
-        {
-          type: 'payment.succeeded',
-          providerPaymentId: intent.id,
-          amount: money(intent.amount_received || intent.amount, intent.currency),
-          metadata: { ...intent.metadata },
-        },
-      ];
-    }
-    case 'payment_intent.payment_failed': {
-      const intent = event.data.object;
-      return [{ type: 'payment.failed', providerPaymentId: intent.id, ...mapDecline(intent.last_payment_error), metadata: { ...intent.metadata } }];
-    }
-    // `charge.refund.updated` describes the same refunds and is left out on
-    // purpose, so one change is not reported twice.
-    case 'refund.created':
-    case 'refund.updated':
-    case 'refund.failed': {
-      const refund = event.data.object;
-      const providerPaymentId = idOf(refund.payment_intent);
-      // A canceled refund gives nothing back, like a failed one. Pending and
-      // requires_action are not outcomes; a refund of a charge that has no
-      // PaymentIntent was not made through OpenJim.
-      const status = refund.status === 'succeeded' ? 'succeeded' : refund.status === 'failed' || refund.status === 'canceled' ? 'failed' : undefined;
-      if (!providerPaymentId || !status) return [];
-      return [{ type: 'refund.updated', providerRefundId: refund.id, providerPaymentId, status, amount: money(refund.amount, refund.currency) }];
-    }
-    case 'charge.dispute.created': {
-      const dispute = event.data.object;
-      const providerPaymentId = idOf(dispute.payment_intent);
-      if (!providerPaymentId) return [];
-      const opened: PaymentEvent = { type: 'dispute.opened', providerDisputeId: dispute.id, providerPaymentId, amount: money(dispute.amount, dispute.currency) };
-      // Stripe sends 0 when the bank does not accept a response.
-      const dueBy = dispute.evidence_details?.due_by;
-      if (dueBy) opened.respondBy = new Date(dueBy * 1000).toISOString();
-      return [opened];
-    }
-    case 'charge.dispute.closed': {
-      const dispute = event.data.object;
-      // warning_closed, prevented and the like did not move money either way.
-      const outcome = dispute.status === 'won' ? 'won' : dispute.status === 'lost' ? 'lost' : undefined;
-      return outcome ? [{ type: 'dispute.closed', providerDisputeId: dispute.id, outcome }] : [];
-    }
-    // The second is Stripe's card updater replacing an expired or reissued card.
-    case 'payment_method.updated':
-    case 'payment_method.automatically_updated': {
-      const method = toPaymentMethod(event.data.object);
-      return method ? [{ type: 'method.updated', providerMethodId: method.providerMethodId, method }] : [];
-    }
-    case 'payment_method.detached':
-      return [{ type: 'method.removed', providerMethodId: event.data.object.id }];
+function refundResult(refund: Stripe.Refund): RefundResult {
+  const amount = money(refund.amount, refund.currency);
+  switch (refund.status) {
+    case 'succeeded':
+      return { status: 'succeeded', providerRefundId: refund.id, amount };
+    case 'pending':
+    // requires_action: Stripe is waiting for the customer to supply
+    // details for a method without native refunds. The outcome arrives
+    // later as a webhook, like any pending refund.
+    case 'requires_action':
+      return { status: 'pending', providerRefundId: refund.id, amount };
+    case 'failed':
+      return { status: 'failed', message: refund.failure_reason ? `Stripe could not complete the refund (${refund.failure_reason})` : 'Stripe could not complete the refund' };
+    case 'canceled':
+      return { status: 'failed', message: 'The refund was canceled' };
     default:
-      return [];
+      throw new Error(`Stripe returned refund ${refund.id} in an unexpected state`);
   }
 }

@@ -27,7 +27,7 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     client.use({
       // First, so that it is read as the call is made: whoever is chosen while the request waits is not meant.
       onRequest({ request, schemaPath, params }) {
-        if (!schemaPath.startsWith('/v1/my/orgs/{orgId}/') || request.headers.has('x-person-id')) return undefined;
+        if (!schemaPath.startsWith('/v1/my/orgs/{orgId}/') || request.headers.has('x-person-id')) return;
         const personId = actingFor(String(params.path?.['orgId']));
         if (personId) request.headers.set('x-person-id', personId);
         return request;

@@ -1,9 +1,11 @@
+import type { PaymentEvent, PaymentProvider } from '@openjim/provider-kit';
 import { and, eq, isNotNull, isNull, lte, ne } from 'drizzle-orm';
 import { invoices, payments, refunds } from '../../db/schema.js';
 import { applyPaymentOutcome, collect, RECONCILE_AFTER_MS, toAttempt } from './charging.js';
 import { account, findProvider, MANUAL_PROVIDER, type BillingDeps } from './provider.js';
 import { followReaderPayment } from './reader-payments.js';
 import { applyRefundResult } from './refunds.js';
+import { handleProviderEvent } from './webhooks.js';
 
 /**
  * Finish charges and refunds that were sent to (or were about to be sent to)
@@ -28,7 +30,7 @@ export async function reconcile(deps: BillingDeps, now: Date, onError: (err: unk
           .from(payments)
           .where(and(eq(payments.id, stuck.id), eq(payments.status, 'pending'), isNull(payments.providerPaymentId)))
           .for('update', { skipLocked: true });
-        if (!payment) return undefined;
+        if (!payment) return;
         if (payment.tender === 'reader') return 'never shown';
         // From before the method was kept with the payment, and its membership has lost the method since.
         if (!payment.providerMethodId) throw new Error('There is no record of what this charge was made to; look it up at the payment provider');
@@ -89,5 +91,56 @@ export async function reconcile(deps: BillingDeps, now: Date, onError: (err: unk
     } catch (err) {
       onError(err, { refundId: stuck.id });
     }
+  }
+}
+
+/** By when a webhook should have told how a payment or a refund ended, if it ended soon. Bank debits take days. */
+const SETTLE_AFTER_MS = 86_400_000;
+
+/**
+ * Ask the provider about payments and refunds that it accepted and that have been pending since. Its webhook normally
+ * says how they end, but providers stop sending one that does not get through. The answer is treated like that webhook,
+ * so it does not matter if both arrive. Payments at a card reader are followed by `reconcile`.
+ */
+export async function askAboutPending(deps: BillingDeps, now: Date, onError: (err: unknown, what: object) => void): Promise<void> {
+  const { db } = deps;
+  const before = new Date(now.getTime() - SETTLE_AFTER_MS);
+  const ask = async (row: { orgId: string; provider: string }, what: object, look: (provider: PaymentProvider) => Promise<PaymentEvent | undefined>) => {
+    try {
+      const provider = findProvider(deps.payments, row.provider);
+      if (!provider) throw new Error(`Payment provider "${row.provider}" is not installed on this server`);
+      const event = await look(provider);
+      if (event) await handleProviderEvent(deps, row.provider, event, now, row.orgId);
+    } catch (err) {
+      onError(err, what);
+    }
+  };
+
+  const pendingPayments = await db.system
+    .select({ id: payments.id, orgId: payments.orgId, provider: payments.provider, providerPaymentId: payments.providerPaymentId })
+    .from(payments)
+    .where(and(eq(payments.status, 'pending'), isNotNull(payments.providerPaymentId), isNull(payments.tender), lte(payments.createdAt, before)));
+  for (const row of pendingPayments) {
+    await ask(row, { paymentId: row.id }, async (provider) => {
+      const providerPaymentId = row.providerPaymentId!;
+      const state = await provider.chargeState(account(row.orgId), providerPaymentId);
+      if (state.status === 'pending') return undefined;
+      if (state.status === 'failed') return { type: 'payment.failed', providerPaymentId, reason: state.reason, retryable: state.retryable, metadata: {} };
+      return { type: 'payment.succeeded', providerPaymentId, amount: state.amount, metadata: {} };
+    });
+  }
+
+  const pendingRefunds = await db.system
+    .select({ refund: refunds, providerPaymentId: payments.providerPaymentId })
+    .from(refunds)
+    .innerJoin(payments, eq(payments.id, refunds.paymentId))
+    .where(and(eq(refunds.status, 'pending'), isNotNull(refunds.providerRefundId), lte(refunds.createdAt, before)));
+  for (const { refund, providerPaymentId } of pendingRefunds) {
+    await ask(refund, { refundId: refund.id }, async (provider) => {
+      const providerRefundId = refund.providerRefundId!;
+      const { status } = await provider.refundState(account(refund.orgId), providerRefundId);
+      if (status === 'pending') return undefined;
+      return { type: 'refund.updated', providerRefundId, providerPaymentId: providerPaymentId!, status, amount: { amount: refund.amount, currency: refund.currency } };
+    });
   }
 }

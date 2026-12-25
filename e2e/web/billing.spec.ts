@@ -1,5 +1,5 @@
 import { chooseOption, expect, loseNextAnswer, test } from '../support/test.ts';
-import { alert, dialog, item, row } from '../support/web.ts';
+import { alert, dialog, item, row, startSale } from '../support/web.ts';
 
 test('sell a membership on a saved card; the invoice is paid', async ({ owner, gym }) => {
   await gym.takePayments();
@@ -10,8 +10,7 @@ test('sell a membership on a saved card; the invoice is paid', async ({ owner, g
   await owner.getByRole('button', { name: 'Save test payment method' }).click();
   await expect(item(owner, 'Test card: always succeeds').getByRole('button', { name: 'Remove' })).toBeVisible();
 
-  await owner.getByRole('button', { name: 'Sell a plan' }).click();
-  await chooseOption(dialog(owner).getByLabel('Plan'), 'Monthly Unlimited');
+  await startSale(owner, 'Monthly Unlimited');
   await chooseOption(dialog(owner).getByLabel('Payment'), 'Test card: always succeeds');
   await dialog(owner).getByRole('button', { name: 'Sell for $49.99' }).click();
   await expect(dialog(owner)).toBeHidden();
@@ -33,8 +32,7 @@ test('a declined card sells nothing and says so', async ({ owner, gym }) => {
   await owner.getByLabel('Test payment method').selectOption('pm_fake_decline');
   await owner.getByRole('button', { name: 'Save test payment method' }).click();
   await expect(item(owner, 'Test card: always declined')).toBeVisible();
-  await owner.getByRole('button', { name: 'Sell a plan' }).click();
-  await chooseOption(dialog(owner).getByLabel('Plan'), '10 Class Pack');
+  await startSale(owner, '10 Class Pack');
   await chooseOption(dialog(owner).getByLabel('Payment'), 'Test card: always declined');
   await dialog(owner).getByRole('button', { name: 'Sell for $120.00' }).click();
   await expect(alert(dialog(owner))).toContainText('The payment was declined');
@@ -51,8 +49,7 @@ test('a membership can be sold for cash, set to end, resumed and canceled now', 
   await gym.addMonthlyPlan();
   const { id } = await gym.addPerson('Robin', 'Regular');
   await owner.goto(`/people/${id}?tab=memberships`);
-  await owner.getByRole('button', { name: 'Sell a plan' }).click();
-  await chooseOption(dialog(owner).getByLabel('Plan'), 'Monthly Unlimited');
+  await startSale(owner, 'Monthly Unlimited');
   await dialog(owner).getByLabel('Note (optional)').fill('cash');
   await dialog(owner).getByRole('button', { name: 'Sell for $49.99' }).click();
   const membership = row(owner, 'Monthly Unlimited');

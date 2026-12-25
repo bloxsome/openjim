@@ -3,13 +3,16 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api, type Invoice } from '@/lib/api';
-import { InvoiceActions, InvoicePerson, InvoiceStatus } from '@/components/billing';
-import { HoldsCard } from '@/components/memberships';
+import { InvoicePerson, InvoiceStatus } from '@/components/billing';
+import { InvoiceActions } from '@/components/invoice-actions';
+import { HoldsCard } from '@/components/membership-holds';
 import { usePersonNames } from '@/components/people';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Button, Card, EmptyState, ErrorNote, Loading, Notice, PageHeader, Table, Tabs, Td, Th } from '../../ui';
+import { Card, EmptyState, ErrorNote, Loading, Notice, PageHeader, Table, Tabs, Td, Th } from '../../ui';
+import { oneOf } from '../choice';
+import { Pager } from '../pager';
 
 const PAGE = 50;
 type Status = Invoice['status'] | 'unexpected';
@@ -40,7 +43,8 @@ export default function BillingPage() {
   // In the address, so the dashboard can link to ?status=open and a reload keeps the view.
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get('status');
-    if (wanted && FILTERS.some((f) => f.id === wanted && f.id !== 'all')) setStatus(wanted as Status);
+    const known = oneOf(FILTERS.map((f) => f.id), wanted);
+    if (known && known !== 'all') setStatus(known);
   }, []);
   const show = (next: Status | '') => {
     setStatus(next);
@@ -152,17 +156,7 @@ export default function BillingPage() {
             ))}
           </Table>
         )}
-        {(offset > 0 || rows.length === PAGE) && (
-          <div className="mt-4 flex items-center justify-between gap-2">
-            <Button variant="secondary" small disabled={offset === 0 || invoices.loading} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
-              Previous
-            </Button>
-            <span className="text-sm text-muted">{rows.length > 0 ? `${offset + 1}–${offset + rows.length}` : ''}</span>
-            <Button variant="secondary" small disabled={rows.length < PAGE || invoices.loading} onClick={() => setOffset(offset + PAGE)}>
-              Next
-            </Button>
-          </div>
-        )}
+        <Pager offset={offset} rows={rows.length} size={PAGE} busy={invoices.loading} onOffset={setOffset} />
       </Card>
     </>
   );

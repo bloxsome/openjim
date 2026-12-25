@@ -15,6 +15,8 @@ import { useSession } from '@/lib/session';
 import { headerOptions, theme } from '@/lib/theme';
 import { useWasSignedIn } from '@/lib/useWasSignedIn';
 
+const forWhom = () => <ForWhom />;
+
 /** The members' area: only for accounts that belong to a gym, and only once the gym's required documents are signed. */
 export default function AppLayout() {
   const { me, gym } = useSession();
@@ -95,7 +97,7 @@ function PersonArea({ gym, family }: { gym: Gym; family: FamilyAtGym }) {
         screenOptions={{
           ...headerOptions,
           headerBackTitle: 'Back',
-          headerRight: () => <ForWhom />,
+          headerRight: forWhom,
           contentStyle: { backgroundColor: theme.color.background },
         }}
       >

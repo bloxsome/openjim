@@ -19,7 +19,7 @@ export function WaiverStep({ gym, family, pending, onChanged }: { gym: Gym; fami
   const [codeWorks, setCodeWorks] = useState(false);
   const [showCode, setShowCode] = useState(false);
   useEffect(() => {
-    classActions(api, gym.orgId).checkinRules().then((rules) => setCodeWorks(rules.waiverPolicy !== 'block'), () => undefined);
+    classActions(api, gym.orgId).checkinRules().then((rules) => setCodeWorks(rules.waiverPolicy !== 'block'), () => {});
   }, [api, gym.orgId]);
   const { child } = family;
   const document = pending[0];

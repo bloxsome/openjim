@@ -11,11 +11,11 @@ import {
   validatorCompiler,
 } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { createAuth, createGuessLimit, PERSON_HEADER, type Auth, type GuessLimit } from './auth.js';
+import { createAuth, createGuessLimit, PERSON_HEADER, SESSION_COOKIE, type Auth, type GuessLimit } from './auth.js';
 import type { Config } from './config.js';
 import type { Database } from './db/client.js';
 import { serializeError, serializeRequest } from './lib/log.js';
-import { HttpError, tooMany } from './lib/errors.js';
+import { HttpError, thrownField, tooMany } from './lib/errors.js';
 import { authRoutes } from './modules/auth.routes.js';
 import { myAppointmentRoutes } from './modules/appointments/member.routes.js';
 import { publicAppointmentRoutes } from './modules/appointments/public.routes.js';
@@ -33,7 +33,7 @@ import { subscriptionRoutes } from './modules/billing/subscriptions.routes.js';
 import { webhookRoutes } from './modules/billing/webhooks.routes.js';
 import { classTypeRoutes } from './modules/class-types.routes.js';
 import { documentRoutes } from './modules/documents.routes.js';
-import { commerceRoutes } from './modules/commerce/routes.js';
+import { commerceLogRoutes, commerceRoutes } from './modules/commerce/routes.js';
 import { familyRoutes } from './modules/families/routes.js';
 import { inviteRoutes } from './modules/invites.routes.js';
 import { orgRoutes } from './modules/org.routes.js';
@@ -49,7 +49,9 @@ import { messagingRoutes } from './modules/messaging/routes.js';
 import { peopleRoutes } from './modules/people.routes.js';
 import { planRoutes } from './modules/plans.routes.js';
 import { productRoutes } from './modules/retail/products.routes.js';
-import { tillRoutes } from './modules/retail/till.routes.js';
+import { saleFollowUpRoutes, salesRoutes } from './modules/retail/sales.routes.js';
+import { stockRoutes, stocktakeRoutes } from './modules/retail/stock.routes.js';
+import { cardReaderRoutes, tillRoutes } from './modules/retail/till.routes.js';
 import { scheduleRoutes } from './modules/schedule.routes.js';
 import { taxRateRoutes } from './modules/billing/tax-rates.routes.js';
 import { resultRoutes } from './modules/training/results.routes.js';
@@ -74,7 +76,7 @@ const NO_GUESSING = { 'x-content-type-options': 'nosniff' };
 
 export async function buildApp(deps: Pick<AppDeps, 'config' | 'db' | 'payments'> & Partial<Pick<AppDeps, 'credentials' | 'commerce' | 'messaging' | 'messenger'>>): Promise<FastifyInstance> {
   const { config, db } = deps;
-  const quiet = { info: () => undefined, error: () => undefined };
+  const quiet = { info: () => {}, error: () => {} };
   const messaging = deps.messaging ?? new MessagingRegistry();
   const app = Fastify({
     logger: config.env === 'test' ? false : { level: config.logLevel, serializers: { err: (err: unknown) => serializeError(err), req: serializeRequest } },
@@ -111,7 +113,7 @@ export async function buildApp(deps: Pick<AppDeps, 'config' | 'db' | 'payments'>
       components: {
         securitySchemes: {
           bearer: { type: 'http', scheme: 'bearer' },
-          cookie: { type: 'apiKey', in: 'cookie', name: 'oj_session' },
+          cookie: { type: 'apiKey', in: 'cookie', name: SESSION_COOKIE },
         },
       },
     },
@@ -129,13 +131,13 @@ export async function buildApp(deps: Pick<AppDeps, 'config' | 'db' | 'payments'>
         .join('; ');
       return reply.code(400).send({ error: { code: 'validation_failed', message } });
     }
-    const status = (err as { statusCode?: number }).statusCode;
+    const status = thrownField(err, 'statusCode');
     if (status === 429) {
       const { code, message } = tooMany();
       return reply.code(429).send({ error: { code, message } });
     }
-    if (status && status >= 400 && status < 500 && !isResponseSerializationError(err)) {
-      return reply.code(status).send({ error: { code: 'bad_request', message: (err as Error).message } });
+    if (typeof status === 'number' && status >= 400 && status < 500 && !isResponseSerializationError(err)) {
+      return reply.code(status).send({ error: { code: 'bad_request', message: thrownField(err, 'message') } });
     }
     req.log.error({ err }, 'unhandled error');
     return reply.code(500).send({ error: { code: 'internal_error', message: 'Something went wrong' } });
@@ -186,8 +188,14 @@ export async function buildApp(deps: Pick<AppDeps, 'config' | 'db' | 'payments'>
       await v1.register(classCoachRoutes(full));
       await v1.register(payRoutes(full));
       await v1.register(productRoutes(full));
+      await v1.register(stockRoutes(full));
+      await v1.register(stocktakeRoutes(full));
       await v1.register(tillRoutes(full));
+      await v1.register(salesRoutes(full));
+      await v1.register(saleFollowUpRoutes(full));
+      await v1.register(cardReaderRoutes(full));
       await v1.register(commerceRoutes(full));
+      await v1.register(commerceLogRoutes(full));
       await v1.register(messagingRoutes(full));
       await v1.register(broadcastRoutes(full));
       await v1.register(automationRoutes(full));

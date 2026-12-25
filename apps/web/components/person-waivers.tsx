@@ -9,7 +9,7 @@ import { Badge, Button, Card, Checkbox, EmptyState, ErrorNote, Field, Form, Link
 import { guardiansFor } from './family';
 
 export function WaiversTab({ person, family }: { person: Person; family: Loaded<Family | null> }) {
-  const { orgId, can, timezone } = useStaff();
+  const { orgId, can } = useStaff();
   const [signing, setSigning] = useState<Document>();
   const documents = useLoad<Document[]>(() => api.GET('/v1/orgs/{orgId}/documents', { params: { path: { orgId } } }), [orgId]);
   const signatures = useLoad<Signature[]>(
@@ -62,36 +62,7 @@ export function WaiversTab({ person, family }: { person: Person; family: Loaded<
         )}
       </Card>
 
-      <Card title="Signature history">
-        <ErrorNote>{signatures.error}</ErrorNote>
-        {!signatures.data && !signatures.error && <Loading />}
-        {signatures.data?.length === 0 && <p className="text-sm text-muted">{person.firstName} has not signed anything yet.</p>}
-        {signatures.data && signatures.data.length > 0 && (
-          <Table
-            caption="Signed documents"
-            head={
-              <>
-                <Th>Document</Th>
-                <Th>Version</Th>
-                <Th>Signed as</Th>
-                <Th>When</Th>
-              </>
-            }
-          >
-            {signatures.data.map((s) => (
-              <tr key={s.id}>
-                <Td>{s.documentName}</Td>
-                <Td>v{s.version}</Td>
-                <Td>
-                  {s.signedName}
-                  {s.byGuardian && <span className="block text-xs text-muted">As guardian of {s.personName}</span>}
-                </Td>
-                <Td className="whitespace-nowrap">{formatDateTime(s.signedAt, timezone)}</Td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      </Card>
+      <SignatureHistory person={person} signatures={signatures} />
 
       {signing && (
         <Modal title={`Record signature: ${signing.name}`} onClose={() => setSigning(undefined)} wide>
@@ -132,5 +103,41 @@ export function WaiversTab({ person, family }: { person: Person; family: Loaded<
         </Modal>
       )}
     </div>
+  );
+}
+
+function SignatureHistory({ person, signatures }: { person: Person; signatures: Loaded<Signature[]> }) {
+  const { timezone } = useStaff();
+  return (
+    <Card title="Signature history">
+      <ErrorNote>{signatures.error}</ErrorNote>
+      {!signatures.data && !signatures.error && <Loading />}
+      {signatures.data?.length === 0 && <p className="text-sm text-muted">{person.firstName} has not signed anything yet.</p>}
+      {signatures.data && signatures.data.length > 0 && (
+        <Table
+          caption="Signed documents"
+          head={
+            <>
+              <Th>Document</Th>
+              <Th>Version</Th>
+              <Th>Signed as</Th>
+              <Th>When</Th>
+            </>
+          }
+        >
+          {signatures.data.map((s) => (
+            <tr key={s.id}>
+              <Td>{s.documentName}</Td>
+              <Td>v{s.version}</Td>
+              <Td>
+                {s.signedName}
+                {s.byGuardian && <span className="block text-xs text-muted">As guardian of {s.personName}</span>}
+              </Td>
+              <Td className="whitespace-nowrap">{formatDateTime(s.signedAt, timezone)}</Td>
+            </tr>
+          ))}
+        </Table>
+      )}
+    </Card>
   );
 }

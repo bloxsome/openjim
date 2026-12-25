@@ -10,8 +10,7 @@ const CoachParams = OrgParams.extend({ userId: z.uuid() });
 const PeriodParams = OrgParams.extend({ periodId: z.uuid() });
 const errors = { 400: api.ErrorResponse, 403: api.ErrorResponse, 404: api.ErrorResponse, 409: api.ErrorResponse };
 
-/** Everything here needs payroll.read, and payroll.manage to change. A coach has no access even to their own private side. */
-export const payRoutes =
+const privateSideRoutes =
   ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
   async (app) => {
     app.get(
@@ -82,9 +81,11 @@ export const payRoutes =
         });
       },
     );
+  };
 
-    // Periods ----------------------------------------------------------------
-
+const periodRoutes =
+  ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
     app.get(
       '/orgs/:orgId/pay-periods',
       { schema: { tags: ['pay'], summary: 'Pay periods, latest first', params: OrgParams, response: { 200: z.array(api.PayPeriod), ...errors } } },
@@ -208,4 +209,12 @@ export const payRoutes =
           .send(exportCsv(report, req.query.view));
       },
     );
+  };
+
+/** Everything here needs payroll.read, and payroll.manage to change. A coach has no access even to their own private side. */
+export const payRoutes =
+  (deps: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    await app.register(privateSideRoutes(deps));
+    await app.register(periodRoutes(deps));
   };

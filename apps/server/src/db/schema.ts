@@ -1,4 +1,4 @@
-import { CANCEL_REASON_KEYS, HOLD_REASON_KEYS, type api } from '@openjim/contracts';
+import { CANCEL_REASON_KEYS, HOLD_REASON_KEYS, type api, type EventPayload, type EventType } from '@openjim/contracts';
 import { DISTANCE_UNITS, LOAD_UNITS, PART_KINDS, SCORINGS } from '@openjim/training';
 import { bigint, boolean, char, date, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import type { z } from 'zod';
@@ -94,8 +94,9 @@ export const staffInvites = pgTable('staff_invites', {
 export const outboxEvents = pgTable('outbox_events', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull(),
-  type: text('type').notNull(),
-  payload: jsonb('payload').notNull(),
+  // Only `emit` writes here, and it checks the payload against the type's schema.
+  type: text('type').$type<EventType>().notNull(),
+  payload: jsonb('payload').$type<EventPayload<EventType>>().notNull(),
   occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow(),
   dispatchedAt: timestamp('dispatched_at', { withTimezone: true }),
 });

@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { AccountHint, AccountPage, TextLink, useLinkToken } from '@/components/account';
-import { api, errorMessage, type StaffInviteLookup } from '@/lib/api';
+import { api, errorMessage, OFFLINE, type StaffInviteLookup } from '@/lib/api';
 import { text } from '@/lib/format';
 import { ORG_STORAGE_KEY } from '@/lib/session';
 import { Details, ErrorNote, Field, Form, LoadError, Loading, Notice } from '../ui';
@@ -15,14 +15,14 @@ export function AcceptInvite() {
   const [token, forget] = useLinkToken('invite');
   const [state, setState] = useState<State>({ step: 'loading' });
 
-  const look = useCallback(async (token: string) => {
+  const look = useCallback(async (key: string) => {
     setState({ step: 'loading' });
     try {
-      const [{ data, error, response }, me] = await Promise.all([api.POST('/v1/public/invites/lookup', { body: { token } }), api.GET('/v1/me')]);
+      const [{ data, error, response }, me] = await Promise.all([api.POST('/v1/public/invites/lookup', { body: { token: key } }), api.GET('/v1/me')]);
       if (data) setState({ step: 'ready', invite: data, signedInAs: me.data?.user.email });
       else setState({ step: response.status === 404 ? 'dead' : 'failed', message: errorMessage(error, 'Could not look up this invite.') });
     } catch {
-      setState({ step: 'failed', message: 'Could not reach the server. Check your connection and try again.' });
+      setState({ step: 'failed', message: OFFLINE });
     }
   }, []);
 

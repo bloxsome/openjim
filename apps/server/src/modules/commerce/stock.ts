@@ -3,7 +3,7 @@ import { CommerceRefusedError, type OutsideSale, type StockCount } from '@openji
 import { and, eq, gt, inArray, isNotNull, isNull, notInArray, sql } from 'drizzle-orm';
 import type { Tx } from '../../db/client.js';
 import { commerceConnections, commerceLinks, commerceStock, commerceVariants, products, productVariants, stockMovements } from '../../db/schema.js';
-import { itemName, lockVariants, moveStock, stockOnHand, type Move } from '../retail/stock.js';
+import { itemName, lockVariants, moveStock, placeKey, stockOnHand, type Move } from '../retail/stock.js';
 import { holdSettings, type LocationRow, type Sync } from './connection.js';
 import { Findings, note } from './log.js';
 
@@ -34,7 +34,6 @@ interface Place {
   location: LocationRow;
 }
 
-const placeKey = (variantId: string, locationId: string) => `${variantId} ${locationId}`;
 /** How far back to look again for sales that were listed late. */
 const OVERLAP_MS = 3_600_000;
 
@@ -79,7 +78,7 @@ export async function syncStock(sync: Sync, now: Date): Promise<boolean> {
     }
     await sync.stillWorking();
     const row = rowOf.get(placeKey(place.variantId, place.location.locationId));
-    const outcome = await compare(sync, place, row, counts.get(there), salesAt.get(there) ?? [], now);
+    const outcome = await compare(sync, place, { read: row, count: counts.get(there), sales: salesAt.get(there) ?? [] }, now);
     if (outcome === 'overtaken') unsettled = true;
     else if (outcome === 'not whole') {
       const message = `The stock of ${place.name} at ${place.location.externalName} in ${provider.displayName} is not a whole number. Count it again there.`;
@@ -116,13 +115,23 @@ async function countedPlaces(tx: Tx, locations: LocationRow[]): Promise<Place[]>
 
 const at = (place: Place) => and(eq(commerceStock.variantId, place.variantId), eq(commerceStock.locationId, place.location.locationId));
 
+/** What one look found of a place: the row as it was read here, and the count and the sales there. */
+interface Seen {
+  read: StockRow | undefined;
+  count: StockCount | undefined;
+  sales: OutsideSale[];
+}
+
+/** A count that never was is a count of none. */
+const quantityOf = (count: StockCount | undefined) => count?.quantity ?? 0;
+
 /** Bring one place up to date with the count there. Answers with the row when a change has to be sent. */
-async function compare(sync: Sync, place: Place, read: StockRow | undefined, count: StockCount | undefined, sales: OutsideSale[], now: Date): Promise<StockRow | 'overtaken' | 'not whole' | undefined> {
-  const { db, provider, connection } = sync;
-  const { orgId, owner } = connection;
+async function compare(sync: Sync, place: Place, seen: Seen, now: Date): Promise<StockRow | 'overtaken' | 'not whole' | undefined> {
+  const { db, connection } = sync;
+  const { orgId } = connection;
   const { variantId, location } = place;
   const { locationId } = location;
-  const there = provider.displayName;
+  const { read, count, sales } = seen;
   return db.withOrg(orgId, async (tx) => {
     await holdSettings(tx, connection);
     await lockVariants(tx, [variantId]);
@@ -132,60 +141,25 @@ async function compare(sync: Sync, place: Place, read: StockRow | undefined, cou
       await tx.delete(commerceStock).where(at(place));
       return 'not whole';
     }
-    // A count that has gone missing, or is older than one seen before, says nothing. One that never was is a count of none.
-    if (row?.seenAt && (!count || count.asOf < row.seenAt)) return undefined;
-    const outside = count?.quantity ?? 0;
+    // A count that has gone missing, or is older than one seen before, says nothing.
+    if (row?.seenAt && (!count || count.asOf < row.seenAt)) return;
+    const outside = quantityOf(count);
     const [level] = await stockOnHand(tx, [variantId], locationId);
-    let onHand = level?.onHand ?? 0;
-    const common = { variantId, locationId, source: provider.id };
-    const moves: Move[] = [];
-    let salesAfter = row?.salesAfter;
-    let sold = 0;
-
-    if (row) {
-      const fresh = sales.filter((s) => s.at > row.salesAfter);
-      const known = fresh.length
-        ? await tx
-            .select({ id: stockMovements.externalId })
-            .from(stockMovements)
-            .where(and(eq(stockMovements.source, provider.id), inArray(stockMovements.externalId, fresh.map((s) => s.id))))
-        : [];
-      for (const s of fresh) {
-        if (!s.quantity || known.some((k) => k.id === s.id)) continue;
-        sold += s.quantity;
-        moves.push({ ...common, kind: s.quantity < 0 ? 'sold' : 'returned', quantity: s.quantity, externalId: s.id });
-      }
-      onHand += sold;
-      // What moved the count there and was no sale.
-      const rest = outside - row.agreed - sold;
-      if (rest && owner === 'outside') {
-        moves.push({ ...common, kind: 'adjusted', quantity: rest, reason: `Changed in ${there}` });
-        onHand += rest;
-      } else if (rest) {
-        await note(tx, orgId, 'stock', `Someone changed the stock of ${place.name} at ${location.externalName} in ${there} by ${signed(rest)}. It was changed back, because the stock is kept in OpenJim.`, { productId: place.productId });
-      }
-    } else {
-      // The first look. Every sale up to now is in the count already.
-      salesAfter = new Date(Math.max(0, count?.asOf.getTime() ?? 0, ...sales.map((s) => s.at.getTime())));
-      const rest = outside - onHand;
-      if (rest && owner === 'outside') {
-        moves.push({ ...common, kind: 'adjusted', quantity: rest, reason: `Taken over from ${there}` });
-        onHand = outside;
-      }
-    }
+    const before = level?.onHand ?? 0;
+    const { moves, salesAfter } = row ? await sinceAgreed(tx, sync, place, row, seen) : firstLook(sync, place, before, seen);
     // What is there now has been sold or found, whatever the ledger said.
     await moveStock(tx, orgId, moves, 'none');
 
-    const sending = onHand - outside;
+    const sending = before + moves.reduce((sum, m) => sum + m.quantity, 0) - outside;
     const next = {
       agreed: outside,
       seenAt: count?.asOf ?? null,
-      salesAfter: salesAfter!,
+      salesAfter,
       ...(sending
         ? { sending, sendingAs: await meaningOf(tx, sending, place, row), sendingKey: randomUUID(), sendingSince: now }
         : { sending: null, sendingAs: null, sendingKey: null, sendingSince: null }),
     };
-    if (row && !sending && row.agreed === outside && row.seenAt?.getTime() === next.seenAt?.getTime()) return undefined;
+    if (row && !sending && row.agreed === outside && row.seenAt?.getTime() === next.seenAt?.getTime()) return;
     const [saved] = await tx
       .insert(commerceStock)
       .values({ orgId, variantId, locationId, ...next })
@@ -193,6 +167,49 @@ async function compare(sync: Sync, place: Place, read: StockRow | undefined, cou
       .returning();
     return sending ? saved : undefined;
   });
+}
+
+/** What the ledger here has to take over, and from when on a sale there is news. */
+interface CaughtUp {
+  moves: Move[];
+  salesAfter: Date;
+}
+
+/** What happened there since both sides agreed: its sales that are not written down here yet, and whatever else moved the count. */
+async function sinceAgreed(tx: Tx, { provider, connection }: Sync, place: Place, row: StockRow, { count, sales }: Seen): Promise<CaughtUp> {
+  const there = provider.displayName;
+  const common = { variantId: place.variantId, locationId: place.location.locationId, source: provider.id };
+  const moves: Move[] = [];
+  let sold = 0;
+  const fresh = sales.filter((s) => s.at > row.salesAfter);
+  const known = fresh.length
+    ? await tx
+        .select({ id: stockMovements.externalId })
+        .from(stockMovements)
+        .where(and(eq(stockMovements.source, provider.id), inArray(stockMovements.externalId, fresh.map((s) => s.id))))
+    : [];
+  for (const s of fresh) {
+    if (!s.quantity || known.some((k) => k.id === s.id)) continue;
+    sold += s.quantity;
+    moves.push({ ...common, kind: s.quantity < 0 ? 'sold' : 'returned', quantity: s.quantity, externalId: s.id });
+  }
+  // What moved the count there and was no sale.
+  const rest = quantityOf(count) - row.agreed - sold;
+  if (rest && connection.owner === 'outside') moves.push({ ...common, kind: 'adjusted', quantity: rest, reason: `Changed in ${there}` });
+  else if (rest) {
+    const message = `Someone changed the stock of ${place.name} at ${place.location.externalName} in ${there} by ${signed(rest)}. It was changed back, because the stock is kept in OpenJim.`;
+    await note(tx, connection.orgId, 'stock', message, { productId: place.productId });
+  }
+  return { moves, salesAfter: row.salesAfter };
+}
+
+/** The first look. Every sale up to now is in the count already. */
+function firstLook({ provider, connection }: Sync, place: Place, onHand: number, { count, sales }: Seen): CaughtUp {
+  const salesAfter = new Date(Math.max(0, count?.asOf.getTime() ?? 0, ...sales.map((s) => s.at.getTime())));
+  const rest = quantityOf(count) - onHand;
+  if (!rest || connection.owner !== 'outside') return { moves: [], salesAfter };
+  const taken: Move = { variantId: place.variantId, locationId: place.location.locationId, source: provider.id, kind: 'adjusted', quantity: rest, reason: `Taken over from ${provider.displayName}` };
+  return { moves: [taken], salesAfter };
 }
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `−${-n}`);

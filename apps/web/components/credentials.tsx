@@ -6,6 +6,7 @@ import { formatDate, formatDateTime, fullName, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Card, Field, Form, LoadError, Loading, Modal, Select } from '@/app/ui';
+import { oneOf } from './choice';
 import { QrCode } from './qr';
 
 const kinds: Record<CheckinCredential['kind'], string> = { qr: 'App or member page', card_code: 'Card or key tag', nfc: 'NFC tag' };
@@ -15,22 +16,14 @@ export function CredentialsCard({ person }: { person: Person }) {
   const { orgId, timezone } = useStaff();
   const path = { orgId, personId: person.id };
   const [adding, setAdding] = useState(false);
-  const [kind, setKind] = useState<'card_code' | 'nfc'>('card_code');
   const [made, setMade] = useState<CreatedCheckinCredential>();
   const list = useLoad<CheckinCredential[]>(() => api.GET('/v1/orgs/{orgId}/people/{personId}/checkin-credentials', { params: { path } }), [orgId, person.id]);
-  const nfc = kind === 'nfc';
 
   return (
     <Card
       title="Cards, tags and devices"
       actions={
-        <Button
-          small
-          onClick={() => {
-            setKind('card_code');
-            setAdding(true);
-          }}
-        >
+        <Button small onClick={() => setAdding(true)}>
           Add a card or tag
         </Button>
       }
@@ -77,46 +70,15 @@ export function CredentialsCard({ person }: { person: Person }) {
       )}
 
       {adding && (
-        <Modal title={`Add a card or tag for ${person.firstName}`} onClose={() => setAdding(false)}>
-          <Form
-            submit="Add"
-            busy="Adding…"
-            onCancel={() => setAdding(false)}
-            onSubmit={async (form) => {
-              const value = text(form, 'value');
-              const label = text(form, 'label');
-              const result = await api.POST('/v1/orgs/{orgId}/people/{personId}/checkin-credentials', {
-                params: { path },
-                body: { kind, ...(value ? { value } : {}), ...(label ? { label } : {}) },
-              });
-              const message = failure(result, 'Could not add it');
-              if (message) return message;
-              setAdding(false);
-              list.reload();
-              if (result.data?.value) setMade(result.data);
-            }}
-          >
-            <Select label="Kind" value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>
-              <option value="card_code">Card or key tag with a bar code or QR code</option>
-              <option value="nfc">NFC tag or fob</option>
-            </Select>
-            <Field
-              key={kind}
-              label="Number"
-              name="value"
-              autoFocus
-              autoComplete="off"
-              maxLength={128}
-              required={nfc}
-              hint={
-                nfc
-                  ? 'Click here and hold the tag to a reader that types like a keyboard, or type the number. Use the same reader model as at the door: they do not all write numbers the same way.'
-                  : 'Click here and scan the card, or type its number. Leave empty to have a number made up for a card you print yourself.'
-              }
-            />
-            <Field label="Label (optional)" name="label" autoComplete="off" maxLength={60} placeholder="Blue key tag" />
-          </Form>
-        </Modal>
+        <AddCredential
+          person={person}
+          onClose={() => setAdding(false)}
+          onAdded={(created) => {
+            setAdding(false);
+            list.reload();
+            if (created?.value) setMade(created);
+          }}
+        />
       )}
       {made?.value && (
         <Modal title="New card number" onClose={() => setMade(undefined)}>
@@ -133,5 +95,52 @@ export function CredentialsCard({ person }: { person: Person }) {
         </Modal>
       )}
     </Card>
+  );
+}
+
+function AddCredential({ person, onClose, onAdded }: { person: Person; onClose: () => void; onAdded: (created: CreatedCheckinCredential | undefined) => void }) {
+  const { orgId } = useStaff();
+  const path = { orgId, personId: person.id };
+  const [kind, setKind] = useState<'card_code' | 'nfc'>('card_code');
+  const nfc = kind === 'nfc';
+  return (
+    <Modal title={`Add a card or tag for ${person.firstName}`} onClose={onClose}>
+      <Form
+        submit="Add"
+        busy="Adding…"
+        onCancel={onClose}
+        onSubmit={async (form) => {
+          const value = text(form, 'value');
+          const label = text(form, 'label');
+          const result = await api.POST('/v1/orgs/{orgId}/people/{personId}/checkin-credentials', {
+            params: { path },
+            body: { kind, ...(value ? { value } : {}), ...(label ? { label } : {}) },
+          });
+          const message = failure(result, 'Could not add it');
+          if (message) return message;
+          onAdded(result.data);
+        }}
+      >
+        <Select label="Kind" value={kind} onChange={(event) => setKind(oneOf(['card_code', 'nfc'], event.target.value) ?? kind)}>
+          <option value="card_code">Card or key tag with a bar code or QR code</option>
+          <option value="nfc">NFC tag or fob</option>
+        </Select>
+        <Field
+          key={kind}
+          label="Number"
+          name="value"
+          autoFocus
+          autoComplete="off"
+          maxLength={128}
+          required={nfc}
+          hint={
+            nfc
+              ? 'Click here and hold the tag to a reader that types like a keyboard, or type the number. Use the same reader model as at the door: they do not all write numbers the same way.'
+              : 'Click here and scan the card, or type its number. Leave empty to have a number made up for a card you print yourself.'
+          }
+        />
+        <Field label="Label (optional)" name="label" autoComplete="off" maxLength={60} placeholder="Blue key tag" />
+      </Form>
+    </Modal>
   );
 }

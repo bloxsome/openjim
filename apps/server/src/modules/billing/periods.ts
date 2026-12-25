@@ -22,11 +22,11 @@ export const addLocalDays = (anchor: Date, n: number, zone: string): Date => sam
  */
 export function addInterval(anchor: Date, unit: IntervalUnit, n: number, zone: string): Date {
   if (unit === 'week') return addLocalDays(anchor, n * 7, zone);
-  const [year, month, day] = localDate(anchor, zone).split('-').map(Number) as [number, number, number];
-  const index = year * 12 + month - 1 + (unit === 'year' ? n * 12 : n);
+  const local = new Date(localDate(anchor, zone));
+  const index = local.getUTCFullYear() * 12 + local.getUTCMonth() + (unit === 'year' ? n * 12 : n);
   const first = new Date(Date.UTC(Math.floor(index / 12), index % 12, 1));
   const lastDay = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
-  first.setUTCDate(Math.min(day, lastDay));
+  first.setUTCDate(Math.min(local.getUTCDate(), lastDay));
   return sameTimeOn(first.toISOString().slice(0, 10), anchor, zone);
 }
 

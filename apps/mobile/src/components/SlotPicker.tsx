@@ -27,8 +27,6 @@ interface Props {
 
 /** With whom, which day, what time: the free times of one type of appointment. */
 export function SlotPicker({ type, moving, coachUserId, value, onChange, tick }: Props) {
-  const { api } = useSession();
-  const { orgId } = useGym();
   const [coachId, setCoachId] = useState(coachUserId ?? ANY);
   const [locationId, setLocationId] = useState(type.locations[0]?.id ?? '');
   const [page, setPage] = useState(0);
@@ -36,36 +34,13 @@ export function SlotPicker({ type, moving, coachUserId, value, onChange, tick }:
   const place = type.locations.find((l) => l.id === locationId);
   const lastPage = Math.max(0, Math.ceil(type.bookingHorizonDays / WINDOW_DAYS) - 1);
 
-  const query = useQuery(`slots:${type.id}:${coachId}:${locationId}:${page}:${tick}`, () => {
-    const from = Date.now() + page * WINDOW_DAYS * DAY_MS;
-    return unwrap(
-      api.GET('/v1/my/orgs/{orgId}/appointment-types/{typeId}/slots', {
-        params: {
-          path: { orgId, typeId: type.id },
-          query: {
-            from: new Date(from).toISOString(),
-            to: new Date(from + WINDOW_DAYS * DAY_MS).toISOString(),
-            locationId,
-            ...(coachId === ANY ? {} : { coachUserId: coachId }),
-            ...(moving ? { moving } : {}),
-          },
-        },
-      }),
-    );
-  });
+  const query = useFreeSlots({ typeId: type.id, coachId, locationId, page, moving }, tick);
 
   if (!place || type.coaches.length === 0) return <Empty title="No times are open for this yet">Ask at the front desk.</Empty>;
   const zone = place.timezone;
-  // Two coaches can be free at one time; it is then offered once, and the coach chosen below.
-  const days = new Map<string, Map<string, AppointmentSlot[]>>();
-  for (const slot of query.data ?? []) {
-    const key = dayIn(slot.startsAt, zone);
-    const times = days.get(key) ?? new Map<string, AppointmentSlot[]>();
-    times.set(slot.startsAt, [...(times.get(slot.startsAt) ?? []), slot]);
-    days.set(key, times);
-  }
+  const days = byDayAndTime(query.data ?? [], zone);
   const chosenDay = day !== null && days.has(day) ? day : [...days.keys()][0];
-  const times = chosenDay ? days.get(chosenDay)! : new Map<string, AppointmentSlot[]>();
+  const times = (chosenDay ? days.get(chosenDay) : undefined) ?? new Map<string, AppointmentSlot[]>();
   const free = value ? (times.get(value.startsAt) ?? []) : [];
   const nameOf = (userId: string) => type.coaches.find((c) => c.userId === userId)?.name ?? 'Coach';
   const start = <T,>(set: (to: T) => void) => (to: T) => {
@@ -93,35 +68,85 @@ export function SlotPicker({ type, moving, coachUserId, value, onChange, tick }:
       {days.size > 0 ? <Segments label="Day" options={[...days.keys()].map((d) => ({ id: d, name: calendarShort(d) }))} value={chosenDay ?? null} onChange={start(setDay)} /> : null}
       {chosenDay ? (
         <View accessibilityRole="radiogroup" accessibilityLabel={calendarLong(chosenDay)} style={styles.times}>
-          {[...times].map(([startsAt, slots]) => {
-            const selected = value?.startsAt === startsAt;
-            const left = Math.max(...slots.map((s) => s.seatsLeft));
-            return (
-              <Pressable
-                key={startsAt}
-                accessibilityRole="radio"
-                accessibilityLabel={timeIn(startsAt, zone)}
-                accessibilityState={{ selected, checked: selected }}
-                aria-checked={selected}
-                onPress={() => onChange(slots[0]!)}
-                style={({ pressed }) => [styles.time, selected && styles.selected, pressed && styles.pressed]}
-              >
-                <Text style={[styles.timeText, selected && styles.selectedText]}>{timeIn(startsAt, zone)}</Text>
-                {type.capacity > 1 ? <Text style={[styles.left, selected && styles.selectedText]}>{left === 1 ? '1 place' : `${left} places`}</Text> : null}
-              </Pressable>
-            );
-          })}
+          {[...times].map(([startsAt, slots]) => (
+            <Time
+              key={startsAt}
+              time={timeIn(startsAt, zone)}
+              places={type.capacity > 1 ? Math.max(...slots.map((s) => s.seatsLeft)) : null}
+              selected={value?.startsAt === startsAt}
+              onPress={() => onChange(slots[0]!)}
+            />
+          ))}
         </View>
       ) : null}
       {value && free.length > 1 ? (
         <Segments label="Coach at this time" options={free.map((s) => ({ id: s.coachUserId, name: nameOf(s.coachUserId) }))} value={value.coachUserId} onChange={(id) => onChange(free.find((s) => s.coachUserId === id) ?? null)} />
       ) : null}
-      {lastPage > 0 ? (
-        <View style={styles.pages}>
-          <Button label="Earlier days" variant="link" disabled={page === 0} onPress={() => turn(page - 1)} />
-          <Button label="Later days" variant="link" disabled={page >= lastPage} onPress={() => turn(page + 1)} />
-        </View>
-      ) : null}
+      <Pages page={page} last={lastPage} onTurn={turn} />
+    </View>
+  );
+}
+
+/** The free times of one page of days, asked for again when anything in `wanted` or `tick` changes. */
+function useFreeSlots(wanted: { typeId: string; coachId: string; locationId: string; page: number; moving: string | undefined }, tick: number) {
+  const { api } = useSession();
+  const { orgId } = useGym();
+  const { typeId, coachId, locationId, page, moving } = wanted;
+  return useQuery(`slots:${typeId}:${coachId}:${locationId}:${page}:${tick}`, () => {
+    const from = Date.now() + page * WINDOW_DAYS * DAY_MS;
+    return unwrap(
+      api.GET('/v1/my/orgs/{orgId}/appointment-types/{typeId}/slots', {
+        params: {
+          path: { orgId, typeId },
+          query: {
+            from: new Date(from).toISOString(),
+            to: new Date(from + WINDOW_DAYS * DAY_MS).toISOString(),
+            locationId,
+            ...(coachId === ANY ? {} : { coachUserId: coachId }),
+            ...(moving ? { moving } : {}),
+          },
+        },
+      }),
+    );
+  });
+}
+
+/** The free slots by calendar day in the zone, then by start. Two coaches can be free at one time; it is then offered once, and the coach chosen below. */
+function byDayAndTime(slots: AppointmentSlot[], zone: string): Map<string, Map<string, AppointmentSlot[]>> {
+  const days = new Map<string, Map<string, AppointmentSlot[]>>();
+  for (const slot of slots) {
+    const key = dayIn(slot.startsAt, zone);
+    const times = days.get(key) ?? new Map<string, AppointmentSlot[]>();
+    times.set(slot.startsAt, [...(times.get(slot.startsAt) ?? []), slot]);
+    days.set(key, times);
+  }
+  return days;
+}
+
+/** One time of the chosen day. `places` is how many are left, or null where there is only ever one. */
+function Time({ time, places, selected, onPress }: { time: string; places: number | null; selected: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityLabel={time}
+      accessibilityState={{ selected, checked: selected }}
+      aria-checked={selected}
+      onPress={onPress}
+      style={({ pressed }) => [styles.time, selected && styles.selected, pressed && styles.pressed]}
+    >
+      <Text style={[styles.timeText, selected && styles.selectedText]}>{time}</Text>
+      {places === null ? null : <Text style={[styles.left, selected && styles.selectedText]}>{places === 1 ? '1 place' : `${places} places`}</Text>}
+    </Pressable>
+  );
+}
+
+/** To the days before and after those shown, where the booking horizon reaches past one page. */
+function Pages({ page, last, onTurn }: { page: number; last: number; onTurn: (to: number) => void }) {
+  if (last === 0) return null;
+  return (
+    <View style={styles.pages}>
+      <Button label="Earlier days" variant="link" disabled={page === 0} onPress={() => onTurn(page - 1)} />
+      <Button label="Later days" variant="link" disabled={page >= last} onPress={() => onTurn(page + 1)} />
     </View>
   );
 }

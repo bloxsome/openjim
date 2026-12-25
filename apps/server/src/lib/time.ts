@@ -6,7 +6,9 @@
  * cannot silently pick up the server's own time zone.
  */
 
-const DAY_MS = 86_400_000;
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
@@ -52,9 +54,8 @@ export function zoneOffsetMs(instantMs: number, zone: string): number {
  * - a time the clocks show twice (fall back) resolves to the first occurrence.
  */
 export function zonedTimeToUtc(date: string, time: string, zone: string): Date {
-  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
   const [hour, minute] = time.split(':').map(Number) as [number, number];
-  const local = Date.UTC(year, month - 1, day, hour, minute);
+  const local = dateToUtcMs(date) + hour * HOUR_MS + minute * MINUTE_MS;
 
   // Offsets never exceed a day, so these two probes sit on either side of any
   // transition that could affect this reading.

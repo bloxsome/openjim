@@ -4,7 +4,7 @@ import { locations, stocktakeCounts, stocktakes, users } from '../../db/schema.j
 import { conflict, notFound } from '../../lib/errors.js';
 import { isUniqueViolation } from '../../lib/pg.js';
 import { assertLocation } from '../schedule.service.js';
-import { itemName, lockVariants, moveStock, stockOnHand } from './stock.js';
+import { itemName, lockVariants, moveStock, stockOnHand, type Who } from './stock.js';
 
 export async function listStocktakes(tx: Tx, where?: SQL) {
   const rows = await tx
@@ -41,7 +41,7 @@ export async function stocktakeDetail(tx: Tx, stocktakeId: string) {
   return { ...stocktake, counts };
 }
 
-export async function startStocktake(tx: Tx, orgId: string, userId: string, locationId: string): Promise<string> {
+export async function startStocktake(tx: Tx, { orgId, userId }: Who, locationId: string): Promise<string> {
   await assertLocation(tx, locationId);
   try {
     const [stocktake] = await tx.insert(stocktakes).values({ orgId, locationId, startedByUserId: userId }).returning();
@@ -60,7 +60,7 @@ async function lockOpen(tx: Tx, stocktakeId: string) {
 }
 
 /** Write down how many there are, next to what the ledger says at this moment. Selling can go on: only the difference counts. */
-export async function count(tx: Tx, orgId: string, userId: string, stocktakeId: string, variantId: string, counted: number | null): Promise<void> {
+export async function count(tx: Tx, { orgId, userId }: Who, stocktakeId: string, variantId: string, counted: number | null): Promise<void> {
   const { locationId } = await lockOpen(tx, stocktakeId);
   const [row] = await lockVariants(tx, [variantId]);
   if (!row) throw notFound('Product not found');
@@ -78,7 +78,7 @@ export async function count(tx: Tx, orgId: string, userId: string, stocktakeId: 
 }
 
 /** Correct the ledger by what the counts differed from it, or drop the counts. What was not counted stays as it is. */
-export async function endStocktake(tx: Tx, orgId: string, userId: string, stocktakeId: string, status: 'finished' | 'canceled', now: Date): Promise<void> {
+export async function endStocktake(tx: Tx, { orgId, userId }: Who, stocktakeId: string, status: 'finished' | 'canceled', now: Date): Promise<void> {
   const { locationId } = await lockOpen(tx, stocktakeId);
   await tx.update(stocktakes).set({ status, finishedAt: now, finishedByUserId: userId }).where(eq(stocktakes.id, stocktakeId));
   if (status === 'canceled') return;

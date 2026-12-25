@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { errorCode, type ApiResult, type AppointmentClient, type Body, failure, type SeriesDate } from '@/lib/api';
 import { addDays, formatDayTime } from '@/lib/format';
 import { Button, Checkbox, ErrorNote, Field, Form, Notice, Select } from '@/app/ui';
+import { oneOf } from './choice';
 
 type Series = NonNullable<AppointmentClient['series']>;
 
@@ -43,7 +44,7 @@ export function RepeatFields({ value, date, onChange }: { value: Repetition; dat
       </Select>
       {value.everyWeeks > 0 && (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Select label="Ends" value={value.ends} onChange={(event) => onChange({ ...value, ends: event.target.value as Repetition['ends'] })}>
+          <Select label="Ends" value={value.ends} onChange={(event) => onChange({ ...value, ends: oneOf(['times', 'until'], event.target.value) ?? value.ends })}>
             <option value="times">After a number of times</option>
             <option value="until">On a date</option>
           </Select>
@@ -69,11 +70,12 @@ export function RepeatFields({ value, date, onChange }: { value: Repetition; dat
 
 // Which of them ----------------------------------------------------------------------
 
-export type Scope = 'one' | 'following' | 'all';
+const SCOPES = ['one', 'following', 'all'] as const;
+export type Scope = (typeof SCOPES)[number];
 
 export function ScopeField({ value, onChange }: { value: Scope; onChange: (scope: Scope) => void }) {
   return (
-    <Select label="Which ones" value={value} onChange={(event) => onChange(event.target.value as Scope)}>
+    <Select label="Which ones" value={value} onChange={(event) => onChange(oneOf(SCOPES, event.target.value) ?? value)}>
       <option value="one">Only this one</option>
       <option value="following">This and the following</option>
       <option value="all">All that are still to come</option>

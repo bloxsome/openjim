@@ -395,6 +395,12 @@ const TEMPLATES: SystemTemplate[] = [
 
 export const SYSTEM_TEMPLATES: ReadonlyMap<string, SystemTemplate> = new Map(TEMPLATES.map((t) => [t.key, t]));
 
+/** The built-in messages a gym sees and can edit: all but those about a person's account. */
+export const GYM_TEMPLATES: readonly SystemTemplate[] = [...SYSTEM_TEMPLATES.values()].filter((t) => !t.account);
+
+/** Merge fields a gym's text may use: the common ones, and those of the built-in message it is the text of. */
+export const fieldsOf = (key: string | undefined): MergeField[] => [...COMMON_FIELDS, ...(GYM_TEMPLATES.find((t) => t.key === key)?.fields ?? [])];
+
 /** A built-in message as a gym words it. A stored text that breaks the rule for private fields is not used. */
 export function wordingOf(t: SystemTemplate, row: { subject: string | null; body: string } | undefined): { subject: string | null; body: string } {
   const own = { subject: row?.subject ?? t.subject ?? null, body: row?.body ?? t.body };

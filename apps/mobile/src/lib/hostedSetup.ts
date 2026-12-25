@@ -98,7 +98,7 @@ export function loadHostedSetup(): Promise<void> {
 
 async function forget() {
   set({ pending: null });
-  await storage.remove(KEY).catch(() => undefined);
+  await storage.remove(KEY).catch(() => {});
 }
 
 /** Remember that the member is leaving for the provider's page. Resolves once it is stored. */
@@ -106,7 +106,7 @@ export async function beginHostedSetup(pending: Omit<Pending, 'startedAt'>): Pro
   await loadHostedSetup();
   restored = false;
   set({ pending: { ...pending, startedAt: Date.now() }, outcome: null });
-  await storage.set(KEY, JSON.stringify(state.pending)).catch(() => undefined);
+  await storage.set(KEY, JSON.stringify(state.pending)).catch(() => {});
 }
 
 /** The member gave up waiting, or the provider's page could not be opened. */
@@ -167,7 +167,7 @@ async function finish(api: ApiClient, who: { userId: string; orgId: string }, hi
  */
 export function finishHostedSetup(api: ApiClient, who: { userId: string; orgId: string }, hint: ReturnHint): Promise<SetupOutcome | null> {
   const next = queue.then(() => finish(api, who, hint));
-  queue = next.catch(() => undefined);
+  queue = next.catch(() => {});
   return next;
 }
 

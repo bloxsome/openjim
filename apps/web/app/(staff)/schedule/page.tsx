@@ -3,31 +3,16 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, failure, type Body, type ClassSeries, type ClassSession, type Location } from '@/lib/api';
-import { ClassTypesCard, ClassTypeSelect } from '@/components/class-types';
-import { chosenCoaches, CoachFields, coachNames, CoachState, needsAttention } from '@/components/coaches';
-import { LocationSelect, ProgramSelect } from '@/components/schedule';
+import { api, type ClassSeries, type ClassSession, type Location } from '@/lib/api';
+import { ClassTypesCard } from '@/components/class-types';
+import { coachNames, CoachState, needsAttention } from '@/components/coaches';
 import { Marker, phaseOf } from '@/components/today';
 import { usePrograms } from '@/components/workouts';
-import {
-  addDays,
-  dayKey,
-  formatCalendarDate,
-  formatLocalTime,
-  formatTime,
-  text,
-  timeKey,
-  todayIn,
-  weekStart,
-  WEEKDAYS,
-  WEEKDAYS_SHORT,
-  wholeNumber,
-  zoneNote,
-  zonedToInstant,
-} from '@/lib/format';
+import { addDays, dayKey, formatCalendarDate, formatLocalTime, formatTime, todayIn, weekStart, WEEKDAYS_SHORT, zoneNote } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Button, Capacity, Card, Checkbox, EmptyState, ErrorNote, Field, Form, LinkButton, Loading, Modal, Notice, PageHeader, Select, Table, Tabs, Td, Textarea, Th } from '../../ui';
+import { Badge, Button, Capacity, Card, Checkbox, EmptyState, ErrorNote, LinkButton, Loading, Modal, Notice, PageHeader, Select, Table, Tabs, Td, Th } from '../../ui';
+import { SeriesEditForm, SeriesForm, SessionForm } from './forms';
 
 const TABS = [
   { id: 'week', label: 'Week' },
@@ -276,59 +261,7 @@ function WeekView({ locations, refresh }: { locations: Location[]; refresh: numb
             const list = shown(day);
             const isToday = day === today;
             if (list.length === 0 && !(isToday && !filtered)) return null;
-            return (
-              <section key={day} id={`day-${day}`} aria-label={formatCalendarDate(day)} className="scroll-mt-20">
-                <h3 className={`mb-1 flex items-center gap-2 font-display text-base ${day < today ? 'text-muted' : ''}`}>
-                  {formatCalendarDate(day)} {isToday && <Marker>Today</Marker>}
-                </h3>
-                {list.length === 0 ? (
-                  <p className="border-t border-border-strong py-2.5 text-sm text-muted">No classes today.</p>
-                ) : (
-                  <Table
-                    caption={`Classes on ${formatCalendarDate(day)}`}
-                    head={
-                      <>
-                        <Th className="w-48">Time</Th>
-                        <Th>Class</Th>
-                        {severalPlaces && <Th className="hidden w-40 sm:table-cell">Location</Th>}
-                        <Th className="w-56">Coach</Th>
-                        <Th className="w-56">Booked</Th>
-                      </>
-                    }
-                  >
-                    {list.map((s) => {
-                      const location = places.get(s.locationId);
-                      const zone = s.timezone;
-                      const canceled = s.status === 'canceled';
-                      const phase = phaseOf(s, now);
-                      return (
-                        <tr key={s.id} className={canceled || phase === 'over' ? 'text-muted' : ''}>
-                          <Td className="whitespace-nowrap">
-                            {formatTime(s.startsAt, zone)} – {formatTime(s.endsAt, zone)}
-                            <span className="text-xs text-muted">{zoneNote(s.startsAt, zone)}</span>
-                          </Td>
-                          <Td>
-                            <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${canceled ? 'line-through' : phase === 'over' ? '' : 'text-brand-ink'}`}>
-                              {s.name}
-                            </Link>{' '}
-                            {canceled && <Badge tone="bad">Canceled</Badge>}
-                            {!s.seriesId && !canceled && <Badge>One-off</Badge>} {!canceled && phase === 'now' && <Marker>Now</Marker>}
-                            {s === next && <Marker quiet>Next</Marker>}
-                            {s.classType && <span className="block text-xs text-muted">{s.classType.name}</span>}
-                            {severalPlaces && <span className="block text-xs text-muted sm:hidden">{location?.name}</span>}
-                          </Td>
-                          {severalPlaces && <Td className="hidden sm:table-cell">{location?.name ?? '—'}</Td>}
-                          <Td>
-                            <CoachState session={s} />
-                          </Td>
-                          <Td>{canceled ? '' : <Capacity booked={s.bookedCount} capacity={s.capacity} waitlist={s.waitlistCount} />}</Td>
-                        </tr>
-                      );
-                    })}
-                  </Table>
-                )}
-              </section>
-            );
+            return <DayClasses key={day} day={day} sessions={list} today={today} now={now} next={next} places={places} />;
           })}
         </div>
       )}
@@ -336,7 +269,63 @@ function WeekView({ locations, refresh }: { locations: Location[]; refresh: numb
   );
 }
 
-// Recurring classes -------------------------------------------------------------------
+/** The classes of one day. `next` is the class that starts next, when that is today. */
+function DayClasses({ day, sessions, today, now, next, places }: { day: string; sessions: ClassSession[]; today: string; now: number; next: ClassSession | undefined; places: Map<string, Location> }) {
+  const severalPlaces = places.size > 1;
+  return (
+    <section id={`day-${day}`} aria-label={formatCalendarDate(day)} className="scroll-mt-20">
+      <h3 className={`font-display mb-1 flex items-center gap-2 text-base ${day < today ? 'text-muted' : ''}`}>
+        {formatCalendarDate(day)} {day === today && <Marker>Today</Marker>}
+      </h3>
+      {sessions.length === 0 ? (
+        <p className="border-t border-border-strong py-2.5 text-sm text-muted">No classes today.</p>
+      ) : (
+        <Table
+          caption={`Classes on ${formatCalendarDate(day)}`}
+          head={
+            <>
+              <Th className="w-48">Time</Th>
+              <Th>Class</Th>
+              {severalPlaces && <Th className="hidden w-40 sm:table-cell">Location</Th>}
+              <Th className="w-56">Coach</Th>
+              <Th className="w-56">Booked</Th>
+            </>
+          }
+        >
+          {sessions.map((s) => {
+            const location = places.get(s.locationId);
+            const zone = s.timezone;
+            const canceled = s.status === 'canceled';
+            const phase = phaseOf(s, now);
+            return (
+              <tr key={s.id} className={canceled || phase === 'over' ? 'text-muted' : ''}>
+                <Td className="whitespace-nowrap">
+                  {formatTime(s.startsAt, zone)} – {formatTime(s.endsAt, zone)}
+                  <span className="text-xs text-muted">{zoneNote(s.startsAt, zone)}</span>
+                </Td>
+                <Td>
+                  <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${canceled ? 'line-through' : phase === 'over' ? '' : 'text-brand-ink'}`}>
+                    {s.name}
+                  </Link>{' '}
+                  {canceled && <Badge tone="bad">Canceled</Badge>}
+                  {!s.seriesId && !canceled && <Badge>One-off</Badge>} {!canceled && phase === 'now' && <Marker>Now</Marker>}
+                  {s === next && <Marker quiet>Next</Marker>}
+                  {s.classType && <span className="block text-xs text-muted">{s.classType.name}</span>}
+                  {severalPlaces && <span className="block text-xs text-muted sm:hidden">{location?.name}</span>}
+                </Td>
+                {severalPlaces && <Td className="hidden sm:table-cell">{location?.name ?? '—'}</Td>}
+                <Td>
+                  <CoachState session={s} />
+                </Td>
+                <Td>{canceled ? '' : <Capacity booked={s.bookedCount} capacity={s.capacity} waitlist={s.waitlistCount} />}</Td>
+              </tr>
+            );
+          })}
+        </Table>
+      )}
+    </section>
+  );
+}
 
 function SeriesList({ locations, refresh }: { locations: Location[]; refresh: number }) {
   const { orgId, can } = useStaff();
@@ -412,247 +401,5 @@ function SeriesList({ locations, refresh }: { locations: Location[]; refresh: nu
         </Modal>
       )}
     </Card>
-  );
-}
-
-function SeriesEditForm({ series, onCancel, onDone }: { series: ClassSeries; onCancel: () => void; onDone: () => void }) {
-  const { orgId } = useStaff();
-  const [active, setActive] = useState(series.active);
-  const [endsOn, setEndsOn] = useState(series.endsOn ?? '');
-  const pausing = series.active && !active;
-  const shortening = endsOn !== '' && (series.endsOn === null || endsOn < series.endsOn);
-  return (
-    <Form
-      submit="Save changes"
-      onCancel={onCancel}
-      onSubmit={async (form) => {
-        const capacity = wholeNumber(form, 'capacity');
-        if (capacity === null || Number.isNaN(capacity) || capacity < 1) return 'Capacity must be a whole number of at least 1.';
-        if (endsOn && endsOn < series.startsOn) return 'The end date cannot be before the start date.';
-        if ((pausing || shortening) && form.get('confirmCancel') !== 'on') return 'Tick the box to confirm that upcoming sessions will be canceled.';
-        const type = form.has('classTypeId') ? { classTypeId: text(form, 'classTypeId') ?? null } : {};
-        const program = form.has('programId') ? { programId: text(form, 'programId') ?? null } : {};
-        const result = await api.PATCH('/v1/orgs/{orgId}/class-series/{seriesId}', {
-          params: { path: { orgId, seriesId: series.id } },
-          body: { name: text(form, 'name') ?? '', capacity, endsOn: endsOn || null, active, ...chosenCoaches(form), ...type, ...program },
-        });
-        const message = failure(result, 'Could not save the class');
-        if (message) return message;
-        onDone();
-      }}
-    >
-      <Field label="Name" name="name" required maxLength={120} defaultValue={series.name} />
-      <Field
-        label="Capacity"
-        name="capacity"
-        type="number"
-        min={1}
-        max={1000}
-        required
-        defaultValue={series.capacity}
-        hint="Name, capacity, coaches and type also change on sessions that have not started. Those with a substitute keep them."
-      />
-      <CoachFields
-        current={series.coaches}
-        question={() => ({
-          key: series.id,
-          ask: () => api.GET('/v1/orgs/{orgId}/class-series/{seriesId}/coach-candidates', { params: { path: { orgId, seriesId: series.id } } }),
-        })}
-      />
-      <ClassTypeSelect current={series.classType} />
-      <ProgramSelect defaultValue={series.programId} />
-      <Field
-        label="End date (optional)"
-        type="date"
-        min={series.startsOn}
-        value={endsOn}
-        onChange={(event) => setEndsOn(event.target.value)}
-        hint="Leave empty to keep the class running."
-      />
-      <Checkbox
-        checked={active}
-        onChange={(event) => setActive(event.target.checked)}
-        label="Active"
-        hint="Untick to deactivate: the class stops appearing on the schedule."
-      />
-      {(pausing || shortening) && (
-        <div className="space-y-2 rounded-md border border-warning/35 bg-warning-soft p-3 text-warning">
-          <p className="text-sm">
-            {pausing
-              ? 'Deactivating cancels every upcoming session of this class.'
-              : 'Ending the class cancels its sessions after the end date.'}{' '}
-            Their bookings are canceled and credits returned. Canceled sessions do not come back if you extend or reactivate the class later.
-          </p>
-          <Checkbox name="confirmCancel" label="Cancel those sessions" />
-        </div>
-      )}
-      <p className="text-xs text-muted">Days, start time and location cannot be changed here; end this class and create a new one instead.</p>
-    </Form>
-  );
-}
-
-/** Who could coach a class that does not exist yet. */
-const askCoaches = (orgId: string, body: Body<'/v1/orgs/{orgId}/coach-candidates', 'post'>) => ({
-  key: JSON.stringify(body),
-  ask: () => api.POST('/v1/orgs/{orgId}/coach-candidates', { params: { path: { orgId } }, body }),
-});
-
-function SeriesForm({ locations, onCancel, onDone }: { locations: Location[]; onCancel: () => void; onDone: () => void }) {
-  const { orgId } = useStaff();
-  const [locationId, setLocationId] = useState(locations[0]!.id);
-  const zone = locations.find((l) => l.id === locationId)?.timezone;
-  return (
-    <Form
-      submit="Create class"
-      busy="Creating…"
-      onCancel={onCancel}
-      onSubmit={async (form) => {
-        const weekdays = form.getAll('weekdays').map(Number);
-        if (weekdays.length === 0) return 'Choose at least one day of the week.';
-        const duration = wholeNumber(form, 'durationMinutes');
-        if (duration === null || Number.isNaN(duration) || duration < 5 || duration > 600) return 'Duration must be between 5 and 600 minutes.';
-        const capacity = wholeNumber(form, 'capacity');
-        if (capacity === null || Number.isNaN(capacity) || capacity < 1) return 'Capacity must be a whole number of at least 1.';
-        const startsOn = text(form, 'startsOn');
-        const startTime = text(form, 'startTime');
-        if (!startsOn || !startTime) return 'Choose a start date and a start time.';
-        const endsOn = text(form, 'endsOn');
-        if (endsOn && endsOn < startsOn) return 'The end date cannot be before the start date.';
-        const description = text(form, 'description');
-        const { coachUserId, assistantUserIds } = chosenCoaches(form);
-        const classTypeId = text(form, 'classTypeId');
-        const programId = text(form, 'programId');
-        const result = await api.POST('/v1/orgs/{orgId}/class-series', {
-          params: { path: { orgId } },
-          body: {
-            locationId,
-            name: text(form, 'name') ?? '',
-            weekdays,
-            startTime: startTime.slice(0, 5),
-            durationMinutes: duration,
-            capacity,
-            startsOn,
-            ...(endsOn ? { endsOn } : {}),
-            ...(description ? { description } : {}),
-            ...(coachUserId ? { coachUserId } : {}),
-            assistantUserIds,
-            ...(classTypeId ? { classTypeId } : {}),
-            ...(programId ? { programId } : {}),
-          },
-        });
-        const message = failure(result, 'Could not create the class');
-        if (message) return message;
-        onDone();
-      }}
-    >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Class name" name="name" required maxLength={120} placeholder="e.g. Morning strength" />
-        <LocationSelect locations={locations} value={locationId} onChange={setLocationId} />
-      </div>
-      <fieldset>
-        <legend className="text-sm font-semibold">Days of the week</legend>
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
-          {[1, 2, 3, 4, 5, 6, 0].map((d) => (
-            <label key={d} className="flex items-center gap-1.5 text-sm coarse:min-h-11">
-              <input type="checkbox" name="weekdays" value={d} className="h-4.5 w-4.5 accent-(--oj-brand)" />
-              {WEEKDAYS[d]}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Start time" name="startTime" type="time" required defaultValue="18:00" />
-        <Field label="Duration (minutes)" name="durationMinutes" type="number" min={5} max={600} required defaultValue={60} />
-        <Field label="Capacity" name="capacity" type="number" min={1} max={1000} required defaultValue={12} />
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="First day" name="startsOn" type="date" required defaultValue={todayIn(zone)} />
-        <Field label="Last day (optional)" name="endsOn" type="date" hint="Leave empty to run until you end it" />
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <ClassTypeSelect />
-        <ProgramSelect />
-      </div>
-      <CoachFields
-        question={(form) => {
-          const weekdays = form.getAll('weekdays').map(Number);
-          const [startTime, startsOn, durationMinutes] = [text(form, 'startTime'), text(form, 'startsOn'), Number(form.get('durationMinutes'))];
-          if (!weekdays.length || !startTime || !startsOn || !(durationMinutes >= 5 && durationMinutes <= 600)) return null;
-          return askCoaches(orgId, {
-            locationId,
-            classTypeId: text(form, 'classTypeId') ?? null,
-            durationMinutes,
-            series: { weekdays, startTime: startTime.slice(0, 5), startsOn, endsOn: text(form, 'endsOn') ?? null },
-          });
-        }}
-      />
-      <Textarea label="Description (optional)" name="description" rows={2} maxLength={2000} />
-      <p className="text-xs text-muted">Sessions for the next four weeks are added to the schedule straight away, and the window is kept filled daily.</p>
-    </Form>
-  );
-}
-
-function SessionForm({ locations, onCancel, onDone }: { locations: Location[]; onCancel: () => void; onDone: () => void }) {
-  const { orgId } = useStaff();
-  const [locationId, setLocationId] = useState(locations[0]!.id);
-  const zone = locations.find((l) => l.id === locationId)!.timezone;
-  const inAnHour = new Date(Date.now() + 3_600_000);
-  return (
-    <Form
-      submit="Create session"
-      busy="Creating…"
-      onCancel={onCancel}
-      onSubmit={async (form) => {
-        const date = text(form, 'date');
-        const time = text(form, 'time');
-        if (!date || !time) return 'Choose a date and a start time.';
-        const duration = wholeNumber(form, 'durationMinutes');
-        if (duration === null || Number.isNaN(duration) || duration < 5 || duration > 600) return 'Duration must be between 5 and 600 minutes.';
-        const capacity = wholeNumber(form, 'capacity');
-        if (capacity === null || Number.isNaN(capacity) || capacity < 1) return 'Capacity must be a whole number of at least 1.';
-        const { coachUserId, assistantUserIds } = chosenCoaches(form);
-        const classTypeId = text(form, 'classTypeId');
-        const result = await api.POST('/v1/orgs/{orgId}/class-sessions', {
-          params: { path: { orgId } },
-          body: {
-            locationId,
-            name: text(form, 'name') ?? '',
-            startsAt: zonedToInstant(date, time.slice(0, 5), zone).toISOString(),
-            durationMinutes: duration,
-            capacity,
-            ...(coachUserId ? { coachUserId } : {}),
-            assistantUserIds,
-            ...(classTypeId ? { classTypeId } : {}),
-          },
-        });
-        const message = failure(result, 'Could not create the session');
-        if (message) return message;
-        onDone();
-      }}
-    >
-      <Field label="Session name" name="name" required maxLength={120} placeholder="e.g. Saturday workshop" />
-      <LocationSelect locations={locations} value={locationId} onChange={setLocationId} />
-      <div key={zone} className="grid gap-4 sm:grid-cols-2">
-        <Field label="Date" name="date" type="date" required defaultValue={dayKey(inAnHour, zone)} />
-        <Field label="Start time" name="time" type="time" required defaultValue={timeKey(inAnHour, zone)} />
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Duration (minutes)" name="durationMinutes" type="number" min={5} max={600} required defaultValue={60} />
-        <Field label="Capacity" name="capacity" type="number" min={1} max={1000} required defaultValue={12} />
-      </div>
-      <ClassTypeSelect />
-      <CoachFields
-        question={(form) => {
-          const [date, time, durationMinutes] = [text(form, 'date'), text(form, 'time'), Number(form.get('durationMinutes'))];
-          if (!date || !time || !(durationMinutes >= 5 && durationMinutes <= 600)) return null;
-          return askCoaches(orgId, {
-            locationId,
-            classTypeId: text(form, 'classTypeId') ?? null,
-            durationMinutes,
-            startsAt: zonedToInstant(date, time.slice(0, 5), zone).toISOString(),
-          });
-        }}
-      />
-    </Form>
   );
 }

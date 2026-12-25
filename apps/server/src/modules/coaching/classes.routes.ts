@@ -34,11 +34,15 @@ const followingSessions = (tx: Tx, seriesId: string, after: Date) =>
 
 const viewer = (ctx: OrgContext) => ({ userId: ctx.user.id, manager: ctx.permissions.has('schedule.manage') });
 
-export const classCoachRoutes =
-  ({ db, auth, config }: AppDeps): FastifyPluginAsyncZod =>
-  async (app) => {
-    // Assigning --------------------------------------------------------------
+const coverView = async (tx: Tx, ctx: OrgContext, id: string) => {
+  const [cover] = await listCover(tx, viewer(ctx), { id });
+  if (!cover) throw notFound('Request for cover not found');
+  return cover;
+};
 
+const assigningRoutes =
+  ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
     app.get(
       '/orgs/:orgId/class-sessions/:sessionId/coach-candidates',
       {
@@ -139,15 +143,11 @@ export const classCoachRoutes =
         });
       },
     );
+  };
 
-    // Cover ------------------------------------------------------------------
-
-    const coverView = async (tx: Tx, ctx: OrgContext, id: string) => {
-      const [cover] = await listCover(tx, viewer(ctx), { id });
-      if (!cover) throw notFound('Request for cover not found');
-      return cover;
-    };
-
+const coverRoutes =
+  ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
     app.post(
       '/orgs/:orgId/class-sessions/:sessionId/cover',
       {
@@ -215,9 +215,11 @@ export const classCoachRoutes =
     coverAction('accept', 'Take the class. Refused with `cover_taken` (409) when someone else was first', (tx, id, by, now) => acceptCover(tx, id, by.userId, now));
     coverAction('decline', 'Say that I cannot take the class', (tx, id, by, now) => declineCover(tx, id, by.userId, now));
     coverAction('cancel', 'Stop looking for cover; the coach keeps the class', cancelCover);
+  };
 
-    // My classes -------------------------------------------------------------
-
+const myClassRoutes =
+  ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
     app.get(
       '/orgs/:orgId/coaching/classes',
       {
@@ -258,9 +260,11 @@ export const classCoachRoutes =
         });
       },
     );
+  };
 
-    // Calendar feed ----------------------------------------------------------
-
+const calendarFeedRoutes =
+  ({ db, auth, config }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
     app.get(
       '/orgs/:orgId/coaching/calendar-feed',
       {
@@ -359,4 +363,13 @@ export const classCoachRoutes =
         return reply.type('text/calendar; charset=utf-8').header('cache-control', 'private, max-age=300').send(calendar);
       },
     );
+  };
+
+export const classCoachRoutes =
+  (deps: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    await app.register(assigningRoutes(deps));
+    await app.register(coverRoutes(deps));
+    await app.register(myClassRoutes(deps));
+    await app.register(calendarFeedRoutes(deps));
   };

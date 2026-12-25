@@ -1,15 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { addDays, localDate, zonedTimeToUtc } from '../../lib/time.js';
-import { startHarness, type Harness } from '../../test/harness.js';
+import { harnessForFile } from '../../test/harness.js';
 import { figuresOf, reportingGym, table, type Report, type ReportingGym } from '../../test/reporting.js';
 import { trainingGym } from '../../test/training.js';
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(() => h.close());
+const h = harnessForFile();
 
 const minutes = (iso: string, n: number) => new Date(Date.parse(iso) + n * 60_000).toISOString();
 

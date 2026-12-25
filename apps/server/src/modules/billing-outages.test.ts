@@ -1,16 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { FAKE_METHODS, type PaymentEvent, type RefundResult } from '@openjim/provider-kit';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addMemberWithAccount, registerOwner, startHarness, type Actor, type Harness } from '../test/harness.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { addMemberWithAccount, registerOwner, harnessForFile, type Actor } from '../test/harness.js';
 import { losingTheAnswerOf } from '../test/outages.js';
 
 /** What billing does when the provider, the network or the timing is not on its side. */
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(() => h.close());
+const h = harnessForFile();
 beforeEach(() => void h.errors.splice(0));
 
 type Json = Record<string, any>;
@@ -67,6 +63,73 @@ const deliver = (events: PaymentEvent[]) => {
     payload: signed.rawBody,
   });
 };
+
+describe('a bank debit or a refund whose webhook never came', () => {
+  const ask = (days: number) => h.runJob('billing.pending', later(days * DAY));
+  /** A membership that began on a bank debit which is still on its way. */
+  const onDebit = async () => {
+    const gym = await gymWithMember();
+    const plan = (await call(gym.owner, 'POST', `${gym.org}/plans`, { name: 'Unlimited', kind: 'recurring', priceAmount: 15000, intervalUnit: 'month' })).json();
+    const bank = await saveMethod(gym.mia, FAKE_METHODS.pending);
+    const sold = await call(gym.mia, 'POST', `${gym.my}/subscriptions`, { requestId: randomUUID(), planId: plan.id, payment: { type: 'method', paymentMethodId: bank.id } });
+    const { id: subscriptionId } = sold.json().subscription;
+    const state = async () =>
+      (await rows('select i.status as invoice, p.status as payment, p.provider_payment_id as id, s.status as membership from payments p join invoices i on i.id = p.invoice_id join subscriptions s on s.id = i.subscription_id where s.id = $1', [subscriptionId]))[0]!;
+    return { ...gym, state, providerPaymentId: (await state()).id as string };
+  };
+
+  it('is settled by asking the provider, once it has been a day', async () => {
+    const m = await onDebit();
+    h.fake.settlePayment(m.providerPaymentId, 'succeeded');
+    await ask(0.9);
+    expect(await m.state()).toMatchObject({ invoice: 'open', payment: 'pending' });
+    // Two workers at once, and the webhook after all.
+    await Promise.all([ask(1.1), ask(1.1)]);
+    await deliver([{ type: 'payment.succeeded', providerPaymentId: m.providerPaymentId, amount: { amount: 15000, currency: 'USD' }, metadata: {} }]);
+    expect(await m.state()).toMatchObject({ invoice: 'paid', payment: 'succeeded', membership: 'active' });
+    expect(await eventsOf(m.owner.orgId, 'invoice.paid')).toHaveLength(1);
+    expect(h.errors).toEqual([]);
+  });
+
+  it('ends the membership that began on it when it bounced, and leaves one that is still on its way', async () => {
+    const [bounced, waiting] = [await onDebit(), await onDebit()];
+    h.fake.settlePayment(bounced.providerPaymentId, 'failed');
+    await ask(2);
+    expect(await bounced.state()).toMatchObject({ invoice: 'void', payment: 'failed', membership: 'canceled' });
+    expect(await waiting.state()).toMatchObject({ invoice: 'open', payment: 'pending', membership: 'active' });
+  });
+
+  it('stays as it is while the provider does not answer, and does not keep the others waiting', async () => {
+    const [first, second] = [await onDebit(), await onDebit()];
+    for (const m of [first, second]) h.fake.settlePayment(m.providerPaymentId, 'succeeded');
+    const real = h.fake.chargeState.bind(h.fake);
+    h.fake.chargeState = async (account, id) => {
+      if (id === first.providerPaymentId) throw new Error('connection reset');
+      return real(account, id);
+    };
+    await ask(2).finally(() => void (h.fake.chargeState = real));
+    expect([(await first.state()).payment, (await second.state()).payment]).toEqual(['pending', 'succeeded']);
+    expect(h.errors).toMatchObject([{ obj: { job: 'billing.pending' } }]);
+    await ask(2);
+    expect((await first.state()).payment).toBe('succeeded');
+  });
+
+  it('gives back what a refund had reserved when the refund failed', async () => {
+    const m = await membership();
+    h.fake.refundsPend = true;
+    const refund = async (amount: number) => {
+      expect((await call(m.owner, 'POST', `${m.org}/payments/${m.payment.id}/refund`, { requestId: randomUUID(), amount })).statusCode).toBe(200);
+      return (await rows('select provider_refund_id as id from refunds where payment_id = $1 and amount = $2', [m.payment.id, amount]))[0]!.id as string;
+    };
+    const [good, bad] = [await refund(1000), await refund(2000)];
+    h.fake.refundsPend = false;
+    h.fake.settleRefund(good, 'succeeded');
+    h.fake.settleRefund(bad, 'failed');
+    await ask(2);
+    expect(await rows('select amount, status from refunds where payment_id = $1 order by amount', [m.payment.id])).toEqual([{ amount: 1000, status: 'succeeded' }, { amount: 2000, status: 'failed' }]);
+    expect(await rows('select refunded_amount from payments where id = $1', [m.payment.id])).toEqual([{ refunded_amount: 1000 }]);
+  });
+});
 
 describe('a refund whose answer was lost', () => {
   const lostRefund = async (reached: boolean) => {

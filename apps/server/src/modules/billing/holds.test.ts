@@ -1,19 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { FAKE_METHODS } from '@openjim/provider-kit';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { addDays, localDate } from '../../lib/time.js';
 import { appointmentWorld } from '../../test/appointments.js';
-import { addMemberWithAccount, addStaff, registerOwner, startHarness, type Actor, type Harness } from '../../test/harness.js';
+import { addMemberWithAccount, addStaff, registerOwner, harnessForFile, type Actor } from '../../test/harness.js';
 import { membershipKit } from '../../test/memberships.js';
 import { changeHold, createHold, finishHold } from './holds.service.js';
 
-let h: Harness;
-let kit: ReturnType<typeof membershipKit>;
-beforeAll(async () => {
-  h = await startHarness();
-  kit = membershipKit(h);
-});
-afterAll(() => h.close());
+const h = harnessForFile();
+const kit = membershipKit(h);
 
 const at = (iso: string) => new Date(iso);
 const by = (owner: Actor) => ({ kind: 'staff', userId: owner.userId }) as const;

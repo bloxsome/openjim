@@ -110,6 +110,8 @@ const sessionColumns = {
   waitlistCount: countReservations('waitlisted'),
 };
 
+const selectSessions = (tx: Tx) => tx.select(sessionColumns).from(classSessions).leftJoin(classTypes, eq(classTypes.id, classSessions.classTypeId));
+
 /** Sessions this person leads or assists. */
 export const isCoachOf = (userId: string): SQL =>
   sql`(${classSessions.coachUserId} = ${userId} or exists (
@@ -130,16 +132,13 @@ export async function listSessions(
   if (query.locationId) filters.push(eq(classSessions.locationId, query.locationId));
   if (opts.scheduledOnly) filters.push(eq(classSessions.status, 'scheduled'));
   if (opts.coachUserId) filters.push(isCoachOf(opts.coachUserId));
-  return tx
-    .select(sessionColumns)
-    .from(classSessions)
-    .leftJoin(classTypes, eq(classTypes.id, classSessions.classTypeId))
+  return selectSessions(tx)
     .where(and(...filters))
     .orderBy(asc(classSessions.startsAt), asc(classSessions.id));
 }
 
 export async function getSession(tx: Tx, sessionId: string): Promise<SessionView | undefined> {
-  const [row] = await tx.select(sessionColumns).from(classSessions).leftJoin(classTypes, eq(classTypes.id, classSessions.classTypeId)).where(eq(classSessions.id, sessionId));
+  const [row] = await selectSessions(tx).where(eq(classSessions.id, sessionId));
   return row;
 }
 
@@ -185,7 +184,7 @@ export async function assertCoaches(tx: Tx, orgId: string, coachUserId: string |
     .innerJoin(users, eq(users.id, orgMembers.userId))
     .where(inArray(orgMembers.userId, ids));
   if (staff.length !== ids.length) throw badRequest('The coach must be a staff member of this organization');
-  await tx.insert(coachProfiles).values(staff.map((s) => ({ orgId, ...s }))).onConflictDoNothing();
+  await tx.insert(coachProfiles).values(staff.map(({ userId, name }) => ({ orgId, userId, name }))).onConflictDoNothing();
 }
 
 export const seriesAssistants = async (tx: Tx, seriesId: string): Promise<string[]> =>
@@ -241,14 +240,15 @@ export async function generateSessions(tx: Tx, series: SeriesRow, timezone: stri
   const to = series.endsOn && series.endsOn < horizon ? series.endsOn : horizon;
   if (from > to) return 0;
 
-  const rows: Array<typeof classSessions.$inferInsert> = occurrences(series, from, to, timezone).map((time) => ({
+  const rows: Array<typeof classSessions.$inferInsert> = occurrences(series, from, to, timezone).map(({ startsAt, endsAt }) => ({
     orgId: series.orgId,
     locationId: series.locationId,
     seriesId: series.id,
     classTypeId: series.classTypeId,
     name: series.name,
     coachUserId: series.coachUserId,
-    ...time,
+    startsAt,
+    endsAt,
     capacity: series.capacity,
   }));
 
@@ -333,6 +333,6 @@ export async function lockUpcomingSessionsOfSeries(tx: Tx, seriesId: string, now
 
 export async function getSessionsByIds(tx: Tx, sessionIds: string[]): Promise<Map<string, SessionView>> {
   if (sessionIds.length === 0) return new Map();
-  const rows = await tx.select(sessionColumns).from(classSessions).leftJoin(classTypes, eq(classTypes.id, classSessions.classTypeId)).where(inArray(classSessions.id, sessionIds));
+  const rows = await selectSessions(tx).where(inArray(classSessions.id, sessionIds));
   return new Map(rows.map((row) => [row.id, row]));
 }

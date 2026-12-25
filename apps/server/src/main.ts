@@ -39,7 +39,7 @@ payments.register(
 const square: SquareOptions = {
   credentials: async (orgId) => {
     const { applicationId, accessToken, locationId, webhookSignatureKey, currency } = (await credentials.get(orgId, 'square')) ?? {};
-    if (!applicationId || !accessToken || !locationId || !webhookSignatureKey) return undefined;
+    if (!applicationId || !accessToken || !locationId || !webhookSignatureKey) return;
     return { applicationId, accessToken, locationId, webhookSignatureKey, ...(currency ? { currency } : {}) };
   },
 };

@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test';
 import { expect, expectNoSidewaysScroll, test } from '../support/test.ts';
 import { expectSent } from '../support/outbox.ts';
 import { newEmail } from '../support/gym.ts';
-import { clockTime, dayAt, inDays, inMinutes, nextTime, wallClock, ZONE } from '../support/time.ts';
-import { dialog, item } from '../support/web.ts';
+import { clockTime, dateIn, dayAt, inMinutes, nextTime, ZONE } from '../support/time.ts';
+import { dialog, item, PHONE } from '../support/web.ts';
 
 /** Where the calendar shows a time, in a column that starts at seven. */
 const HOUR_PX = 52;
@@ -65,8 +65,8 @@ test('staff draw an appointment on a coach’s week, beside the classes, and dra
   const kim = await gym.addCoach('Kim Coach', locationId);
   await gym.addAppointmentType();
   await gym.addPerson('Alex', 'Client');
-  const day = wallClock(inDays(7)).date;
-  const later = wallClock(inDays(8)).date;
+  const day = dateIn(7);
+  const later = dateIn(8);
   await gym.addClass(locationId, 'Noon class', dayAt(7, '12:00'), 8, kim.userId);
 
   await owner.goto('/appointments');
@@ -148,7 +148,7 @@ test('without a pack, a member saves a card and pays for one session', async ({ 
 });
 
 test.describe('on a phone', () => {
-  test.use({ viewport: { width: 390, height: 844 } });
+  test.use({ viewport: PHONE });
 
   test('a coach finds the appointment in their schedule, keeps a private note, and the front desk checks the client in', async ({ owner, open, page, gym }) => {
     const { id: locationId } = await gym.addLocation();
@@ -159,7 +159,7 @@ test.describe('on a phone', () => {
     await gym.bookAppointment({ personId: alex.id, typeId: type.id, coachUserId: kim.userId, locationId, startsAt });
 
     const coach = await open(kim);
-    await coach.setViewportSize({ width: 390, height: 844 });
+    await coach.setViewportSize(PHONE);
     for (const path of ['/appointments', '/coaching']) {
       await coach.goto(path);
       await expect(coach.getByRole('button', { name: /Alex Client/ })).toContainText(clockTime(startsAt));
@@ -217,14 +217,13 @@ test('staff repeat an appointment around what stands in the way, move the rest o
   const alice = await gym.addMember('Alice', 'Member');
   await gym.sell(alice.personId, (await gym.addTrainingPack(type.id)).id);
   const other = await gym.addPerson('Alex', 'Client');
-  const on = (days: number) => wallClock(inDays(days)).date;
   const nine = (days: number) => new Date(nextTime('09:00', ZONE).getTime() + (days - 2) * 86_400_000);
   await gym.bookAppointment({ personId: other.id, typeId: type.id, coachUserId: kim.userId, locationId, startsAt: nine(9) });
 
   await owner.goto(`/people/${alice.personId}?tab=appointments`);
   await owner.getByRole('button', { name: 'Book an appointment' }).click();
   const form = dialog(owner);
-  await form.getByLabel('Date', { exact: true }).fill(on(2));
+  await form.getByLabel('Date', { exact: true }).fill(dateIn(2));
   await form.getByLabel('Time', { exact: true }).fill('09:00');
   await form.getByLabel('Repeat').selectOption({ label: 'Every week' });
   await form.getByLabel('Times').fill('4');
@@ -280,7 +279,7 @@ test('staff repeat an appointment around what stands in the way, move the rest o
 });
 
 test('a series on a phone shows the dates that no plan covers, and is marked on the calendar', async ({ owner, gym }) => {
-  await owner.setViewportSize({ width: 390, height: 844 });
+  await owner.setViewportSize(PHONE);
   const { id: locationId } = await gym.addLocation();
   await gym.addCoach('Kim Coach', locationId);
   await gym.addAppointmentType();

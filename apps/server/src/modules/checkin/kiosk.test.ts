@@ -1,17 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { checkinWorld } from '../../test/checkin.js';
-import { addStaff, ORIGIN, startHarness, type Harness } from '../../test/harness.js';
+import { addStaff, ORIGIN, harnessForFile } from '../../test/harness.js';
 
-let h: Harness;
-let w: ReturnType<typeof checkinWorld>;
-beforeAll(async () => {
-  h = await startHarness();
-  w = checkinWorld(h);
-});
-afterAll(async () => {
-  await h.close();
-});
+const h = harnessForFile();
+const w = checkinWorld(h);
 
 type Gym = Awaited<ReturnType<typeof w.gym>>;
 const kioskUrl = (g: Gym, id = '') => `/orgs/${g.orgId}/kiosks${id && `/${id}`}`;

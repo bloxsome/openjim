@@ -3,6 +3,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ProgressChart } from '@/components/ProgressChart';
+import { RecordHero } from '@/components/RecordHero';
 import { Segments } from '@/components/Segments';
 import { Button, Card, Empty, ErrorNotice, Field, Loading, Muted, Row, Screen, SectionTitle } from '@/components/ui';
 import { unwrap } from '@/lib/api';
@@ -43,13 +44,11 @@ export default function MovementScreen() {
       {data && !max ? <Empty title={`No ${data.movement.name} logged`}>Log a weight in a workout, or add a lift from My records, and it shows up here.</Empty> : null}
       {data && max ? (
         <>
-          <View>
-            <Text accessibilityRole="header" style={styles.title}>
-              {data.movement.name}
-            </Text>
-            <Text style={styles.hero}>{formatOneRepMax(max)}</Text>
-            <Muted>{max.estimatedFrom ? `1-rep max, estimated from ${formatLoad(max.estimatedFrom)} × ${max.estimatedFrom.reps}` : '1-rep max'}</Muted>
-          </View>
+          <RecordHero
+            name={data.movement.name}
+            best={formatOneRepMax(max)}
+            detail={max.estimatedFrom ? `1-rep max, estimated from ${formatLoad(max.estimatedFrom)} × ${max.estimatedFrom.reps}` : '1-rep max'}
+          />
           <Card>
             {data.maxes.length > 1 ? (
               <>
@@ -131,8 +130,6 @@ function Percentages({ max }: { max: { grams: number; unit: LoadUnit } }) {
 
 const { color, space, font } = theme;
 const styles = StyleSheet.create({
-  title: { ...theme.type.heading, color: color.text },
-  hero: { fontSize: 34, lineHeight: 38, fontWeight: '800', letterSpacing: -1, fontVariant: ['tabular-nums'], color: color.text },
   text: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   grow: { flex: 1 },
   lift: { flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: space.md },

@@ -7,6 +7,7 @@ import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { Badge, Button, Card, ErrorNote, Field, Form, Loading, Modal, Select, Switch, Textarea } from '@/app/ui';
 import { blockReason, channelLabels, LivePreview, MessageLog, SendOutcome, type Channel } from './messages';
+import { isKeyOf } from './options';
 
 export function MessagesTab({ person, startComposing = false }: { person: Person; startComposing?: boolean }) {
   const { orgId, can } = useStaff();
@@ -150,7 +151,8 @@ export function Composer({ person, onChanged, onClose }: { person: Pick<Person, 
           label="Send by"
           value={channel}
           onChange={(event) => {
-            setChannel(event.target.value as Channel);
+            if (!isKeyOf(channelLabels, event.target.value)) return;
+            setChannel(event.target.value);
             setTemplateId('');
           }}
           hint={address ? `To ${address}` : `No ${channel === 'email' ? 'email address' : 'phone number'} on the profile`}

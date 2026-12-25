@@ -47,11 +47,6 @@ export default function TrialPage() {
 
   if (!trial) return <AuthFrame title="Your free trial">{error ? <ErrorNote>{error}</ErrorNote> : <Loading />}</AuthFrame>;
 
-  const days = new Map<string, Session[]>();
-  for (const s of trial.sessions) {
-    const day = dayKey(s.startsAt, s.timezone);
-    days.set(day, [...(days.get(day) ?? []), s]);
-  }
   const waiver = trial.documents[0];
 
   return (
@@ -113,43 +108,51 @@ export default function TrialPage() {
             </Notice>
           )
         ) : (
-          <Card title={trial.bookings.length > 0 ? 'Choose another class' : `Hi ${trial.firstName}, choose a class`}>
-            <p className="mb-4 text-sm text-muted">
-              {trial.classesLeft === 1 ? 'You have one free class.' : `You have ${trial.classesLeft} free classes.`}
-              {trial.endsAt && ` Use ${trial.classesLeft === 1 ? 'it' : 'them'} by ${formatDate(trial.endsAt, trial.gym.timezone)}.`}
-            </p>
-            {days.size === 0 && <EmptyState title="No classes with a free place right now">Look again later, or contact {trial.gym.name}.</EmptyState>}
-            <div className="-mx-4 sm:-mx-6">
-              {[...days].map(([day, sessions]) => (
-                <section key={day}>
-                  <h3 className="border-y border-border bg-sunken/55 px-4 py-1.5 text-sm font-semibold sm:px-6">{formatCalendarDate(day)}</h3>
-                  <ul className="divide-y divide-border px-4 sm:px-6">
-                    {sessions.map((s) => (
-                      <li key={s.id} className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-x-3 py-3 text-sm">
-                        <span className="tabular-nums font-semibold">
-                          {formatTime(s.startsAt, s.timezone)}
-                          {zoneNote(s.startsAt, s.timezone) && <span className="block text-xs font-normal text-muted">{zoneNote(s.startsAt, s.timezone)}</span>}
-                        </span>
-                        <div className="min-w-0">
-                          <span className="text-base leading-snug font-semibold">{s.name}</span>
-                          <span className="block text-muted">{s.location}</span>
-                        </div>
-                        <ActionButton
-                          variant="primary"
-                          busy="Booking…"
-                          onAction={async () => show(await api.POST('/v1/public/trial/bookings', { body: { token, sessionId: s.id } }))}
-                        >
-                          Book
-                        </ActionButton>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-            </div>
-          </Card>
+          <ChooseClass trial={trial} onBook={async (sessionId) => show(await api.POST('/v1/public/trial/bookings', { body: { token, sessionId } }))} />
         )}
       </div>
     </AuthFrame>
+  );
+}
+
+/** The classes with a free place, day by day. `onBook` resolves to why the booking was refused, if it was. */
+function ChooseClass({ trial, onBook }: { trial: Trial; onBook: (sessionId: string) => Promise<string | undefined> }) {
+  const days = new Map<string, Session[]>();
+  for (const s of trial.sessions) {
+    const day = dayKey(s.startsAt, s.timezone);
+    days.set(day, [...(days.get(day) ?? []), s]);
+  }
+  return (
+    <Card title={trial.bookings.length > 0 ? 'Choose another class' : `Hi ${trial.firstName}, choose a class`}>
+      <p className="mb-4 text-sm text-muted">
+        {trial.classesLeft === 1 ? 'You have one free class.' : `You have ${trial.classesLeft} free classes.`}
+        {trial.endsAt && ` Use ${trial.classesLeft === 1 ? 'it' : 'them'} by ${formatDate(trial.endsAt, trial.gym.timezone)}.`}
+      </p>
+      {days.size === 0 && <EmptyState title="No classes with a free place right now">Look again later, or contact {trial.gym.name}.</EmptyState>}
+      <div className="-mx-4 sm:-mx-6">
+        {[...days].map(([day, sessions]) => (
+          <section key={day}>
+            <h3 className="border-y border-border bg-sunken/55 px-4 py-1.5 text-sm font-semibold sm:px-6">{formatCalendarDate(day)}</h3>
+            <ul className="divide-y divide-border px-4 sm:px-6">
+              {sessions.map((s) => (
+                <li key={s.id} className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-x-3 py-3 text-sm">
+                  <span className="tabular-nums font-semibold">
+                    {formatTime(s.startsAt, s.timezone)}
+                    {zoneNote(s.startsAt, s.timezone) && <span className="block text-xs font-normal text-muted">{zoneNote(s.startsAt, s.timezone)}</span>}
+                  </span>
+                  <div className="min-w-0">
+                    <span className="text-base leading-snug font-semibold">{s.name}</span>
+                    <span className="block text-muted">{s.location}</span>
+                  </div>
+                  <ActionButton variant="primary" busy="Booking…" onAction={() => onBook(s.id)}>
+                    Book
+                  </ActionButton>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </Card>
   );
 }

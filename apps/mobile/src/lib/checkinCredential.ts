@@ -14,7 +14,7 @@ export interface StoredCredential {
 type Kept = StoredCredential & { personId: string };
 
 const keyFor = (orgId: string, childId?: string) => `openjim.checkin.${orgId}${childId ? `.${childId}` : ''}`;
-export const forgetCredential = (orgId: string, childId?: string) => storage.remove(keyFor(orgId, childId)).catch(() => undefined);
+export const forgetCredential = (orgId: string, childId?: string) => storage.remove(keyFor(orgId, childId)).catch(() => {});
 
 async function stored(key: string, personId: string): Promise<StoredCredential | undefined> {
   try {
@@ -45,7 +45,7 @@ export function useCheckinCredential(api: ApiClient, { orgId, personId: ownId }:
       const fresh = { id, secret, ahead: Date.parse(serverTime) - Date.now() };
       setCredential(fresh);
       setError(null);
-      await storage.set(key, JSON.stringify({ ...fresh, personId } satisfies Kept)).catch(() => undefined);
+      await storage.set(key, JSON.stringify({ ...fresh, personId } satisfies Kept)).catch(() => {});
     } catch (err) {
       const failed = toApiError(err);
       // Any refusal ends the codes; only silence or a server fault leaves them as they are.

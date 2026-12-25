@@ -4,17 +4,30 @@ import type { LightMyRequestResponse } from 'fastify';
 import { expect } from 'vitest';
 import { purchase } from '../modules/billing/purchasing.js';
 import { coachingKit } from './coaching.js';
-import { addMemberWithAccount, registerOwner, type Actor, type Harness } from './harness.js';
+import { addMemberWithAccount, registerOwner, type Harness } from './harness.js';
 
 type Json = Record<string, any>;
+
+async function expectOk(reply: Promise<LightMyRequestResponse>): Promise<Json> {
+  const res = await reply;
+  expect(res.statusCode, res.body).toBeLessThan(300);
+  return res.json();
+}
 
 /** Gyms that sell memberships, for tests about what happens to one later. Times in the past keep one test's jobs away from another's members. */
 export function membershipKit(h: Harness) {
   const kit = coachingKit(h);
-  const deps = { db: h.db, payments: h.payments };
+  // Read when used: a harness for a whole file is empty until its tests run.
+  const deps = {
+    get db() {
+      return h.db;
+    },
+    get payments() {
+      return h.payments;
+    },
+  };
   const rows = async (sql: string, ...params: unknown[]): Promise<Json[]> => (await h.db.pool.query(sql, params)).rows;
-  const my = (who: Actor, method: 'GET' | 'POST' | 'DELETE', path: string, payload?: object): Promise<LightMyRequestResponse> =>
-    h.app.inject({ method, url: `/v1/my/orgs/${who.orgId}${path}`, headers: who.headers, ...(payload ? { payload } : {}) });
+  const { my } = kit;
 
   async function gym(timezone = 'America/New_York', settings: object = {}) {
     const owner = await registerOwner(h);
@@ -53,22 +66,5 @@ export function membershipKit(h: Harness) {
   /** Its invoices, the earliest period first: amount, tax and status. */
   const bills = async (id: string) => (await rows('select amount, tax_amount, status from invoices where subscription_id = $1 order by period_start', id)).map((i) => [i.amount, i.tax_amount, i.status]);
   const periodEnd = async (id: string): Promise<string> => (await sub(id)).current_period_end.toISOString();
-  const eventsOf = async (orgId: string, prefix: string): Promise<string[]> =>
-    (await rows('select type from outbox_events where org_id = $1 and starts_with(type, $2) order by occurred_at, id', orgId, prefix)).map((r) => r.type);
-  const refusal = async (reply: Promise<LightMyRequestResponse>): Promise<[number, string]> => {
-    const res = await reply;
-    return [res.statusCode, res.json().error?.code];
-  };
-  /** Subjects of the emails sent to a member. */
-  async function mail(orgId: string, address: string): Promise<string[]> {
-    await h.processEvents(orgId);
-    await h.deliverMessages(orgId);
-    return h.email.sent.filter((m) => m.input.to.address === address).map((m) => m.input.subject);
-  }
-  const expectOk = async (reply: Promise<LightMyRequestResponse>): Promise<Json> => {
-    const res = await reply;
-    expect(res.statusCode, res.body).toBeLessThan(300);
-    return res.json();
-  };
-  return { ...kit, deps, rows, my, gym, sub, bills, periodEnd, eventsOf, refusal, mail, expectOk };
+  return { ...kit, deps, rows, gym, sub, bills, periodEnd, eventsOf: kit.eventTypes, expectOk };
 }

@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { WebhookVerificationError, type DeliveryEvent, type MessagingWebhookRequest } from '@openjim/provider-kit';
+import { record } from './json.js';
 
 /** Tag that carries OpenJim's message id through Resend and back in webhooks. */
 export const MESSAGE_ID_TAG = 'openjim_message_id';
@@ -34,7 +35,6 @@ export function verifySignature(request: Pick<MessagingWebhookRequest, 'headers'
   if (!valid) throw new WebhookVerificationError();
 }
 
-const record = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' ? (value as Record<string, unknown>) : {});
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
 
 /** Webhooks carry tags as an object; the send request and the read API use a list of { name, value }. */
@@ -43,6 +43,8 @@ function messageIdFrom(tags: unknown): string | undefined {
   return text(record(tags)[MESSAGE_ID_TAG]);
 }
 
+const withDetail = (detail: string | undefined) => (detail ? { detail } : {});
+
 export function translateEvent(payload: unknown): DeliveryEvent[] {
   const { type, data: rawData } = record(payload);
   const data = record(rawData);
@@ -50,7 +52,6 @@ export function translateEvent(payload: unknown): DeliveryEvent[] {
   if (!providerMessageId) return [];
   const messageId = messageIdFrom(data.tags);
   const base = { providerMessageId, ...(messageId ? { messageId } : {}) };
-  const withDetail = (detail: string | undefined) => (detail ? { detail } : {});
 
   switch (type) {
     case 'email.delivered':

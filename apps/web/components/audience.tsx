@@ -5,13 +5,12 @@ import { api, type AudienceFilter, type Broadcast, type Person, type Plan } from
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { Checkbox, ErrorNote } from '@/app/ui';
-import { statusLabels } from './people';
 
 /** Who a broadcast goes to and who an automation takes in: the choices both share. */
 export type PeopleConditions = { personStatus: Person['status'][]; planIds: string[] };
 
 const groupLabels: Record<Person['status'], string> = { lead: 'Leads', active: 'Active members', inactive: 'Inactive people' };
-export const STATUSES = Object.keys(statusLabels) as Person['status'][];
+const STATUSES: Person['status'][] = ['lead', 'active', 'inactive'];
 
 export const usePlans = () => {
   const { orgId } = useStaff();

@@ -79,11 +79,11 @@ export function MemberCheckInButton({
   const needsCode = settings.appCheckin !== 'anywhere';
 
   async function checkIn(code?: string): Promise<string | undefined> {
-    const { data, error } = await api.POST('/v1/my/orgs/{orgId}/checkins', {
+    const { data, error: problem } = await api.POST('/v1/my/orgs/{orgId}/checkins', {
       params: { path: { orgId }, ...(personId ? { header: { 'x-person-id': personId } } : {}) },
       body: { ...booking.target, ...(code ? { gymCode: code } : {}) },
     });
-    if (!data) return errorMessage(error, 'Could not check in');
+    if (!data) return errorMessage(problem, 'Could not check in');
     setAsking(false);
     onDone();
     return undefined;

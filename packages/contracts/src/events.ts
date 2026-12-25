@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { keysOf } from './keys.js';
+import { id } from './primitives.js';
 
 /**
  * Domain event catalogue. Every state change writes one of these to the outbox
@@ -6,7 +8,6 @@ import { z } from 'zod';
  * screens all consume the same stream, so this file is a public contract:
  * add fields, never rename or remove them without a new event version.
  */
-const id = z.uuid();
 
 export const EVENT_PAYLOADS = {
   'org.created': z.object({ orgId: id, name: z.string(), ownerUserId: id }),
@@ -211,7 +212,7 @@ export const EVENT_PAYLOADS = {
 export type EventType = keyof typeof EVENT_PAYLOADS;
 export type EventPayload<T extends EventType> = z.infer<(typeof EVENT_PAYLOADS)[T]>;
 
-export const EVENT_TYPES = Object.keys(EVENT_PAYLOADS) as EventType[];
+export const EVENT_TYPES: EventType[] = keysOf(EVENT_PAYLOADS);
 
 export interface DomainEvent<T extends EventType = EventType> {
   id: string;

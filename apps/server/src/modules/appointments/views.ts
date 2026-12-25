@@ -121,8 +121,9 @@ export async function appointmentOf(tx: Tx, bookingId: string): Promise<{ id: st
 
 // One person ---------------------------------------------------------------------------
 
-async function bookingsOf(tx: Tx, where: SQL, order: 'soonest' | 'latest') {
-  const rows = await tx
+/** Bookings with their appointment, its type, coach and location. */
+export const bookingRows = (tx: Tx, where: SQL | undefined) =>
+  tx
     .select({
       booking: appointmentBookings,
       appointment: appointments,
@@ -135,7 +136,10 @@ async function bookingsOf(tx: Tx, where: SQL, order: 'soonest' | 'latest') {
     .innerJoin(appointmentTypes, eq(appointmentTypes.id, appointments.typeId))
     .innerJoin(coachProfiles, and(eq(coachProfiles.orgId, appointments.orgId), eq(coachProfiles.userId, appointments.coachUserId)))
     .innerJoin(locations, eq(locations.id, appointments.locationId))
-    .where(where)
+    .where(where);
+
+async function bookingsOf(tx: Tx, where: SQL | undefined, order: 'soonest' | 'latest') {
+  const rows = await bookingRows(tx, where)
     .orderBy(order === 'soonest' ? asc(appointments.startsAt) : desc(appointments.startsAt), asc(appointmentBookings.id))
     .limit(HISTORY_LIMIT);
   const payments = await paymentsOf(tx, rows.map((r) => r.booking));
@@ -168,7 +172,7 @@ function cancelNow(type: TypeRow, booking: BookingRow, startsAt: Date, now: Date
 export async function myAppointments(tx: Tx, personId: string, opts: { upcoming: boolean; bookingId?: string }, now: Date) {
   const mine = eq(appointmentBookings.personId, personId);
   const which = opts.bookingId ? eq(appointmentBookings.id, opts.bookingId) : opts.upcoming ? and(gt(appointments.endsAt, now), ne(appointmentBookings.status, 'canceled')) : undefined;
-  const found = await bookingsOf(tx, and(mine, which)!, opts.upcoming ? 'soonest' : 'latest');
+  const found = await bookingsOf(tx, and(mine, which), opts.upcoming ? 'soonest' : 'latest');
   return found.map(({ row: { booking, appointment, type }, view }) => {
     const changeUntil = cutoffOf(type, appointment.startsAt);
     const open = booking.status === 'booked' && !booking.awaitingPayment && appointment.startsAt > now;

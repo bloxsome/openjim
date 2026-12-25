@@ -201,7 +201,7 @@ export const membershipReport: ReportDefinition = {
     },
 
     async at_risk(ctx) {
-      if (!ctx.can('people.read')) return undefined;
+      if (!ctx.can('people.read')) return;
       return {
         title: 'At risk of leaving',
         note: `Usual visits are those in the ${AT_RISK.usualDays / 7} weeks before the last ${AT_RISK.recentDays / 7}.`,
@@ -225,7 +225,7 @@ export const membershipReport: ReportDefinition = {
     },
 
     async leavers(ctx) {
-      if (!ctx.can('people.read')) return undefined;
+      if (!ctx.can('people.read')) return;
       const leavers = await leaversIn(ctx);
       const ids = [...new Set(leavers.map((s) => s.personId))];
       const names = new Map(

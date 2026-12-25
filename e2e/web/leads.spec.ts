@@ -6,7 +6,7 @@ import { newEmail, type Gym } from '../support/gym.ts';
 import { expectSent, linkSentTo } from '../support/outbox.ts';
 import { chooseOption, expect, expectNoSidewaysScroll, test } from '../support/test.ts';
 import { inDays, inMinutes } from '../support/time.ts';
-import { alert, dialog, item, nav, row } from '../support/web.ts';
+import { alert, dialog, item, nav, PHONE, row } from '../support/web.ts';
 
 const ONE_CLASS = { classes: 1, days: 14, classTypeIds: null };
 const lead = (page: Page, name: string) => page.getByRole('article', { name });
@@ -202,7 +202,7 @@ test('fits a phone', async ({ open, gym }) => {
   await gym.addClass(location.id, 'Foundations', inMinutes(300));
   const visitor = await open();
   const staff = await open(gym.owner);
-  for (const page of [visitor, staff]) await page.setViewportSize({ width: 390, height: 844 });
+  for (const page of [visitor, staff]) await page.setViewportSize(PHONE);
   const email = newEmail('a-rather-long-address-for-a-small-screen');
   await visitor.goto(`/join/${gym.slug}/enquire`);
   await expectNoSidewaysScroll(visitor);

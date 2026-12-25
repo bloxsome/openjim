@@ -2,8 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { api } from '@openjim/contracts';
 import type pg from 'pg';
 import type { z } from 'zod';
-import { registerOwner, unique, type Actor, type Harness } from './harness.js';
-import { caller } from './training.js';
+import { registerOwner, unique, caller, type Actor, type Harness } from './harness.js';
 
 export type Report = z.infer<typeof api.Report>;
 type Cell = string | number | null | undefined;
@@ -25,11 +24,11 @@ export async function reportingGym(h: Harness) {
   const locationId = await addLocation('Main', 'America/New_York');
   const taxRate = (await call(owner, 'POST', `${at}/tax-rates`, { name: 'Sales tax', percentage: 10, inclusive: false })).body.id as string;
 
-  const insert = async (table: string, fields: Record<string, unknown>, on: Pick<pg.PoolClient, 'query'> = h.db.pool): Promise<string> => {
-    const row: Record<string, unknown> = { id: randomUUID(), org_id: owner.orgId, ...fields };
+  const insert = async (tableName: string, fields: Record<string, unknown>, on: Pick<pg.PoolClient, 'query'> = h.db.pool): Promise<string> => {
+    const row = { id: randomUUID(), org_id: owner.orgId, ...fields };
     const keys = Object.keys(row);
-    await on.query(`insert into ${table} (${keys.join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')})`, Object.values(row));
-    return row.id as string;
+    await on.query(`insert into ${tableName} (${keys.join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')})`, Object.values(row));
+    return row.id;
   };
 
   const person = (firstName: string, lastName = 'Member') =>

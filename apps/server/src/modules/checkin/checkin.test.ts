@@ -1,18 +1,11 @@
 import { memberCode } from '@openjim/checkin-code';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { checkinWorld } from '../../test/checkin.js';
-import { addStaff, startHarness, type Harness } from '../../test/harness.js';
+import { addStaff, harnessForFile } from '../../test/harness.js';
 import { currentKioskCode, currentPosterCode } from './gym-code.js';
 
-let h: Harness;
-let w: ReturnType<typeof checkinWorld>;
-beforeAll(async () => {
-  h = await startHarness();
-  w = checkinWorld(h);
-});
-afterAll(async () => {
-  await h.close();
-});
+const h = harnessForFile();
+const w = checkinWorld(h);
 
 type Gym = Awaited<ReturnType<typeof w.gym>>;
 const staffCheckIn = (g: Gym, body: object) => w.call(g, 'POST', `/orgs/${g.orgId}/checkins`, body);

@@ -1,7 +1,8 @@
-import { conflict } from './errors.js';
+import { conflict, thrownField } from './errors.js';
 
-const codeOf = (err: unknown): string | undefined =>
-  (err as { code?: string })?.code ?? (err as { cause?: { code?: string } })?.cause?.code;
+/** Drizzle wraps what the driver threw, so the database's own words may be one level down. */
+const fieldOf = (err: unknown, key: string): unknown => thrownField(err, key) ?? thrownField(thrownField(err, 'cause'), key);
+const codeOf = (err: unknown): unknown => fieldOf(err, 'code');
 
 /** The database rejected a row because it duplicates a unique key. */
 export const isUniqueViolation = (err: unknown): boolean => codeOf(err) === '23505';
@@ -10,8 +11,10 @@ export const isForeignKeyViolation = (err: unknown): boolean => codeOf(err) === 
 /** The database rejected a row because it overlaps another one where only one may be. */
 export const isExclusionViolation = (err: unknown): boolean => codeOf(err) === '23P01';
 /** The name of the constraint or unique index that turned a row down. */
-export const violatedConstraint = (err: unknown): string | undefined =>
-  (err as { constraint?: string })?.constraint ?? (err as { cause?: { constraint?: string } })?.cause?.constraint;
+export function violatedConstraint(err: unknown): string | undefined {
+  const constraint = fieldOf(err, 'constraint');
+  return typeof constraint === 'string' ? constraint : undefined;
+}
 
 /** Carry out a write that may be refused because something like it exists, and say that in these words. */
 export async function uniquely<T>(taken: string, write: Promise<T>): Promise<T> {

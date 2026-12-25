@@ -4,7 +4,7 @@ import { formatLoad, formatScore, LOAD_UNITS, type LoadUnit } from '@openjim/tra
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { LeaderboardView, PartView, RecordNotice, ResultForm } from '@/components/training';
-import { api, failure, type LoggedResult, type MyTraining, type MyWorkout } from '@/lib/api';
+import { api, failure, OFFLINE, type LoggedResult, type MyTraining, type MyWorkout } from '@/lib/api';
 import { addDays, formatCalendarDate } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useMembership } from '@/lib/session';
@@ -32,7 +32,7 @@ function Day({ training }: { training: MyTraining }) {
   const [programId, setProgramId] = useState('');
   useEffect(() => {
     const kept = window.localStorage.getItem(PROGRAM_KEY);
-    if (programs.some((p) => p.id === kept)) setProgramId(kept!);
+    if (kept && programs.some((p) => p.id === kept)) setProgramId(kept);
   }, [programs]);
   const [logging, setLogging] = useState<MyPart>();
   const [board, setBoard] = useState<MyPart>();
@@ -51,32 +51,7 @@ function Day({ training }: { training: MyTraining }) {
 
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="font-display text-2xl">{date === today ? 'Today' : formatCalendarDate(date)}</h2>
-          {date === today && <p className="text-sm text-muted">{formatCalendarDate(date)}</p>}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button small variant="secondary" aria-label="Previous day" onClick={() => show(addDays(date, -1))}>
-            <ChevronLeft aria-hidden size={18} strokeWidth={1.75} />
-          </Button>
-          <input
-            type="date"
-            aria-label="Date"
-            value={date}
-            onChange={(event) => event.target.value && show(event.target.value)}
-            className="min-h-8 rounded-md border border-border-strong bg-surface px-2 py-1 text-sm text-text coarse:min-h-11"
-          />
-          <Button small variant="secondary" aria-label="Next day" onClick={() => show(addDays(date, 1))}>
-            <ChevronRight aria-hidden size={18} strokeWidth={1.75} />
-          </Button>
-          {date !== today && (
-            <Button small variant="ghost" onClick={() => show(today)}>
-              Today
-            </Button>
-          )}
-        </div>
-      </div>
+      <DayPicker date={date} today={today} onShow={show} />
       {programs.length > 1 && (
         <div className="max-w-xs">
           <Select
@@ -108,41 +83,7 @@ function Day({ training }: { training: MyTraining }) {
           {w.description && <p className="mb-4 text-sm break-words whitespace-pre-wrap">{w.description}</p>}
           <div className="divide-y divide-border">
             {w.parts.map((part) => (
-              <PartView key={part.id} part={part} workingLoads={part.workingLoads}>
-                {part.percentOf && (
-                  <p className="text-xs text-muted">
-                    Your weights are based on{' '}
-                    {part.percentOf.estimatedFrom
-                      ? `an estimated 1-rep max, from ${formatLoad(part.percentOf.estimatedFrom)} × ${part.percentOf.estimatedFrom.reps}`
-                      : `your 1-rep max of ${formatLoad(part.percentOf)}`}
-                    .
-                  </p>
-                )}
-                {!part.percentOf && part.prescription.some((s) => s.percent !== null) && (
-                  <p className="text-xs text-muted">Log or add a {part.movement?.name} lift to see your weights here.</p>
-                )}
-                {part.myResult?.note && <p className="text-sm break-words whitespace-pre-wrap text-muted">{part.myResult.note}</p>}
-                {part.scoring !== 'none' && (
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    {part.myResult && (
-                      <p className="mr-2 text-sm">
-                        <span className="font-semibold">{formatScore(part.myResult.score)}</span> {part.myResult.level && <Badge>{part.myResult.level.name}</Badge>}{' '}
-                        {part.myResult.private && <Badge tone="warn">Private</Badge>}
-                      </p>
-                    )}
-                    {date <= today && (
-                      <Button small variant={part.myResult ? 'secondary' : 'primary'} onClick={() => setLogging(part)}>
-                        {part.myResult ? 'Edit result' : 'Log result'}
-                      </Button>
-                    )}
-                    {date <= today && (
-                      <Button small variant="ghost" onClick={() => setBoard(part)}>
-                        Leaderboard
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </PartView>
+              <MyPartView key={part.id} part={part} mayLog={date <= today} onLog={setLogging} onBoard={setBoard} />
             ))}
           </div>
         </Card>
@@ -181,6 +122,78 @@ function Day({ training }: { training: MyTraining }) {
   );
 }
 
+function DayPicker({ date, today, onShow }: { date: string; today: string; onShow: (date: string) => void }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h2 className="font-display text-2xl">{date === today ? 'Today' : formatCalendarDate(date)}</h2>
+        {date === today && <p className="text-sm text-muted">{formatCalendarDate(date)}</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button small variant="secondary" aria-label="Previous day" onClick={() => onShow(addDays(date, -1))}>
+          <ChevronLeft aria-hidden size={18} strokeWidth={1.75} />
+        </Button>
+        <input
+          type="date"
+          aria-label="Date"
+          value={date}
+          onChange={(event) => event.target.value && onShow(event.target.value)}
+          className="min-h-8 rounded-md border border-border-strong bg-surface px-2 py-1 text-sm text-text coarse:min-h-11"
+        />
+        <Button small variant="secondary" aria-label="Next day" onClick={() => onShow(addDays(date, 1))}>
+          <ChevronRight aria-hidden size={18} strokeWidth={1.75} />
+        </Button>
+        {date !== today && (
+          <Button small variant="ghost" onClick={() => onShow(today)}>
+            Today
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** A part with what it means for this member: their weights, their result, and, once its day has come, the ways to log and compare. */
+function MyPartView({ part, mayLog, onLog, onBoard }: { part: MyPart; mayLog: boolean; onLog: (part: MyPart) => void; onBoard: (part: MyPart) => void }) {
+  return (
+    <PartView part={part} workingLoads={part.workingLoads}>
+      {part.percentOf && (
+        <p className="text-xs text-muted">
+          Your weights are based on{' '}
+          {part.percentOf.estimatedFrom
+            ? `an estimated 1-rep max, from ${formatLoad(part.percentOf.estimatedFrom)} × ${part.percentOf.estimatedFrom.reps}`
+            : `your 1-rep max of ${formatLoad(part.percentOf)}`}
+          .
+        </p>
+      )}
+      {!part.percentOf && part.prescription.some((s) => s.percent !== null) && (
+        <p className="text-xs text-muted">Log or add a {part.movement?.name} lift to see your weights here.</p>
+      )}
+      {part.myResult?.note && <p className="text-sm break-words whitespace-pre-wrap text-muted">{part.myResult.note}</p>}
+      {part.scoring !== 'none' && (
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {part.myResult && (
+            <p className="mr-2 text-sm">
+              <span className="font-semibold">{formatScore(part.myResult.score)}</span> {part.myResult.level && <Badge>{part.myResult.level.name}</Badge>}{' '}
+              {part.myResult.private && <Badge tone="warn">Private</Badge>}
+            </p>
+          )}
+          {mayLog && (
+            <Button small variant={part.myResult ? 'secondary' : 'primary'} onClick={() => onLog(part)}>
+              {part.myResult ? 'Edit result' : 'Log result'}
+            </Button>
+          )}
+          {mayLog && (
+            <Button small variant="ghost" onClick={() => onBoard(part)}>
+              Leaderboard
+            </Button>
+          )}
+        </div>
+      )}
+    </PartView>
+  );
+}
+
 function Preferences({ training, onSaved }: { training: MyTraining; onSaved: (training: MyTraining) => void }) {
   const { orgId } = useMembership();
   const [error, setError] = useState<string>();
@@ -195,10 +208,16 @@ function Preferences({ training, onSaved }: { training: MyTraining; onSaved: (tr
     <Card title="My workout settings">
       <div className="space-y-5">
         <div className="w-40">
-          <Select label="Weights in" value={training.loadUnit} onChange={(event) => {
+          <Select
+            label="Weights in"
+            value={training.loadUnit}
+            onChange={(event) => {
+              const loadUnit = LOAD_UNITS.find((u) => u === event.target.value);
+              if (!loadUnit) return;
               setError(undefined);
-              save({ loadUnit: event.target.value as LoadUnit }).then(setError, () => setError('Could not reach the server. Check your connection and try again.'));
-            }}>
+              save({ loadUnit }).then(setError, () => setError(OFFLINE));
+            }}
+          >
             {LOAD_UNITS.map((u) => (
               <option key={u}>{u}</option>
             ))}

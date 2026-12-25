@@ -88,7 +88,7 @@ Keep both on another machine, and apart from each other if you can: together the
    docker compose up --build -d
    ```
 
-**Payments made after the backup.** The server continues where the backup left off, and renewals that were due since then are charged soon after it starts. It does not know about those it had charged already, so people can pay twice. Back up every day at least, look through your payment provider for payments later than the backup, and refund the double ones. To look around before anything is charged or sent, add this to `docker-compose.override.yml` for the first start, and take it out again afterwards:
+**Payments made after the backup.** The server continues where the backup left off, and what was due since then is charged soon after it starts. For renewals, hold fees and appointments of a series it first asks the payment provider whether that was already paid, and then takes over that payment. That works only if the same payment account is connected. It does not work for payments made by a version from before 25 December 2026, nor for a membership whose billing date moved after the backup, for example by a hold: look through your provider for payments later than the backup, and refund double ones. What people bought after the backup is missing, though it was paid for, so back up every day at least. To look around before anything is charged or sent, add this to `docker-compose.override.yml` for the first start, and take it out again afterwards:
 
 ```yaml
 services:

@@ -1,7 +1,6 @@
 import { z } from 'zod';
+import { NamedRef, id } from './primitives.js';
 
-const id = z.uuid();
-const NamedRef = z.object({ id, name: z.string() });
 
 /** Whose names, prices and counts win: OpenJim's, or those of the outside till. */
 export const CommerceOwner = z.enum(['openjim', 'outside']);

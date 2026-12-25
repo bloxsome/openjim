@@ -3,7 +3,8 @@ import { and, eq, or } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppDeps } from '../../app.js';
-import type { PersonContext } from '../../auth.js';
+import type { OrgContext, PersonContext } from '../../auth.js';
+import type { Database } from '../../db/client.js';
 import { subscriptions } from '../../db/schema.js';
 import { forbidden, notFound } from '../../lib/errors.js';
 import { approveHold, changeHold, createHold, declineHold, finishHold, listHolds, previewHold, type HoldActor } from './holds.service.js';
@@ -19,28 +20,41 @@ const chargeErrors = { ...errors, 402: api.ErrorResponse, 502: api.ErrorResponse
 
 const memberOf = (ctx: PersonContext) => ({ personId: ctx.personId, selfId: ctx.selfId });
 
-/** Holds, plan switches and the gym's rules for both. */
-export const membershipChangeRoutes =
-  ({ db, auth, payments }: AppDeps): FastifyPluginAsyncZod =>
+const staffActor = (ctx: OrgContext): HoldActor => ({ kind: 'staff', userId: ctx.user.id });
+const memberActor = (ctx: PersonContext): HoldActor => ({ kind: 'member', userId: ctx.user.id, personId: ctx.personId });
+
+async function show(db: Database, orgId: string, subscriptionId: string, personId?: string) {
+  const mine = personId ? eq(subscriptions.personId, personId) : undefined;
+  const [row] = await db.withOrg(orgId, (tx) => loadSubscriptions(tx, orgId, and(eq(subscriptions.id, subscriptionId), mine)));
+  if (!row) throw notFound('Subscription not found');
+  return personId ? forMember(row.view, personId) : row.view;
+}
+
+/** Also one the member only pays for. */
+async function showManaged(db: Database, ctx: PersonContext, subscriptionId: string) {
+  const reach = or(eq(subscriptions.personId, ctx.personId), paidWithMethodOf(ctx.selfId));
+  const [row] = await db.withOrg(ctx.orgId, (tx) => loadSubscriptions(tx, ctx.orgId, and(eq(subscriptions.id, subscriptionId), reach)));
+  if (!row) throw notFound('Subscription not found');
+  return forMember(row.view, ctx.personId);
+}
+
+const holdPreviewSchema = {
+  tags: ['subscriptions'],
+  summary: 'What a hold would charge, move and leave without cover',
+  description: 'For the end of a hold that is already agreed, send the day it began.',
+  params: SubscriptionParams,
+  querystring: api.HoldPreviewQuery,
+  response: { 200: api.HoldPreview, ...errors },
+} as const;
+const holdDescription =
+  'While it lasts nothing is charged but the plan\'s hold fee, and the membership does not pay for bookings or visits. The paid days that are left are added when it ends. ' +
+  'If the membership pays for bookings in this time, `bookings` has to say what happens to them; without it the answer is `bookings_in_hold` (409).';
+const endDescription = 'The membership runs again from now on. A hold that has not begun is called off, and a request withdrawn. Bookings that were canceled for it stay canceled.';
+
+/** The gym's rules for holds and plan switches. */
+const settingsRoutes =
+  ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
   async (app) => {
-    const billing = { db, payments };
-
-    const show = async (orgId: string, subscriptionId: string, personId?: string) => {
-      const mine = personId ? eq(subscriptions.personId, personId) : undefined;
-      const [row] = await db.withOrg(orgId, (tx) => loadSubscriptions(tx, orgId, and(eq(subscriptions.id, subscriptionId), mine)));
-      if (!row) throw notFound('Subscription not found');
-      return personId ? forMember(row.view, personId) : row.view;
-    };
-    /** Also one the member only pays for. */
-    const showManaged = async (ctx: PersonContext, subscriptionId: string) => {
-      const reach = or(eq(subscriptions.personId, ctx.personId), paidWithMethodOf(ctx.selfId));
-      const [row] = await db.withOrg(ctx.orgId, (tx) => loadSubscriptions(tx, ctx.orgId, and(eq(subscriptions.id, subscriptionId), reach)));
-      if (!row) throw notFound('Subscription not found');
-      return forMember(row.view, ctx.personId);
-    };
-
-    // The gym's rules --------------------------------------------------------
-
     const settingsPath = '/orgs/:orgId/billing-settings';
     app.get(
       settingsPath,
@@ -77,8 +91,12 @@ export const membershipChangeRoutes =
         return db.withOrg(ctx.orgId, getBillingSettings);
       },
     );
+  };
 
-    // Holds: staff -----------------------------------------------------------
+const staffHoldRoutes =
+  ({ db, auth, payments }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    const billing = { db, payments };
 
     app.get(
       '/orgs/:orgId/holds',
@@ -97,21 +115,9 @@ export const membershipChangeRoutes =
       },
     );
 
-    const previewSchema = {
-      tags: ['subscriptions'],
-      summary: 'What a hold would charge, move and leave without cover',
-      description: 'For the end of a hold that is already agreed, send the day it began.',
-      params: SubscriptionParams,
-      querystring: api.HoldPreviewQuery,
-      response: { 200: api.HoldPreview, ...errors },
-    } as const;
-    const holdDescription =
-      'While it lasts nothing is charged but the plan\'s hold fee, and the membership does not pay for bookings or visits. The paid days that are left are added when it ends. ' +
-      'If the membership pays for bookings in this time, `bookings` has to say what happens to them; without it the answer is `bookings_in_hold` (409).';
-
-    app.get('/orgs/:orgId/subscriptions/:subscriptionId/hold-preview', { schema: previewSchema }, async (req) => {
+    app.get('/orgs/:orgId/subscriptions/:subscriptionId/hold-preview', { schema: holdPreviewSchema }, async (req) => {
       const ctx = await auth.orgContext(req, req.params.orgId, 'billing.manage');
-      return db.withOrg(ctx.orgId, (tx) => previewHold(tx, req.params.subscriptionId, { kind: 'staff', userId: ctx.user.id }, req.query, new Date()));
+      return db.withOrg(ctx.orgId, (tx) => previewHold(tx, req.params.subscriptionId, staffActor(ctx), req.query, new Date()));
     });
 
     app.post(
@@ -128,8 +134,8 @@ export const membershipChangeRoutes =
       },
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'billing.manage');
-        await createHold(billing, ctx.orgId, req.params.subscriptionId, { kind: 'staff', userId: ctx.user.id }, req.body, new Date());
-        return show(ctx.orgId, req.params.subscriptionId);
+        await createHold(billing, ctx.orgId, req.params.subscriptionId, staffActor(ctx), req.body, new Date());
+        return show(db, ctx.orgId, req.params.subscriptionId);
       },
     );
 
@@ -138,7 +144,7 @@ export const membershipChangeRoutes =
       { schema: { tags: ['subscriptions'], summary: 'Change when a hold ends', params: HoldParams, body: api.ChangeHoldBody, response: { 200: api.Subscription, ...errors } } },
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'billing.manage');
-        return show(ctx.orgId, await changeHold(billing, ctx.orgId, req.params.holdId, { kind: 'staff', userId: ctx.user.id }, req.body, new Date()));
+        return show(db, ctx.orgId, await changeHold(billing, ctx.orgId, req.params.holdId, staffActor(ctx), req.body, new Date()));
       },
     );
 
@@ -156,7 +162,7 @@ export const membershipChangeRoutes =
       },
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'billing.manage');
-        return show(ctx.orgId, await approveHold(billing, ctx.orgId, req.params.holdId, { kind: 'staff', userId: ctx.user.id }, req.body, new Date()));
+        return show(db, ctx.orgId, await approveHold(billing, ctx.orgId, req.params.holdId, staffActor(ctx), req.body, new Date()));
       },
     );
 
@@ -165,26 +171,28 @@ export const membershipChangeRoutes =
       { schema: { tags: ['subscriptions'], summary: 'Decline a hold a member asked for', params: HoldParams, response: { 200: api.Subscription, ...errors } } },
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'billing.manage');
-        const actor: HoldActor = { kind: 'staff', userId: ctx.user.id };
-        return show(ctx.orgId, await db.withOrg(ctx.orgId, (tx) => declineHold(tx, req.params.holdId, actor)));
+        return show(db, ctx.orgId, await db.withOrg(ctx.orgId, (tx) => declineHold(tx, req.params.holdId, staffActor(ctx))));
       },
     );
 
-    const endDescription = 'The membership runs again from now on. A hold that has not begun is called off, and a request withdrawn. Bookings that were canceled for it stay canceled.';
     app.post(
       '/orgs/:orgId/holds/:holdId/end',
       { schema: { tags: ['subscriptions'], summary: 'End a hold now', description: endDescription, params: HoldParams, response: { 200: api.Subscription, ...errors } } },
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'billing.manage');
-        return show(ctx.orgId, await finishHold(billing, ctx.orgId, req.params.holdId, { kind: 'staff', userId: ctx.user.id }, new Date()));
+        return show(db, ctx.orgId, await finishHold(billing, ctx.orgId, req.params.holdId, staffActor(ctx), new Date()));
       },
     );
+  };
 
-    // Holds: member ----------------------------------------------------------
+const memberHoldRoutes =
+  ({ db, auth, payments }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    const billing = { db, payments };
 
-    app.get('/my/orgs/:orgId/subscriptions/:subscriptionId/hold-preview', { schema: previewSchema }, async (req) => {
+    app.get('/my/orgs/:orgId/subscriptions/:subscriptionId/hold-preview', { schema: holdPreviewSchema }, async (req) => {
       const ctx = await auth.personContext(req, req.params.orgId);
-      return db.withOrg(ctx.orgId, (tx) => previewHold(tx, req.params.subscriptionId, { kind: 'member', userId: ctx.user.id, personId: ctx.personId }, req.query, new Date()));
+      return db.withOrg(ctx.orgId, (tx) => previewHold(tx, req.params.subscriptionId, memberActor(ctx), req.query, new Date()));
     });
 
     app.post(
@@ -201,8 +209,8 @@ export const membershipChangeRoutes =
       },
       async (req) => {
         const ctx = await auth.personContext(req, req.params.orgId);
-        await createHold(billing, ctx.orgId, req.params.subscriptionId, { kind: 'member', userId: ctx.user.id, personId: ctx.personId }, req.body, new Date());
-        return show(ctx.orgId, req.params.subscriptionId, ctx.personId);
+        await createHold(billing, ctx.orgId, req.params.subscriptionId, memberActor(ctx), req.body, new Date());
+        return show(db, ctx.orgId, req.params.subscriptionId, ctx.personId);
       },
     );
 
@@ -219,12 +227,15 @@ export const membershipChangeRoutes =
       },
       async (req) => {
         const ctx = await auth.personContext(req, req.params.orgId);
-        const actor: HoldActor = { kind: 'member', userId: ctx.user.id, personId: ctx.personId };
-        return show(ctx.orgId, await finishHold(billing, ctx.orgId, req.params.holdId, actor, new Date()), ctx.personId);
+        return show(db, ctx.orgId, await finishHold(billing, ctx.orgId, req.params.holdId, memberActor(ctx), new Date()), ctx.personId);
       },
     );
+  };
 
-    // Plan switches: staff ---------------------------------------------------
+const staffSwitchRoutes =
+  ({ db, auth, payments }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    const billing = { db, payments };
 
     app.get(
       '/orgs/:orgId/subscriptions/:subscriptionId/plan-switch-preview',
@@ -264,7 +275,7 @@ export const membershipChangeRoutes =
         const ctx = await auth.orgContext(req, req.params.orgId, 'billing.manage');
         const { subscriptionId } = req.params;
         await switchPlan(billing, { ...req.body, orgId: ctx.orgId, subscriptionId, byUserId: ctx.user.id, now: new Date() });
-        return show(ctx.orgId, subscriptionId);
+        return show(db, ctx.orgId, subscriptionId);
       },
     );
 
@@ -274,7 +285,7 @@ export const membershipChangeRoutes =
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'billing.manage');
         await db.withOrg(ctx.orgId, (tx) => cancelScheduledSwitch(tx, req.params.subscriptionId));
-        return show(ctx.orgId, req.params.subscriptionId);
+        return show(db, ctx.orgId, req.params.subscriptionId);
       },
     );
 
@@ -293,11 +304,15 @@ export const membershipChangeRoutes =
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'billing.manage');
         await payBackAgain(billing, ctx.orgId, req.params.subscriptionId, req.body.method);
-        return show(ctx.orgId, req.params.subscriptionId);
+        return show(db, ctx.orgId, req.params.subscriptionId);
       },
     );
+  };
 
-    // Plan switches: member --------------------------------------------------
+const memberSwitchRoutes =
+  ({ db, auth, payments }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    const billing = { db, payments };
 
     app.get(
       '/my/orgs/:orgId/subscriptions/:subscriptionId/plan-switch-preview',
@@ -338,7 +353,7 @@ export const membershipChangeRoutes =
         if (req.body.payment?.type === 'manual') throw forbidden('Only staff can record a payment taken outside OpenJim');
         const { subscriptionId } = req.params;
         await switchPlan(billing, { ...req.body, expectedPayBackAmount: 0, orgId: ctx.orgId, subscriptionId, byUserId: ctx.user.id, member: memberOf(ctx), now: new Date() });
-        return showManaged(ctx, subscriptionId);
+        return showManaged(db, ctx, subscriptionId);
       },
     );
 
@@ -356,7 +371,14 @@ export const membershipChangeRoutes =
       async (req) => {
         const ctx = await auth.personContext(req, req.params.orgId);
         await db.withOrg(ctx.orgId, (tx) => cancelScheduledSwitch(tx, req.params.subscriptionId, memberOf(ctx)));
-        return showManaged(ctx, req.params.subscriptionId);
+        return showManaged(db, ctx, req.params.subscriptionId);
       },
     );
+  };
+
+/** Holds, plan switches and the gym's rules for both. */
+export const membershipChangeRoutes =
+  (deps: AppDeps): FastifyPluginAsyncZod =>
+  async (app, opts) => {
+    for (const routes of [settingsRoutes, staffHoldRoutes, memberHoldRoutes, staffSwitchRoutes, memberSwitchRoutes]) await routes(deps)(app, opts);
   };

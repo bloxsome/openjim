@@ -1,17 +1,9 @@
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { documentVersions, signatures } from '../db/schema.js';
-import { addMemberWithAccount, addStaff, registerOwner, startHarness, type Actor, type Harness } from '../test/harness.js';
+import { addMemberWithAccount, addStaff, registerOwner, harnessForFile, eventsOf, type Actor } from '../test/harness.js';
 
-let h: Harness;
-
-beforeAll(async () => {
-  h = await startHarness();
-});
-
-afterAll(async () => {
-  await h.close();
-});
+const h = harnessForFile();
 
 async function createDocument(actor: Actor, payload: Record<string, unknown> = { name: 'Liability waiver', body: 'I accept the risks.' }) {
   const res = await h.app.inject({ method: 'POST', url: `/v1/orgs/${actor.orgId}/documents`, headers: actor.headers, payload });
@@ -33,11 +25,6 @@ const myDocuments = async (member: Actor) => {
   return res.json();
 };
 
-async function eventsOf(orgId: string, type: string) {
-  const res = await h.db.pool.query('select payload from outbox_events where org_id = $1 and type = $2 order by occurred_at', [orgId, type]);
-  return res.rows.map((r) => r.payload);
-}
-
 /** Postgres error code, whether or not the driver error was wrapped by the query builder. */
 const pgCode = (err: unknown) => (err as { code?: string }).code ?? (err as { cause?: { code?: string } }).cause?.code;
 const INSUFFICIENT_PRIVILEGE = '42501';
@@ -56,7 +43,7 @@ describe('documents (staff)', () => {
       ['House rules', 'Wipe down the bars.', false],
       ['Liability waiver', 'I accept the risks.', true],
     ]);
-    expect(await eventsOf(owner.orgId, 'document.published')).toContainEqual({ documentId: document.id, version: 1 });
+    expect(await eventsOf(h, owner.orgId, 'document.published')).toContainEqual({ documentId: document.id, version: 1 });
   });
 
   it('requires document.manage to create, edit and see signatures', async () => {
@@ -97,7 +84,7 @@ describe('documents (staff)', () => {
       [1, 'I accept the risks.'],
       [2, 'I accept the risks, including chalk dust.'],
     ]);
-    expect((await eventsOf(owner.orgId, 'document.published')).map((e) => e.version)).toEqual([1, 2]);
+    expect((await eventsOf(h, owner.orgId, 'document.published')).map((e) => e.version)).toEqual([1, 2]);
 
     // The old signature is still on record, but the member has not signed what is now current.
     const sigs = await h.app.inject({ url: `${url}/signatures`, headers: owner.headers });
@@ -167,7 +154,7 @@ describe('signing', () => {
 
     const [row] = await h.db.withOrg(owner.orgId, (tx) => tx.select().from(signatures).where(eq(signatures.id, signature.id)));
     expect(row).toMatchObject({ signedByUserId: member.userId, userAgent: 'vitest-agent', ip: expect.any(String) });
-    expect(await eventsOf(owner.orgId, 'document.signed')).toEqual([
+    expect(await eventsOf(h, owner.orgId, 'document.signed')).toEqual([
       { signatureId: signature.id, documentId: document.id, version: 1, personId: member.personId },
     ]);
   });
@@ -189,7 +176,7 @@ describe('signing', () => {
     const again = await signAsMember(member, document.id, { signedName: 'Somebody Else', version: 2 });
     expect(again.statusCode).toBe(200);
     expect(again.json()).toEqual(first.json());
-    expect(await eventsOf(owner.orgId, 'document.signed')).toHaveLength(1);
+    expect(await eventsOf(h, owner.orgId, 'document.signed')).toHaveLength(1);
   });
 
   it('lists only active documents to members and refuses signatures on retired ones', async () => {

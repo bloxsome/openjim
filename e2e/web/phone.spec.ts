@@ -1,8 +1,8 @@
 import { expect, expectNoSidewaysScroll, test } from '../support/test.ts';
 import { inMinutes } from '../support/time.ts';
-import { dialog, nav, row } from '../support/web.ts';
+import { dialog, nav, PHONE, row } from '../support/web.ts';
 
-test.use({ viewport: { width: 390, height: 844 } });
+test.use({ viewport: PHONE });
 
 test('every page fits a phone', async ({ owner, open, page, gym }) => {
   test.slow();

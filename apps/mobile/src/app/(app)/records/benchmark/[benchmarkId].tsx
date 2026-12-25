@@ -2,6 +2,7 @@ import { benchmarkChart, formatScore } from '@openjim/training';
 import { useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { ProgressChart } from '@/components/ProgressChart';
+import { RecordHero } from '@/components/RecordHero';
 import { Badge, Button, Card, Empty, ErrorNotice, Loading, Muted, Screen, SectionTitle } from '@/components/ui';
 import { unwrap } from '@/lib/api';
 import { calendarDate } from '@/lib/format';
@@ -27,13 +28,7 @@ export default function BenchmarkScreen() {
       {data && !best ? <Empty title={`No ${data.benchmark.name} logged`}>Log your result the next time it is the workout of the day.</Empty> : null}
       {data && best ? (
         <>
-          <View>
-            <Text accessibilityRole="header" style={styles.title}>
-              {data.benchmark.name}
-            </Text>
-            <Text style={styles.hero}>{formatScore(best.score)}</Text>
-            <Muted>{['Best', best.level?.name, calendarDate(best.on)].filter(Boolean).join(' · ')}</Muted>
-          </View>
+          <RecordHero name={data.benchmark.name} best={formatScore(best.score)} detail={['Best', best.level?.name, calendarDate(best.on)].filter(Boolean).join(' · ')} />
           {chart && chart.points.length > 0 ? (
             <Card>
               <ProgressChart chart={chart} title={chart.kind === 'time' ? 'Finishing time, lower is better' : 'Every attempt'} />
@@ -59,8 +54,6 @@ export default function BenchmarkScreen() {
 
 const { color, space, font } = theme;
 const styles = StyleSheet.create({
-  title: { ...theme.type.heading, color: color.text },
-  hero: { fontSize: 34, lineHeight: 38, fontWeight: '800', letterSpacing: -1, fontVariant: ['tabular-nums'], color: color.text },
   attempt: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   score: { fontSize: font.size.md, fontWeight: '700', color: color.text },
   note: { fontSize: font.size.md, color: color.text, lineHeight: 21 },

@@ -32,10 +32,10 @@ export async function relayOutbox(db: Db, sink: EventSink, batchSize = 100): Pro
     for (const row of rows) {
       await sink({
         id: row.id,
-        type: row.type as EventType,
+        type: row.type,
         orgId: row.orgId,
         occurredAt: row.occurredAt.toISOString(),
-        payload: row.payload as DomainEvent['payload'],
+        payload: row.payload,
       });
     }
     await tx

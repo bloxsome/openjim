@@ -1,9 +1,7 @@
 import { DISTANCE_UNITS, LOAD_UNITS, MAX_GRAMS, MAX_MILLIMETRES, MAX_MILLISECONDS, PART_KINDS, SCORINGS } from '@openjim/training';
 import { z } from 'zod';
+import { NamedRef, id, isoDate, localTime } from './primitives.js';
 
-const id = z.uuid();
-const isoDate = z.iso.date();
-const localTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour HH:MM');
 const name = z.string().trim().min(1).max(80);
 const longText = z.string().max(5000);
 
@@ -111,7 +109,6 @@ export const CreateProgramBody = z.object(programFields).partial().required({ na
 export const UpdateProgramBody = z.object({ ...programFields, active: z.boolean() }).partial();
 export const ProgramRef = z.object({ id, name: z.string() });
 
-const NamedRef = z.object({ id, name: z.string() });
 
 // Workouts --------------------------------------------------------------------
 

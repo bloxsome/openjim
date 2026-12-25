@@ -1,16 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addMemberWithAccount, addStaff, registerOwner, startHarness, unique, type Actor, type Harness } from '../test/harness.js';
+import { describe, expect, it } from 'vitest';
+import { addMemberWithAccount, addStaff, registerOwner, harnessForFile, unique, type Actor } from '../test/harness.js';
 
-let h: Harness;
-
-beforeAll(async () => {
-  h = await startHarness();
-});
-
-afterAll(async () => {
-  await h.close();
-});
+const h = harnessForFile();
 
 const monthly = { name: 'Unlimited', kind: 'recurring', priceAmount: 15000, intervalUnit: 'month' };
 

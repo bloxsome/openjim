@@ -12,16 +12,7 @@ const SQUARE = 8;
 function QrCode({ text, label }: { text: string; label: string }) {
   const { size, runs } = useMemo(() => {
     const squares = qrSquares(text);
-    const runs: Array<{ x: number; y: number; length: number }> = [];
-    squares.forEach((row, y) => {
-      for (let x = 0; x < row.length; x++) {
-        if (!row[x]) continue;
-        const start = x;
-        while (row[x + 1]) x++;
-        runs.push({ x: start, y, length: x - start + 1 });
-      }
-    });
-    return { size: squares.length * SQUARE, runs };
+    return { size: squares.length * SQUARE, runs: darkRuns(squares) };
   }, [text]);
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={label} style={styles.paper}>
@@ -32,6 +23,19 @@ function QrCode({ text, label }: { text: string; label: string }) {
       </View>
     </View>
   );
+}
+
+function darkRuns(squares: boolean[][]): Array<{ x: number; y: number; length: number }> {
+  const runs: Array<{ x: number; y: number; length: number }> = [];
+  squares.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      if (!row[x]) continue;
+      const start = x;
+      while (row[x + 1]) x++;
+      runs.push({ x: start, y, length: x - start + 1 });
+    }
+  });
+  return runs;
 }
 
 /** The check-in code of the member, or of the child called `name`, made on this device and replaced every half minute. */

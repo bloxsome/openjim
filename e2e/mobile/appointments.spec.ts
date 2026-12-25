@@ -1,6 +1,6 @@
 import { openPhone } from '../support/phone.ts';
 import { expect, test } from '../support/test.ts';
-import { inDays, wallClock } from '../support/time.ts';
+import { dateIn, inDays } from '../support/time.ts';
 
 test('book with a chosen coach, see it beside the classes, change the time and cancel', async ({ open, gym }) => {
   await gym.takePayments();
@@ -47,7 +47,7 @@ test('see that an appointment repeats, and cancel one of the dates', async ({ op
   const kim = await gym.addCoach('Kim Coach', locationId);
   const type = await gym.addAppointmentType();
   const alice = await gym.addMember('Alice', 'Member');
-  const dates = [3, 10].map((days) => ({ date: wallClock(inDays(days)).date, time: '09:00' }));
+  const dates = [3, 10].map((days) => ({ date: dateIn(days), time: '09:00' }));
   await gym.repeatAppointment({ personId: alice.personId, typeId: type.id, coachUserId: kim.userId, locationId }, dates);
   const phone = await openPhone(open, alice);
   phone.page.on('dialog', (d) => void d.accept());

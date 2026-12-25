@@ -1,9 +1,17 @@
 import { MOBILE } from '../support/env.ts';
 import { HostedForm, UNSAFE_URLS } from '../support/hosted-form.ts';
-import { openPhone } from '../support/phone.ts';
+import { openPhone, type Phone } from '../support/phone.ts';
 import { expect, test } from '../support/test.ts';
 
 const ADD = /^(Add payment method|Use another payment method)$/;
+
+/** Leaves for the provider's page and comes back with the browser's own button, so without the provider's link. */
+async function leaveAndComeBack(phone: Phone, form: HostedForm): Promise<void> {
+  await phone.button(ADD).click();
+  await phone.button('Add card').click();
+  await phone.page.waitForURL(form.url);
+  await phone.page.goBack();
+}
 
 test('a card saved on the provider’s page is selected on the screen the member left, once', async ({ open, gym }) => {
   const plan = await gym.addPack('2-class pack', 2);
@@ -12,7 +20,7 @@ test('a card saved on the provider’s page is selected on the screen the member
   await phone.tab('Membership').click();
   await phone.button('Buy 2-class pack').click();
   await expect(phone.text('Pay with')).toBeVisible();
-  await phone.page.getByRole('button', { name: ADD }).filter({ visible: true }).last().click();
+  await phone.topButton(ADD).click();
   await phone.button('Add card').click();
   await form.saveCard('4242');
   await form.goBack('done');
@@ -34,10 +42,7 @@ test('the member comes back without the provider’s link, looks twice, or gives
   const phone = await openPhone(open, await gym.addMember());
   const form = await HostedForm.on(phone.page);
   await phone.page.goto('/membership');
-  await phone.button(ADD).click();
-  await phone.button('Add card').click();
-  await phone.page.waitForURL(form.url);
-  await phone.page.goBack();
+  await leaveAndComeBack(phone, form);
   const refresh = phone.button("I've finished — refresh");
   await refresh.click();
   await expect(phone.text('Nothing new yet')).toBeVisible();
@@ -47,10 +52,7 @@ test('the member comes back without the provider’s link, looks twice, or gives
   await expect(phone.text('Visa ending 1881 is ready to use.')).toBeVisible();
   await expect(refresh).toBeHidden();
 
-  await phone.button(ADD).click();
-  await phone.button('Add card').click();
-  await phone.page.waitForURL(form.url);
-  await phone.page.goBack();
+  await leaveAndComeBack(phone, form);
   await phone.button('Stop waiting').click();
   await expect(phone.text('No payment method was added.')).toBeVisible();
   await expect(refresh).toBeHidden();

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expectNoSidewaysScroll, expect, test } from '../support/test.ts';
-import { dialog, nav, row } from '../support/web.ts';
+import { dialog, nav, PHONE, row } from '../support/web.ts';
 
 const HOUR = 3_600_000;
 
@@ -77,7 +77,7 @@ test('staff choose the summary email, and say why a membership is canceled', asy
 
 test('reports fit a phone', async ({ owner, gym }) => {
   await gym.sell((await gym.addPerson('Robin')).id, (await gym.addMonthlyPlan()).id);
-  await owner.setViewportSize({ width: 390, height: 844 });
+  await owner.setViewportSize(PHONE);
   for (const report of ['revenue', 'membership', 'attendance', 'workouts']) {
     await owner.goto(`/reports/${report}`);
     await expect(owner.getByRole('link', { name: /^Download CSV/ }).first()).toBeVisible();

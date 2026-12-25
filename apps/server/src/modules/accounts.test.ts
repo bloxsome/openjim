@@ -1,20 +1,16 @@
 import { FakeEmailProvider } from '@openjim/provider-kit';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../config.js';
-import { addMemberWithAccount, addStaff, registerOwner, startHarness, unique, type Actor, type Harness } from '../test/harness.js';
+import { addMemberWithAccount, addStaff, registerOwner, startHarness, unique, harnessForFile, type Actor } from '../test/harness.js';
 import { passwordResetLink } from './accounts.service.js';
-import { SKIP } from './messaging/messenger.js';
+import { SKIP } from './messaging/objections.js';
 
 /** An email account a gym connects for itself. */
 class OwnEmail extends FakeEmailProvider {
   override readonly id = 'own-email';
 }
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(() => h.close());
+const h = harnessForFile();
 
 type Who = { headers: { authorization: string } };
 const call = (actor: Who | undefined, method: string, path: string, payload?: object, on = h) =>

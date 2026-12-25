@@ -137,7 +137,7 @@ export const myAppointmentRoutes =
       async (req) => {
         const ctx = await auth.personContext(req, req.params.orgId);
         const actor = { kind: 'client' as const, personId: ctx.personId, userId: ctx.user.id };
-        await db.withOrg(ctx.orgId, (tx) => rescheduleBooking(tx, req.params.bookingId, placeOf(req.body), actor, { kind: 'client' }, new Date()));
+        await db.withOrg(ctx.orgId, (tx) => rescheduleBooking(tx, req.params.bookingId, placeOf(req.body), actor, new Date()));
         return mine(ctx, req.params.bookingId);
       },
     );

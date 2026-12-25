@@ -1,13 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import type { LightMyRequestResponse } from 'fastify';
 import { expect } from 'vitest';
 import { registerOwner, type Actor, type Harness } from './harness.js';
 
 type Json = Record<string, any>;
-export interface Answer {
-  statusCode: number;
-  body: string;
-  json(): any;
-}
+export type Answer = Pick<LightMyRequestResponse, 'statusCode' | 'body' | 'json'>;
 
 /** A gym that sells things, with shorthands for what a till does. */
 export async function openShop(h: Harness) {

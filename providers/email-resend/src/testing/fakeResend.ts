@@ -7,6 +7,7 @@
  * test passing here does not show that Resend accepts the request.
  */
 import { randomUUID } from 'node:crypto';
+import { record } from '../json.js';
 
 type Json = Record<string, unknown>;
 
@@ -36,6 +37,9 @@ interface Reply {
 }
 
 const errorReply = (status: number, name: string, message: string): Reply => ({ status, body: { statusCode: status, name, message } });
+
+const invalidField = (field: string): Reply =>
+  errorReply(422, 'validation_error', `Invalid \`${field}\` field. The email address needs to follow the \`email@example.com\` or \`Name <email@example.com>\` format.`);
 
 const addressOf = (value: unknown): string => /<([^>]*)>$/.exec(String(value))?.[1] ?? String(value);
 const isAddress = (value: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
@@ -70,7 +74,7 @@ export class FakeResend {
 
   /** How many messages went out carrying this tag value. */
   deliveries(tagValue: string): number {
-    return this.emails.filter(({ body }) => (body.tags as Array<{ value: string }> | undefined)?.some((tag) => tag.value === tagValue)).length;
+    return this.emails.filter(({ body }) => Array.isArray(body.tags) && body.tags.some((tag: unknown) => record(tag).value === tagValue)).length;
   }
 
   readonly fetch: typeof fetch = async (input, init) => {
@@ -80,7 +84,7 @@ export class FakeResend {
       method: request.method,
       url: request.url,
       headers: Object.fromEntries(request.headers),
-      body: raw ? (JSON.parse(raw) as Json) : undefined,
+      body: raw ? record(JSON.parse(raw)) : undefined,
     };
     this.requests.push(recorded);
 
@@ -120,11 +124,9 @@ export class FakeResend {
       if (earlier.fingerprint === fingerprint) return { status: 200, body: { id: earlier.id } };
       return errorReply(409, 'invalid_idempotent_request', 'This idempotency key has already been used with a different payload');
     }
-    const invalidField = (field: string): Reply =>
-      errorReply(422, 'validation_error', `Invalid \`${field}\` field. The email address needs to follow the \`email@example.com\` or \`Name <email@example.com>\` format.`);
     const from = addressOf(body.from);
     if (!isAddress(from)) return invalidField('from');
-    if (!(body.to as unknown[]).every((to) => isAddress(addressOf(to)))) return invalidField('to');
+    if (!Array.isArray(body.to) || !body.to.every((to) => isAddress(addressOf(to)))) return invalidField('to');
     const domain = from.split('@')[1]!;
     if (!account.domains.has(domain)) {
       return errorReply(403, 'validation_error', `The ${domain} domain is not verified. Please, add and verify your domain on https://resend.com/domains`);

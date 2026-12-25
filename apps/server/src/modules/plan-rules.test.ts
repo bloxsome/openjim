@@ -1,29 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addMemberWithAccount, addStaff, registerOwner, startHarness, type Actor, type Harness } from '../test/harness.js';
+import { describe, expect, it } from 'vitest';
+import { addMemberWithAccount, addStaff, registerOwner, harnessForFile, caller, maker, type Actor } from '../test/harness.js';
 
-let h: Harness;
-beforeAll(async () => {
-  h = await startHarness();
-});
-afterAll(async () => {
-  await h.close();
-});
+const h = harnessForFile();
 
 const DAY = 86_400_000;
 type Json = Record<string, any>;
 type Gym = Actor & { locationId: string };
 
-async function call(actor: Actor, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, payload?: object) {
-  const res = await h.app.inject({ method, url: `/v1${path}`, headers: actor.headers, ...(payload ? { payload } : {}) });
-  return { status: res.statusCode, body: res.json() as any };
-}
-
-async function made(actor: Actor, path: string, payload: object): Promise<Json> {
-  const { status, body } = await call(actor, 'POST', path, payload);
-  expect(status, JSON.stringify(body)).toBe(201);
-  return body;
-}
+const call = caller(h);
+const made = maker(h);
 
 async function gym(timezone = 'UTC'): Promise<Gym> {
   const owner = await registerOwner(h);

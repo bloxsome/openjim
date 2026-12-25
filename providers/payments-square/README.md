@@ -74,6 +74,7 @@ change the address at Square too.
 | `detachMethod` | `POST /v2/cards/:id/disable` | Square never deletes a card. Unknown or already disabled counts as done. |
 | `charge` | `POST /v2/payments` | See below. |
 | `refund` | `POST /v2/refunds` | Square always wants an amount, so a refund without one first reads what is left of the payment. |
+| `chargeState`, `refundState` | `GET /v2/payments/:id`, `GET /v2/refunds/:id` | Asked about what is still pending after a day, in case its webhook was lost. |
 | `createCheckout` | `POST /v2/online-checkout/payment-links` | Square's page has no way to give up, so `cancelUrl` is not used. |
 | `parseWebhook` | none | Verifies `x-square-hmacsha256-signature` over the address and the raw body. |
 

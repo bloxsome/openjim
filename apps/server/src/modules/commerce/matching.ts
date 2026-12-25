@@ -9,7 +9,7 @@ import { variantName } from '../retail/stock.js';
  */
 
 export type Owner = 'openjim' | 'outside';
-export type Action = 'link' | 'create' | 'exclude';
+type Action = 'link' | 'create' | 'exclude';
 
 export interface LocalVariant {
   id: string;
@@ -58,15 +58,18 @@ export type Step =
   | { do: 'missing'; link: Link; product: LocalProduct };
 
 const lower = (text: string) => text.trim().toLowerCase();
+/** The signs there are, as they compare. */
+const keysOf = (signs: readonly (string | null)[]) => signs.flatMap((sign) => (sign ? [lower(sign)] : []));
 
-const TIERS = {
+/** The surest sign first. */
+const TIERS = [
   /** OpenJim wrote its own id on it, but did not get to hear that it arrived. */
-  reference: { ofItem: (i: OutsideItem) => i.variants.map((v) => v.reference), ofProduct: (p: LocalProduct) => p.variants.map((v) => v.id) },
-  barcode: { ofItem: (i: OutsideItem) => i.variants.map((v) => v.barcode), ofProduct: (p: LocalProduct) => p.variants.map((v) => v.barcode) },
-  SKU: { ofItem: (i: OutsideItem) => i.variants.map((v) => v.sku), ofProduct: (p: LocalProduct) => p.variants.map((v) => v.sku) },
-  name: { ofItem: (i: OutsideItem) => [i.name], ofProduct: (p: LocalProduct) => [p.name] },
-};
-export type Tier = keyof typeof TIERS;
+  { by: 'reference', ofItem: (i: OutsideItem) => i.variants.map((v) => v.reference), ofProduct: (p: LocalProduct) => p.variants.map((v) => v.id) },
+  { by: 'barcode', ofItem: (i: OutsideItem) => i.variants.map((v) => v.barcode), ofProduct: (p: LocalProduct) => p.variants.map((v) => v.barcode) },
+  { by: 'SKU', ofItem: (i: OutsideItem) => i.variants.map((v) => v.sku), ofProduct: (p: LocalProduct) => p.variants.map((v) => v.sku) },
+  { by: 'name', ofItem: (i: OutsideItem) => [i.name], ofProduct: (p: LocalProduct) => [p.name] },
+] as const;
+type Tier = (typeof TIERS)[number]['by'];
 
 interface Pairs {
   matched: { product: LocalProduct; item: OutsideItem; by: Tier }[];
@@ -79,19 +82,19 @@ function pairUp(products: LocalProduct[], items: OutsideItem[], mayMatch: (p: Lo
   const pairs: Pairs = { matched: [], unclear: { products: new Map(), items: new Map() } };
   let freeProducts = products;
   let freeItems = items;
-  for (const tier of Object.keys(TIERS) as Tier[]) {
-    const { ofItem, ofProduct } = TIERS[tier];
+  for (const { by: tier, ofItem, ofProduct } of TIERS) {
     const byKey = new Map<string, Set<LocalProduct>>();
     for (const product of freeProducts) {
       if (!mayMatch(product, tier)) continue;
-      for (const key of ofProduct(product)) if (key) byKey.set(lower(key), (byKey.get(lower(key)) ?? new Set()).add(product));
+      for (const key of keysOf(ofProduct(product))) byKey.set(key, (byKey.get(key) ?? new Set()).add(product));
     }
     const forItem = new Map<OutsideItem, LocalProduct[]>();
     const forProduct = new Map<LocalProduct, OutsideItem[]>();
     for (const item of freeItems) {
-      const found = [...new Set(ofItem(item).flatMap((key) => (key ? [...(byKey.get(lower(key)) ?? [])] : [])))];
-      if (!found.length) continue;
-      forItem.set(item, found);
+      const found = new Set<LocalProduct>();
+      for (const key of keysOf(ofItem(item))) for (const product of byKey.get(key) ?? []) found.add(product);
+      if (!found.size) continue;
+      forItem.set(item, [...found]);
       for (const product of found) forProduct.set(product, [...(forProduct.get(product) ?? []), item]);
     }
     for (const [item, found] of forItem) {
@@ -111,7 +114,7 @@ function pairUp(products: LocalProduct[], items: OutsideItem[], mayMatch: (p: Lo
 const MAX_LENGTH = { name: 120, variant: 40, sku: 60, barcode: 60, description: 2000 };
 
 /** Why an item cannot be sold at OpenJim's till, if so. What the form for a product refuses has to be refused here too. */
-export function whyNot(item: OutsideItem, currency: string, there: string): string | undefined {
+function whyNot(item: OutsideItem, currency: string, there: string): string | undefined {
   if (item.unsupported) return item.unsupported;
   if (!item.name) return `It has no name in ${there}.`;
   if (item.name.length > MAX_LENGTH.name) return `Its name in ${there} is longer than ${MAX_LENGTH.name} characters. Shorten it there.`;
@@ -300,12 +303,24 @@ export function sameFace(a: Face, b: Face): boolean {
   return flat(a) === flat(b);
 }
 
+const quoted = (t: string | null) => (t === null ? 'none' : `“${t}”`);
+
+/** What changed in a variant that was sold before and still is. */
+function variantDifferences(old: Face['variants'][number], v: Face['variants'][number], currency: string): string[] {
+  const words: string[] = [];
+  const money = (n: number | null) => (n === null ? 'none' : formatAmount(n, currency));
+  const which = v.name ? ` of ${v.name}` : '';
+  if (old.name !== v.name) words.push(`variant ${quoted(old.name)} → ${quoted(v.name)}`);
+  if (old.price !== v.price) words.push(`price${which} ${money(old.price)} → ${money(v.price)}`);
+  if (old.sku !== v.sku) words.push(`SKU${which} ${old.sku ?? 'none'} → ${v.sku ?? 'none'}`);
+  if (old.barcode !== v.barcode) words.push(`barcode${which} ${old.barcode ?? 'none'} → ${v.barcode ?? 'none'}`);
+  return words;
+}
+
 /** What turning one into the other changes, in words: "price of M $20.00 → $22.00". Variants gone from sale are not news twice. */
 export function differences(before: Face, after: Face, currency: string): string[] {
   const words: string[] = [];
-  const money = (n: number | null) => (n === null ? 'none' : formatAmount(n, currency));
-  const text = (t: string | null) => (t === null ? 'none' : `“${t}”`);
-  if (before.name !== after.name) words.push(`name ${text(before.name)} → ${text(after.name)}`);
+  if (before.name !== after.name) words.push(`name ${quoted(before.name)} → ${quoted(after.name)}`);
   if (before.description !== after.description) words.push('description');
   if (before.active !== after.active) words.push(after.active ? 'on sale again' : 'no longer on sale');
   if (before.counted !== after.counted) words.push(after.counted ? 'stock is counted' : 'stock is not counted');
@@ -313,7 +328,6 @@ export function differences(before: Face, after: Face, currency: string): string
   for (const v of after.variants) {
     const old = earlier.get(v.id);
     earlier.delete(v.id);
-    const which = v.name ? ` of ${v.name}` : '';
     if (!old?.active) {
       if (v.active) words.push(v.name ? `added ${v.name}` : 'added a variant');
       continue;
@@ -322,10 +336,7 @@ export function differences(before: Face, after: Face, currency: string): string
       words.push(v.name ? `${v.name} is no longer sold` : 'a variant is no longer sold');
       continue;
     }
-    if (old.name !== v.name) words.push(`variant ${text(old.name)} → ${text(v.name)}`);
-    if (old.price !== v.price) words.push(`price${which} ${money(old.price)} → ${money(v.price)}`);
-    if (old.sku !== v.sku) words.push(`SKU${which} ${old.sku ?? 'none'} → ${v.sku ?? 'none'}`);
-    if (old.barcode !== v.barcode) words.push(`barcode${which} ${old.barcode ?? 'none'} → ${v.barcode ?? 'none'}`);
+    words.push(...variantDifferences(old, v, currency));
   }
   for (const gone of earlier.values()) if (gone.active) words.push(gone.name ? `${gone.name} is no longer sold` : 'a variant is no longer sold');
   return words;
