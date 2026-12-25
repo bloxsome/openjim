@@ -28,7 +28,8 @@ test('a one-off session is shown at the time that was typed, in the location’s
 
 test('recurring classes keep to their location’s week and clock', async ({ owner, gym }) => {
   await gym.addLocation('Downtown', 'Europe/London');
-  await gym.addLocation('Uptown', 'Asia/Tokyo');
+  // Half an hour off, so never the zone of the tests, in which case the schedule would not name it.
+  await gym.addLocation('Uptown', 'Asia/Kolkata');
   await owner.goto('/schedule');
   await owner.getByRole('button', { name: 'New recurring class' }).click();
   await dialog(owner).getByLabel('Class name').fill('London Lift');
@@ -39,9 +40,9 @@ test('recurring classes keep to their location’s week and clock', async ({ own
   await expect(dialog(owner)).toBeHidden();
 
   await owner.getByRole('button', { name: 'New recurring class' }).click();
-  await dialog(owner).getByLabel('Class name').fill('Tokyo Flow');
+  await dialog(owner).getByLabel('Class name').fill('Kolkata Flow');
   await dialog(owner).getByLabel('Location').selectOption({ label: 'Uptown' });
-  await expect(dialog(owner)).toContainText('Times are in Asia/Tokyo');
+  await expect(dialog(owner)).toContainText('Times are in Asia/Kolkata');
   await dialog(owner).getByLabel('Wednesday').check();
   await dialog(owner).getByLabel('Start time').fill('05:15');
   await dialog(owner).getByRole('button', { name: 'Create class' }).click();
@@ -50,13 +51,13 @@ test('recurring classes keep to their location’s week and clock', async ({ own
   await owner.getByRole('button', { name: /Next week/ }).click();
   await expect(row(owner, 'London Lift')).toHaveCount(7);
   await expect(row(owner, 'London Lift').first()).toContainText('7:30 AM – 8:30 AM');
-  // Quarter past five on Wednesday in Tokyo is still Tuesday in UTC.
-  const wednesday = owner.getByRole('region', { name: /^Wed,/ }).getByRole('row').filter({ hasText: 'Tokyo Flow' });
+  // Quarter past five on Wednesday in Kolkata is still Tuesday in UTC.
+  const wednesday = owner.getByRole('region', { name: /^Wed,/ }).getByRole('row').filter({ hasText: 'Kolkata Flow' });
   await expect(wednesday).toContainText('5:15 AM – 6:15 AM');
-  await expect(wednesday).toContainText('GMT+9');
+  await expect(wednesday).toContainText('GMT+5:30');
   await owner.getByLabel('Location').selectOption({ label: 'Uptown' });
   await expect(row(owner, 'London Lift')).toHaveCount(0);
-  await expect(row(owner, 'Tokyo Flow')).toHaveCount(1);
+  await expect(row(owner, 'Kolkata Flow')).toHaveCount(1);
 });
 
 test('edit a recurring class, then deactivate it, which cancels its sessions once confirmed', async ({ owner, gym }) => {
