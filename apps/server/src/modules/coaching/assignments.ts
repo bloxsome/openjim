@@ -95,7 +95,7 @@ async function setCoaches(
   const ids = changed.map((s) => s.id);
   await refuseAppointmentClash(
     tx,
-    changed.flatMap((s) => (s.endsAt > opts.now ? everyone(next).filter((id) => !everyone(before.get(s.id)!).includes(id)).map((userId) => ({ ...s, userId })) : [])),
+    changed.flatMap((s) => (s.endsAt > opts.now ? everyone(next).filter((id) => !everyone(before.get(s.id)!).includes(id)).map((userId) => ({ userId, startsAt: s.startsAt, endsAt: s.endsAt })) : [])),
   );
   const added = new Set<string>();
   const removed = new Set<string>();

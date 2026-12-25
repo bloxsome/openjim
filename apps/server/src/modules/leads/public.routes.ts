@@ -4,7 +4,8 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppDeps } from '../../app.js';
-import type { Tx } from '../../db/client.js';
+import type { Config } from '../../config.js';
+import type { Database, Tx } from '../../db/client.js';
 import { leadSettings, orgs } from '../../db/schema.js';
 import { notFound } from '../../lib/errors.js';
 import { sign } from '../documents.routes.js';
@@ -17,33 +18,36 @@ const SlugParams = z.object({ slug: z.string().min(1).max(200) });
 const errors = { 400: api.ErrorResponse, 404: api.ErrorResponse, 409: api.ErrorResponse, 429: api.ErrorResponse };
 const trialErrors = { 400: api.ErrorResponse, 403: api.ErrorResponse, 404: api.ErrorResponse, 409: api.ErrorResponse };
 
-/** What people reach without an account: the enquiry form, and a free trial through the link sent to them. */
-export const publicLeadRoutes =
+const limit = (max: number) => ({ rateLimit: { max, timeWindow: '1 minute' } });
+const limits = (config: Config) => ({
+  send: limit(config.authRateLimitPerMinute),
+  // Showing the form costs nothing, and a whole gym can share one address.
+  read: limit(config.authRateLimitPerMinute * 6),
+});
+
+/** The gym's form, if it is open. A closed form and an unknown gym look the same. */
+async function openForm(db: Database, slug: string) {
+  const [row] = await db.system
+    .select({ org: { id: orgs.id, name: orgs.name, slug: orgs.slug }, settings: leadSettings })
+    .from(orgs)
+    .innerJoin(leadSettings, eq(leadSettings.orgId, orgs.id))
+    .where(eq(orgs.slug, slug));
+  return row?.settings.formEnabled ? row : undefined;
+}
+
+const enquiryFormRoutes =
   ({ db, config, messenger }: AppDeps): FastifyPluginAsyncZod =>
   async (app) => {
-    const limit = (max: number) => ({ rateLimit: { max, timeWindow: '1 minute' } });
-    const sendLimit = limit(config.authRateLimitPerMinute);
-    // Showing the form costs nothing, and a whole gym can share one address.
-    const readLimit = limit(config.authRateLimitPerMinute * 6);
-
-    // Enquiry form --------------------------------------------------------------
-
-    /** The gym's form, if it is open. A closed form and an unknown gym look the same. */
-    async function openForm(slug: string) {
-      const [row] = await db.system
-        .select({ org: { id: orgs.id, name: orgs.name, slug: orgs.slug }, settings: leadSettings })
-        .from(orgs)
-        .innerJoin(leadSettings, eq(leadSettings.orgId, orgs.id))
-        .where(eq(orgs.slug, slug));
-      return row?.settings.formEnabled ? row : undefined;
-    }
+    const { send: sendLimit, read: readLimit } = limits(config);
 
     /** Lets a gym's own website use these two endpoints from its pages. No cookies are involved, so none are allowed. */
     const allowOwnSites = async (req: FastifyRequest, reply: FastifyReply) => {
       reply.header('vary', 'Origin');
       const { origin } = req.headers;
       if (!origin) return;
-      const form = await openForm((req.params as z.infer<typeof SlugParams>).slug);
+      // Runs before the address is checked, so the slug is read with the same rules here.
+      const params = SlugParams.safeParse(req.params);
+      const form = params.success ? await openForm(db, params.data.slug) : undefined;
       if (form?.settings.embedOrigins.includes(origin)) reply.header('access-control-allow-origin', origin);
     };
 
@@ -72,7 +76,7 @@ export const publicLeadRoutes =
         },
       },
       async (req, reply) => {
-        const form = await openForm(req.params.slug);
+        const form = await openForm(db, req.params.slug);
         if (!form) throw notFound('This gym has no enquiry form');
         const { org, settings } = form;
         const plan = await db.withOrg(org.id, trialPlan);
@@ -107,25 +111,32 @@ export const publicLeadRoutes =
         },
       },
       async (req, reply) => {
-        const form = await openForm(req.params.slug);
+        const form = await openForm(db, req.params.slug);
         if (!form) throw notFound('This gym has no enquiry form');
         await db.withOrg(form.org.id, (tx) => receiveEnquiry(tx, messenger, form.org.id, req.body, new Date()));
         return reply.code(202).send({ received: true as const });
       },
     );
+  };
 
-    // Free trial ----------------------------------------------------------------
-    // Links are sent in the body of a POST, also to read, so that they stay out of access logs.
+/** The trial a link leads to, as it stands after `act`. */
+async function trialBehindLink(db: Database, token: string, act?: (tx: Tx, person: PersonRow, now: Date) => Promise<unknown>) {
+  const { orgId, personId } = await findLink(db.system, token);
+  return db.withOrg(orgId, async (tx) => {
+    const now = new Date();
+    const person = await leadOfLink(tx, personId);
+    await act?.(tx, person, now);
+    return trialView(tx, person, now);
+  });
+}
 
-    const withTrial = async (token: string, act?: (tx: Tx, person: PersonRow, now: Date) => Promise<unknown>) => {
-      const { orgId, personId } = await findLink(db.system, token);
-      return db.withOrg(orgId, async (tx) => {
-        const now = new Date();
-        const person = await leadOfLink(tx, personId);
-        await act?.(tx, person, now);
-        return trialView(tx, person, now);
-      });
-    };
+// Links are sent in the body of a POST, also to read, so that they stay out of access logs.
+const trialLinkRoutes =
+  ({ db, config, messenger }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    const { send: sendLimit, read: readLimit } = limits(config);
+
+    const withTrial = trialBehindLink.bind(null, db);
 
     app.post(
       '/public/trial/lookup',
@@ -182,4 +193,12 @@ export const publicLeadRoutes =
           return sign(tx, { orgId: person.orgId, documentId, personId: person.id, version, signedName, signedByUserId: null, req });
         }),
     );
+  };
+
+/** What people reach without an account: the enquiry form, and a free trial through the link sent to them. */
+export const publicLeadRoutes =
+  (deps: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    await app.register(enquiryFormRoutes(deps));
+    await app.register(trialLinkRoutes(deps));
   };

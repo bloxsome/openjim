@@ -33,7 +33,7 @@ export interface Interval {
 }
 
 /** Something a coach is already doing. */
-export interface Commitment extends Interval {
+interface Commitment extends Interval {
   userId: string;
   /** Tells one commitment from another, so that a class does not clash with itself. */
   id: string;
@@ -151,7 +151,7 @@ async function appointmentCommitments(tx: Tx, userIds: string[], from: Date, to:
     .from(appointments)
     .innerJoin(appointmentTypes, eq(appointmentTypes.id, appointments.typeId))
     .where(and(eq(appointments.status, 'scheduled'), inArray(appointments.coachUserId, userIds), lt(appointments.blockedFrom, to), gt(appointments.blockedTo, from)));
-  return rows.map((r) => ({ ...r, from: r.from.getTime(), to: r.to.getTime() }));
+  return rows.map(({ userId, id, label, from: start, to: end }) => ({ userId, id, label, from: start.getTime(), to: end.getTime() }));
 }
 
 export async function coachCalendars(tx: Tx, query: CalendarQuery): Promise<Map<string, CoachCalendar>> {

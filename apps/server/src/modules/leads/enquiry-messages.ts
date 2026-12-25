@@ -1,8 +1,9 @@
 import type { EventPayload } from '@openjim/contracts';
 import { and, count, eq, inArray, like, sql } from 'drizzle-orm';
 import type { Tx } from '../../db/client.js';
-import { leadSettings, messages, orgMembers, people, personActivities, users } from '../../db/schema.js';
+import { leadSettings, messages, people, personActivities } from '../../db/schema.js';
 import type { EventSubscriber, SubscriberDeps } from '../../events/subscribers.js';
+import { writeToStaff } from '../messaging/staff.js';
 import type { PersonRow } from './pipeline.js';
 import { inviteToTrial, trialState } from './trials.js';
 
@@ -41,30 +42,18 @@ export function enquiryMessages(deps: SubscriberDeps): EventSubscriber {
       .from(messages)
       .where(and(like(messages.idempotencyKey, 'lead.staff_notice:%'), sql`${messages.createdAt} > now() - interval '1 hour'`));
     if (sent!.n >= MAX_NOTICES_PER_HOUR * settings.userIds.length) return;
-    // Whoever has left the staff since being chosen is not told.
-    const staff = await tx
-      .select({ id: users.id, email: users.email, name: users.name })
-      .from(orgMembers)
-      .innerJoin(users, eq(users.id, orgMembers.userId))
-      .where(inArray(orgMembers.userId, settings.userIds));
     const typed = activity.data as { name: string; email: string; phone: string | null };
-    for (const { id, email, name } of staff) {
-      await messenger.enqueue(tx, person.orgId, {
-        template: { key: 'lead.staff_notice' },
-        to: { address: email, name },
-        data: {
-          lead: {
-            name: typed.name,
-            email: typed.email,
-            phone: typed.phone ?? 'not given',
-            message: activity.body ?? 'none',
-            note: known ? 'You already have a profile for this email address.' : 'This is a new lead.',
-          },
-          link: { url: `${config.publicWebUrl}/people/${person.id}?tab=activity` },
-        },
-        key: `lead.staff_notice:${activityId}:${id}`,
-      });
-    }
+    // Whoever has left the staff since being chosen is not told.
+    await writeToStaff(messenger, tx, person.orgId, settings.userIds, 'lead.staff_notice', activityId, {
+      lead: {
+        name: typed.name,
+        email: typed.email,
+        phone: typed.phone ?? 'not given',
+        message: activity.body ?? 'none',
+        note: known ? 'You already have a profile for this email address.' : 'This is a new lead.',
+      },
+      link: { url: `${config.publicWebUrl}/people/${person.id}?tab=activity` },
+    });
   }
 
   return {
