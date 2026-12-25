@@ -42,8 +42,8 @@ export default defineConfig({
         '**/test/**',
         '**/*.d.ts',
         '**/*.sql',
-        // The process itself (run by the browser tests) and the script that writes openapi.json.
-        'apps/server/src/{main,openapi}.ts',
+        // The process itself (run by the browser tests), the script that writes openapi.json and the command that prints a reset link.
+        'apps/server/src/{main,openapi,reset-link}.ts',
         // Needs a browser with a camera: run by the browser tests.
         'packages/checkin-code/src/camera.ts',
       ],

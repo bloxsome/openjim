@@ -1,7 +1,14 @@
 import { FakeEmailProvider } from '@openjim/provider-kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadConfig } from '../config.js';
 import { addMemberWithAccount, addStaff, registerOwner, startHarness, unique, type Actor, type Harness } from '../test/harness.js';
+import { passwordResetLink } from './accounts.service.js';
 import { SKIP } from './messaging/messenger.js';
+
+/** An email account a gym connects for itself. */
+class OwnEmail extends FakeEmailProvider {
+  override readonly id = 'own-email';
+}
 
 let h: Harness;
 beforeAll(async () => {
@@ -165,6 +172,32 @@ describe('staff invites', () => {
   });
 });
 
+describe('an invite to become an owner', () => {
+  it('goes through the server’s sender, but is only shown when the gym has an email account of its own', async () => {
+    const own = new OwnEmail();
+    const server = await startHarness({ sameDatabaseAs: h, messagingProviders: [own] });
+    try {
+      const owner = await registerOwner(server);
+      const path = `/orgs/${owner.orgId}/invites`;
+      const send = async (role: string, email = `partner-${unique()}@example.com`) =>
+        (await call(owner, 'POST', path, { email, name: 'Pat Partner', roleId: await roleId(owner, role) }, server)).json();
+      expect((await send('Owner')).emailed).toEqual({ sent: true, detail: null });
+
+      await rows("insert into org_messaging_settings (org_id, email_provider, email_from) values ($1, 'own-email', 'hi@gym.example')", [owner.orgId]);
+      const refused = { sent: false, detail: expect.stringContaining('own email account') };
+      const shown = await send('Owner');
+      expect(shown.emailed).toEqual(refused);
+      const again = (await call(owner, 'POST', `${path}/${shown.invite.id}/resend`, undefined, server)).json();
+      expect(again.emailed).toEqual(refused);
+      expect(await rows('select 1 from messages where recipient = $1', [shown.invite.email])).toEqual([]);
+      expect((await accept(tokenOf(again.url), NEW_PASSWORD)).json().memberships[0].role.isOwner).toBe(true);
+      expect((await send('Admin')).emailed).toEqual({ sent: true, detail: null });
+    } finally {
+      await server.close();
+    }
+  });
+});
+
 describe('invites of someone who may no longer invite', () => {
   const alive = async (url: string) => (await call(undefined, 'POST', '/public/invites/lookup', { token: tokenOf(url) })).statusCode === 200;
   const address = () => `later-${unique()}@example.com`;
@@ -250,10 +283,17 @@ describe('password reset', () => {
     expect(await rows("select 1 from messages where user_id = $1 and template_key = 'account.password_reset'", [owner.userId])).toHaveLength(5);
   });
 
+  it('can start from a link the server’s administrator makes', async () => {
+    const owner = await registerOwner(h);
+    const deps = { db: h.db, config: loadConfig({ NODE_ENV: 'production', DATABASE_URL: h.databaseUrl, PUBLIC_WEB_URL: 'https://gym.example' }) };
+    expect(await passwordResetLink(deps, `nobody-${unique()}@example.com`)).toBeUndefined();
+    const link = (await passwordResetLink(deps, owner.email.toUpperCase()))!;
+    expect(link).toMatch(/^https:\/\/gym\.example\/reset-password\?token=/);
+    expect((await reset(tokenOf(link), NEW_PASSWORD)).json().user.id).toBe(owner.userId);
+    expect((await reset(tokenOf(link), NEW_PASSWORD)).statusCode).toBe(404);
+  });
+
   it('goes through a gym’s own provider only for an account that reaches nothing but that gym', async () => {
-    class OwnEmail extends FakeEmailProvider {
-      override readonly id = 'own-email';
-    }
     const own = new OwnEmail();
     // A production server whose administrator set up no sender.
     const bare = await startHarness({ sameDatabaseAs: h, messagingProviders: [own], env: { NODE_ENV: 'production', REGISTRATION: 'open', LOG_LEVEL: 'silent' } });
@@ -291,6 +331,30 @@ describe('password reset', () => {
       // This server cannot send a confirmation, so apps must not keep asking for one.
       const me = await bare.app.inject({ url: '/v1/me', headers: { authorization: `Bearer ${done.json().token}` } });
       expect(me.json().emailVerified).toBeNull();
+    } finally {
+      await bare.close();
+    }
+  });
+
+  it('never goes through a gym’s own provider for an owner', async () => {
+    const own = new OwnEmail();
+    const bare = await startHarness({ sameDatabaseAs: h, messagingProviders: [own], env: { NODE_ENV: 'production', REGISTRATION: 'open', LOG_LEVEL: 'silent' } });
+    try {
+      const owner = await registerOwner(bare);
+      const coach = await addStaff(bare, owner, 'Coach');
+      await rows("insert into org_messaging_settings (org_id, email_provider, email_from) values ($1, 'own-email', 'hi@gym.example')", [owner.orgId]);
+      const [{ email: coachEmail }] = await rows('select email from users where id = $1', [coach.userId]);
+      for (const email of [owner.email, coachEmail]) expect((await forgot(email, bare)).statusCode).toBe(204);
+      await deliverAccountMail(bare);
+      expect(own.sent.map((s) => s.input.to.address)).toEqual([coachEmail]);
+
+      // A link the gym has carried does not open the account of someone who became an owner since.
+      const carried = /token=(\S+)/.exec(own.sent[0]!.input.text)![1]!;
+      const setRole = async (name: string) => rows('update org_members set role_id = $2 where user_id = $1', [coach.userId, await roleId(owner, name)]);
+      await setRole('Owner');
+      expect((await reset(carried, NEW_PASSWORD)).statusCode).toBe(404);
+      await setRole('Coach');
+      expect((await reset(carried, NEW_PASSWORD)).statusCode).toBe(200);
     } finally {
       await bare.close();
     }

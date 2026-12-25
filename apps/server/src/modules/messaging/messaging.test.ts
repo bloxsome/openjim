@@ -400,6 +400,28 @@ describe('settings, templates and access', () => {
     expect((await message(m.id)).status).toBe('delivered');
   });
 
+  it('lets only an owner connect, replace or remove the email account', async () => {
+    const owner = await registerOwner(h);
+    const admin = await addStaff(h, owner, 'Admin');
+    const path = `/orgs/${owner.orgId}/messaging`;
+    // Sender details and texts stay with whoever manages messages.
+    expect((await call(admin, 'PATCH', path, { emailFrom: 'hello@ironworks.example' })).statusCode).toBe(200);
+    expect((await call(admin, 'PUT', `${path}/providers/sms`, { provider: 'fake-sms' })).statusCode).toBe(200);
+    const put = (who: Actor, payload: object) => call(who, 'PUT', `${path}/providers/email`, payload);
+    const connect = { provider: 'own-email', credentials: { apiKey: 'good' } };
+    const refused = await put(admin, connect);
+    expect([refused.statusCode, refused.json().error.message]).toEqual([403, expect.stringContaining('Only an owner')]);
+    const keys = async () => (await h.db.pool.query('select sealed from payment_provider_credentials where org_id = $1', [owner.orgId])).rows;
+    expect(await keys()).toEqual([]);
+
+    expect((await put(owner, connect)).statusCode).toBe(200);
+    const stored = await keys();
+    expect((await put(admin, connect)).statusCode).toBe(403);
+    expect((await put(admin, { provider: null })).statusCode).toBe(403);
+    expect(await keys()).toEqual(stored);
+    expect((await call(admin, 'GET', path)).json().email.provider).toBe('own-email');
+  });
+
   it('lets a gym rewrite, switch off and restore built-in messages, but not break the ones people need to get in', async () => {
     const owner = await registerOwner(h);
     const path = `/orgs/${owner.orgId}/message-templates`;
