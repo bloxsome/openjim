@@ -167,6 +167,24 @@ test('a declined card sells nothing, and another way to pay does', async ({ owne
   await expect(cart(owner).getByRole('heading', { name: 'Sold for $2.50' })).toBeVisible();
 });
 
+test.describe('in a browser that writes decimals with a comma', () => {
+  test.use({ locale: 'de-DE' });
+
+  test('a discount opens as it was given', async ({ owner, gym }) => {
+    await shop(gym);
+    await owner.goto('/till');
+    await key(owner, 'M, black').click();
+    const discount = cart(owner).getByRole('button', { name: 'Discount on T-shirt (M, black)' });
+    await discount.click();
+    await dialog(owner).getByLabel('Discount').fill('1.50');
+    await dialog(owner).getByLabel('Reason').fill('Staff');
+    await dialog(owner).getByRole('button', { name: 'Apply' }).click();
+    await expect(discount).toContainText('1,50');
+    await discount.click();
+    await expect(dialog(owner).getByLabel('Discount')).toHaveValue('1.50');
+  });
+});
+
 test('a card reader is connected in Settings, takes a card, and can be canceled', async ({ owner, gym }) => {
   const locationId = await shop(gym);
   await gym.addReader(locationId, 'fake-reader-wait', 'Slow reader');

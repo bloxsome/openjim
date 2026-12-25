@@ -3,7 +3,7 @@
 import { cameraReadsBarcodes } from '@openjim/checkin-code/camera';
 import { useState } from 'react';
 import { api, failure, type Product, type ProductVariant, type Sale, type SaleDetail } from '@/lib/api';
-import { formatMoney, parseMoney, text } from '@/lib/format';
+import { formatMoney, minorToInput, parseMoney, text } from '@/lib/format';
 import { useStaff } from '@/lib/session';
 import { Badge, Field, Form, Notice, type Tone } from '@/app/ui';
 import { CameraReader, useKeyboardReader } from './readers';
@@ -68,7 +68,7 @@ export function DiscountForm({
         name="amount"
         inputMode="text"
         autoComplete="off"
-        defaultValue={current && formatMoney(current.amount, currency).replace(/[^\d.]/g, '')}
+        defaultValue={current && minorToInput(current.amount, currency)}
         hint={`An amount, or a percentage of ${formatMoney(of, currency)} such as 10%. Leave empty for none.`}
       />
       <Field label="Reason" name="reason" maxLength={200} defaultValue={current?.reason} placeholder="e.g. staff" hint="Shown on the invoice" />
