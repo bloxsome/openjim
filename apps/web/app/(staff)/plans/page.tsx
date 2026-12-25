@@ -9,6 +9,12 @@ import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Card, Checkbox, EmptyState, ErrorNote, Field, Form, Loading, Modal, PageHeader, Select, Table, Td, Textarea, Th } from '../../ui';
 
 const KIND_LABELS: Record<Plan['kind'], string> = { recurring: 'Membership', pack: 'Pack', drop_in: 'Drop-in' };
+// One table for each kind of plan, in the order a gym thinks of them.
+const KINDS: ReadonlyArray<{ kind: Plan['kind']; title: string; about: string }> = [
+  { kind: 'recurring', title: 'Memberships', about: 'Charged again every period until canceled.' },
+  { kind: 'pack', title: 'Packs', about: 'A number of classes, paid once.' },
+  { kind: 'drop_in', title: 'Drop-ins', about: 'One visit, paid once.' },
+];
 
 export default function PlansPage() {
   const { orgId, org, can } = useStaff();
@@ -31,73 +37,84 @@ export default function PlansPage() {
             Create a recurring membership, a pack of classes or a single drop-in. Members need one of these to book classes.
           </EmptyState>
         )}
-        {plans.data && plans.data.length > 0 && (
-          <Table
-            caption="Plans"
-            head={
-              <>
-                <Th>Plan</Th>
-                <Th>Type</Th>
-                <Th>Price</Th>
-                <Th>Status</Th>
-                <Th>
-                  <span className="sr-only">Actions</span>
-                </Th>
-              </>
-            }
-          >
-            {plans.data.map((plan) => (
-              <tr key={plan.id}>
-                <Td>
-                  <span className="font-medium">{plan.name}</span>
-                  <span className="block text-xs text-muted">{planTerms(plan)}</span>
-                  {planLimits(plan) && <span className="block text-xs text-muted">{planLimits(plan)}</span>}
-                  {plan.description && <span className="mt-1 block max-w-md text-xs whitespace-normal text-muted">{plan.description}</span>}
-                </Td>
-                <Td>{KIND_LABELS[plan.kind]}</Td>
-                <Td>
-                  {formatMoney(plan.priceAmount, plan.currency)}
-                  {taxTerms(plan) && <span className="block text-xs text-muted">{taxTerms(plan)}</span>}
-                </Td>
-                <Td>
-                  {plan.active ? <Badge tone="good">For sale</Badge> : <Badge>Not for sale</Badge>}
-                  {plan.active && plan.membersMayChoose && <span className="mt-1 block text-xs text-muted">Members can change to it</span>}
-                </Td>
-                <Td>
-                  {manage && (
-                    <span className="flex flex-wrap gap-2">
-                      <Button small variant="secondary" onClick={() => setDialog(plan)}>
-                        Edit
-                      </Button>
-                      <ActionButton
-                        confirm={
-                          plan.active
-                            ? {
-                                title: `Stop selling ${plan.name}?`,
-                                body: 'Nobody can buy it any more. People who already have it keep it, and memberships keep renewing.',
-                                action: 'Deactivate',
+        <div className="space-y-8">
+          {KINDS.map(({ kind, title, about }) => {
+            // Plans still for sale first; the ones no longer sold stay listed below them.
+            const ofKind = (plans.data ?? []).filter((plan) => plan.kind === kind).sort((x, y) => Number(y.active) - Number(x.active));
+            if (ofKind.length === 0) return null;
+            return (
+              <section key={kind}>
+                <div className="mb-2 flex flex-wrap items-baseline gap-x-3">
+                  <h2 className="font-display text-lg">{title}</h2>
+                  <p className="text-sm text-muted">{about}</p>
+                </div>
+                <Table
+                  caption={title}
+                  head={
+                    <>
+                      <Th className="sm:w-[46%]">Plan</Th>
+                      <Th>Price</Th>
+                      <Th>Status</Th>
+                      <Th>
+                        <span className="sr-only">Actions</span>
+                      </Th>
+                    </>
+                  }
+                >
+                  {ofKind.map((plan) => (
+                    <tr key={plan.id}>
+                      <Td>
+                        <span className="font-medium">{plan.name}</span>
+                        <span className="block text-xs text-muted">{planTerms(plan)}</span>
+                        {planLimits(plan) && <span className="block text-xs text-muted">{planLimits(plan)}</span>}
+                        {plan.description && <span className="mt-1 block max-w-md text-xs whitespace-normal text-muted">{plan.description}</span>}
+                      </Td>
+                                            <Td>
+                        {formatMoney(plan.priceAmount, plan.currency)}
+                        {taxTerms(plan) && <span className="block text-xs text-muted">{taxTerms(plan)}</span>}
+                      </Td>
+                      <Td>
+                        {plan.active ? <Badge tone="good">For sale</Badge> : <Badge>Not for sale</Badge>}
+                        {plan.active && plan.membersMayChoose && <span className="mt-1 block text-xs text-muted">Members can change to it</span>}
+                      </Td>
+                      <Td>
+                        {manage && (
+                          <span className="flex flex-wrap gap-2">
+                            <Button small variant="secondary" onClick={() => setDialog(plan)}>
+                              Edit
+                            </Button>
+                            <ActionButton
+                              confirm={
+                                plan.active
+                                  ? {
+                                      title: `Stop selling ${plan.name}?`,
+                                      body: 'Nobody can buy it any more. People who already have it keep it, and memberships keep renewing.',
+                                      action: 'Stop selling',
+                                    }
+                                  : undefined
                               }
-                            : undefined
-                        }
-                        onAction={async () => {
-                          const result = await api.PATCH('/v1/orgs/{orgId}/plans/{planId}', {
-                            params: { path: { orgId, planId: plan.id } },
-                            body: { active: !plan.active },
-                          });
-                          const message = failure(result, 'Could not update the plan');
-                          if (message) return message;
-                          plans.reload();
-                        }}
-                      >
-                        {plan.active ? 'Deactivate' : 'Activate'}
-                      </ActionButton>
-                    </span>
-                  )}
-                </Td>
-              </tr>
-            ))}
-          </Table>
-        )}
+                              onAction={async () => {
+                                const result = await api.PATCH('/v1/orgs/{orgId}/plans/{planId}', {
+                                  params: { path: { orgId, planId: plan.id } },
+                                  body: { active: !plan.active },
+                                });
+                                const message = failure(result, 'Could not update the plan');
+                                if (message) return message;
+                                plans.reload();
+                              }}
+                            >
+                              {plan.active ? 'Stop selling' : 'Sell again'}
+                            </ActionButton>
+                          </span>
+                        )}
+                      </Td>
+                    </tr>
+                  ))}
+                </Table>
+              </section>
+            );
+          })}
+        </div>
       </Card>
       {dialog && (
         <Modal title={dialog === 'new' ? 'New plan' : `Edit ${dialog.name}`} onClose={() => setDialog(undefined)}>

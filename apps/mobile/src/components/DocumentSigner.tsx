@@ -73,7 +73,7 @@ export function DocumentSigner({ orgId, document, child, defaultName = '', onSig
 const { color, radius, space, font } = theme;
 const styles = StyleSheet.create({
   wrap: { flex: 1, gap: space.md },
-  body: { flex: 1, minHeight: 120, backgroundColor: color.surface, borderColor: color.border, borderWidth: 1, borderRadius: radius.md },
+  body: { flex: 1, minHeight: 120, backgroundColor: color.surface, borderColor: color.border, borderWidth: 1, borderRadius: radius.lg },
   bodyContent: { padding: space.lg },
   text: { fontSize: font.size.md, lineHeight: 22, color: color.text },
   form: { gap: space.md },

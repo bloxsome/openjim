@@ -12,7 +12,7 @@ import { useCheckinCredential } from '@/lib/checkinCredential';
 import { useFamilyAtGym, type FamilyAtGym } from '@/lib/family';
 import { GymContext } from '@/lib/gym';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { headerOptions, theme } from '@/lib/theme';
 import { useWasSignedIn } from '@/lib/useWasSignedIn';
 
 /** The members' area: only for accounts that belong to a gym, and only once the gym's required documents are signed. */
@@ -93,14 +93,14 @@ function PersonArea({ gym, family }: { gym: Gym; family: FamilyAtGym }) {
     <GymContext.Provider value={context}>
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: theme.color.surface },
-          headerTintColor: theme.color.text,
+          ...headerOptions,
           headerBackTitle: 'Back',
           headerRight: () => <ForWhom />,
           contentStyle: { backgroundColor: theme.color.background },
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="bookings" options={{ headerShown: false }} />
         <Stack.Screen name="person" options={{ title: 'Show and book for', headerRight: undefined }} />
         <Stack.Screen name="class/[sessionId]" options={{ title: 'Class' }} />
         <Stack.Screen name="appointment/book" options={{ title: 'Book with a coach' }} />

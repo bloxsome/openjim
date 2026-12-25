@@ -1,6 +1,7 @@
 'use client';
 
 import { PART_KIND_LABELS, PART_KINDS, SCORING_LABELS, SCORINGS, type PartKind, type Scoring } from '@openjim/training';
+import { ArrowDown, ArrowUp, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { api, failure, newRequestId, type Benchmark, type Body, type Movement, type Program, type TrainingSettings, type Workout, type WorkoutPart } from '@/lib/api';
@@ -123,6 +124,8 @@ export function WorkoutForm({
   const [known, setKnown] = useState(benchmarks);
   const [naming, setNaming] = useState<PartDraft>();
   const [dirty, setDirty] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const leave = () => router.push(workout ? `/workouts/${workout.id}` : '/workouts');
   useUnsavedWarning(dirty, 'Leave without saving this workout?');
 
   const change = (next: PartDraft[]) => {
@@ -142,7 +145,8 @@ export function WorkoutForm({
         submit="Save workout"
         className="space-y-6"
         onCancel={() => {
-          if (!dirty || window.confirm('Leave without saving this workout?')) router.push(workout ? `/workouts/${workout.id}` : '/workouts');
+          if (dirty) setLeaving(true);
+          else leave();
         }}
         onSubmit={async (form) => {
           const inputs = [];
@@ -208,6 +212,21 @@ export function WorkoutForm({
           </div>
         </div>
       </Form>
+      {leaving && (
+        <Modal title="Leave without saving this workout?" onClose={() => setLeaving(false)}>
+          <div className="space-y-4">
+            <p className="text-sm">What you changed here is lost if you leave now.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="danger" onClick={leave}>
+                Leave without saving
+              </Button>
+              <Button variant="secondary" onClick={() => setLeaving(false)}>
+                Keep editing
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {/* Outside the form above, as a form cannot hold another. */}
       {naming && (
         <Modal title="Make this a benchmark" onClose={() => setNaming(undefined)}>
@@ -288,15 +307,15 @@ function PartEditor({
   }
 
   return (
-    <section aria-label={`Part ${position}: ${part.title}`} className="rounded-xl border border-border bg-surface p-4 sm:p-6">
+    <section aria-label={`Part ${position}: ${part.title}`} className="rounded-card border border-border bg-surface p-4 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Part {position}</h2>
+        <h2 className="font-display text-lg">Part {position}</h2>
         <div className="flex gap-2">
           <Button small variant="secondary" disabled={!onUp} onClick={onUp} aria-label={`Move part ${position} up`}>
-            ↑
+            <ArrowUp aria-hidden size={16} strokeWidth={1.75} />
           </Button>
           <Button small variant="secondary" disabled={!onDown} onClick={onDown} aria-label={`Move part ${position} down`}>
-            ↓
+            <ArrowDown aria-hidden size={16} strokeWidth={1.75} />
           </Button>
           <Button small variant="danger" onClick={onRemove} aria-label={`Remove part ${position}`}>
             Remove
@@ -385,9 +404,9 @@ function PartEditor({
                 type="button"
                 aria-label={`Remove line ${i + 1}`}
                 onClick={() => onChange({ prescription: part.prescription.filter((_, n) => n !== i) })}
-                className="mb-1 rounded-md px-3 py-2 text-lg leading-none text-muted hover:bg-background"
+                className="mb-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-control text-muted transition-colors hover:bg-sunken hover:text-text coarse:h-11 coarse:w-11"
               >
-                ×
+                <X aria-hidden size={18} strokeWidth={1.75} />
               </button>
             </div>
           ))}

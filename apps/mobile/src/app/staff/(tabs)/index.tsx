@@ -41,7 +41,13 @@ export default function TodayScreen() {
       {query.loading ? <Loading label="Loading today’s classes…" /> : null}
       {query.data && ahead.length === 0 ? (
         <Empty title={over.length > 0 ? 'No more classes today' : scope === 'mine' ? 'You have no classes today' : 'No classes today'}>
-          {locations.length === 0 ? 'Classes happen at a location. Add one in the web console under Settings.' : null}
+          {locations.length === 0
+            ? 'Classes happen at a location. Add one in the web console under Settings.'
+            : over.length > 0
+              ? 'The ones that are over are listed below.'
+              : scope === 'mine' && scopes.length > 1
+                ? 'All classes shows what everyone else is teaching.'
+                : 'Classes are planned in the web console under Schedule.'}
         </Empty>
       ) : null}
       {ahead.map((s) => (

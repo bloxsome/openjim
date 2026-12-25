@@ -136,7 +136,7 @@ function Settings({ till, connection, onCancel, onDone }: { till: Till; connecti
   const obvious = own.data.length === 1 && open.length === 1 ? open[0]!.id : '';
   const paired = (l: Location) => (connection ? (connection.locations.find((c) => c.locationId === l.id)?.externalId ?? '') : obvious);
   const winner = (value: Owner, label: string, hint: string) => (
-    <label className="flex items-start gap-2 rounded-md border border-border p-3 text-sm has-checked:border-brand">
+    <label className="flex items-start gap-2 rounded-control border border-border p-3 text-sm has-checked:border-brand">
       <input type="radio" name="owner" value={value} required checked={owner === value} onChange={() => setOwner(value)} className="mt-0.5 h-4 w-4 shrink-0 accent-(--oj-brand)" />
       <span>
         <span className="font-medium">{label}</span>
@@ -226,7 +226,7 @@ function Preview({ preview, owner, till }: { preview: CommercePreview; owner: Ow
   const { linked, created, changes, questions } = preview;
   const [following, there] = owner === 'outside' ? ['here', till.displayName] : [`in ${till.displayName}`, 'OpenJim'];
   return (
-    <section aria-label="What would change" className="space-y-3 rounded-md border border-border bg-background p-3 text-sm">
+    <section aria-label="What would change" className="space-y-3 rounded-control border border-border bg-background p-3 text-sm">
       <h3 className="font-semibold">What would change</h3>
       <p>
         {linked === 0 ? 'No product was found on both sides.' : `${products(linked)} found on both sides.`}

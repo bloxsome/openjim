@@ -24,7 +24,7 @@ export default function BenchmarkScreen() {
   return (
     <Screen refreshing={query.refreshing} onRefresh={() => void query.refresh()}>
       <ErrorNotice error={query.error} action={<Button label="Try again" variant="secondary" onPress={() => void query.reload()} />} />
-      {data && !best ? <Empty title={`No ${data.benchmark.name} logged`} /> : null}
+      {data && !best ? <Empty title={`No ${data.benchmark.name} logged`}>Log your result the next time it is the workout of the day.</Empty> : null}
       {data && best ? (
         <>
           <View>
@@ -59,8 +59,8 @@ export default function BenchmarkScreen() {
 
 const { color, space, font } = theme;
 const styles = StyleSheet.create({
-  title: { fontSize: font.size.lg, fontWeight: '700', color: color.text },
-  hero: { fontSize: 34, fontWeight: '700', color: color.text },
+  title: { ...theme.type.heading, color: color.text },
+  hero: { fontSize: 34, lineHeight: 38, fontWeight: '800', letterSpacing: -1, fontVariant: ['tabular-nums'], color: color.text },
   attempt: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   score: { fontSize: font.size.md, fontWeight: '700', color: color.text },
   note: { fontSize: font.size.md, color: color.text, lineHeight: 21 },

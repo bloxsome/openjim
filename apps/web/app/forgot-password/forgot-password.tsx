@@ -12,12 +12,12 @@ export function ForgotPassword() {
     <AccountPage title="Forgot your password?" below={<TextLink href="/login">Back to sign in</TextLink>}>
       {sentTo ? (
         <div role="status" className="space-y-3 text-sm">
-          <p className="font-medium break-words">If there is an account for {sentTo}, a link is on its way.</p>
+          <p className="font-semibold break-words">If there is an account for {sentTo}, a link is on its way.</p>
           <p className="text-muted">
             It works once, for one hour. Nothing after a few minutes? Look in your spam folder. If it is not there either, ask your gym: this OpenJim server
             may not be set up to send email.
           </p>
-          <button type="button" onClick={() => setSentTo(undefined)} className="text-brand underline">
+          <button type="button" onClick={() => setSentTo(undefined)} className="font-semibold text-brand underline coarse:py-2">
             Use another email address
           </button>
         </div>

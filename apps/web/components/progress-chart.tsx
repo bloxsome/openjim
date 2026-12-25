@@ -50,7 +50,7 @@ export function ProgressChart({ chart, title }: { chart: Chart; title: string })
         aria-label={description}
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- see above
         tabIndex={0}
-        className="relative touch-pan-y rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand"
+        className="relative touch-pan-y rounded-control outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand"
         style={{ height: HEIGHT }}
         onPointerMove={(event) => setActive(nearest(event.clientX))}
         onPointerDown={(event) => setActive(nearest(event.clientX))}
@@ -93,7 +93,7 @@ export function ProgressChart({ chart, title }: { chart: Chart; title: string })
         )}
         {shown && width > 0 && (
           <div
-            className="pointer-events-none absolute top-0 rounded-md border border-border bg-surface px-2 py-1 text-xs whitespace-nowrap shadow-sm"
+            className="pointer-events-none absolute top-0 rounded-control border border-border bg-surface px-2.5 py-1.5 text-xs whitespace-nowrap shadow-pop"
             style={x(Math.min(active!, last)) > width / 2 ? { right: width - x(Math.min(active!, last)) + 10 } : { left: x(Math.min(active!, last)) + 10 }}
           >
             <span className="font-semibold">{shown.label}</span> <span className="text-muted">{formatCalendarDate(shown.on)}</span>

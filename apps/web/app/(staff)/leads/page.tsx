@@ -6,7 +6,7 @@ import { text } from '@/lib/format';
 import { useLoad, useNewest } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { LeadCard, stageLabels, useStaffList, type Stage } from '@/components/leads';
-import { Button, EmptyState, Field, Form, LoadError, Loading, Modal, PageHeader, Select, Tabs, Textarea } from '../../ui';
+import { Button, EmptyState, Field, Form, LoadError, Loading, Modal, Notice, PageHeader, Select, Tabs, Textarea } from '../../ui';
 
 type Show = 'open' | 'due' | Stage;
 const SHOWS: Show[] = ['open', 'due', 'new', 'contacted', 'trial_booked', 'won', 'lost'];
@@ -69,6 +69,21 @@ export default function LeadsPage() {
   return (
     <>
       <PageHeader title="Leads" subtitle="People who are interested and not members yet" actions={can('people.manage') && <Button onClick={() => setAdding(true)}>Add lead</Button>} />
+      {show !== 'due' && !!counts && counts.due > 0 && (
+        <div className="mb-5">
+          <Notice tone="warning">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <p>
+                <span className="font-semibold">{counts.due === 1 ? '1 lead is' : `${counts.due} leads are`} waiting for a follow-up</span> that was planned for today or
+                earlier.
+              </p>
+              <Button small variant="secondary" onClick={() => setShow('due')}>
+                Show {counts.due === 1 ? 'it' : 'them'}
+              </Button>
+            </div>
+          </Notice>
+        </div>
+      )}
       <Tabs tabs={SHOWS.map((id) => ({ id, label: labels[id] + count(id) }))} value={show} onChange={setShow} label="Which leads" />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <Select label="Source" value={source} onChange={(event) => setSource(event.target.value)}>
@@ -121,8 +136,8 @@ export default function LeadsPage() {
             {COLUMNS.map((stage) => {
               const leads = all.data!.filter((lead) => lead.stage === stage);
               return (
-                <section key={stage} aria-label={stageLabels[stage]} className="space-y-3 rounded-xl bg-slate-100 p-3">
-                  <h2 className="text-sm font-semibold">
+                <section key={stage} aria-label={stageLabels[stage]} className="space-y-3 rounded-card bg-sunken p-3">
+                  <h2 className="font-display px-1 text-base">
                     {stageLabels[stage]}
                     {count(stage)}
                   </h2>

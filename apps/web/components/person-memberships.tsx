@@ -11,11 +11,22 @@ import { AddPaymentMethod, CancelMembershipButton, methodLabel, subscriptionCred
 import { useMethodChoices, type MethodChoice } from './family';
 import { changedBy, membershipOutlook, PayBackNotice, StaffHoldActions, StartDay, SwitchPlanButton, useFirstCharge } from './memberships';
 
-export function MembershipsTab({ person, family, onChanged }: { person: Person; family: Family | null | undefined; onChanged: () => void }) {
+export function MembershipsTab({
+  person,
+  family,
+  onChanged,
+  startSelling = false,
+}: {
+  person: Person;
+  family: Family | null | undefined;
+  onChanged: () => void;
+  /** Open with "Sell a plan" already up: the person page's overview links straight to it. */
+  startSelling?: boolean;
+}) {
   const { orgId, org, can } = useStaff();
   const path = { orgId, personId: person.id };
   const manage = can('billing.manage');
-  const [selling, setSelling] = useState(false);
+  const [selling, setSelling] = useState(startSelling);
   const [changing, setChanging] = useState<Subscription>();
   const [labelTick, setLabelTick] = useState(0);
 

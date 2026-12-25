@@ -239,7 +239,7 @@ function LoadFields({ part, draft, onChange }: { part: Part; draft: ScoreDraft; 
 
 const { color, space, font } = theme;
 const styles = StyleSheet.create({
-  title: { fontSize: font.size.xl, fontWeight: '700', color: color.text },
+  title: { ...theme.type.title, color: color.text },
   person: { fontSize: font.size.lg, fontWeight: '600', color: color.text },
   label: { fontSize: font.size.sm, fontWeight: '600', color: color.text },
   group: { gap: space.xs },

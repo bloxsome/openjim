@@ -52,7 +52,7 @@ export function WorkoutStatus({ workout, timezone }: { workout: Workout; timezon
   if (workout.status === 'draft') return <Badge>Draft</Badge>;
   if (workout.visible) return <Badge tone="good">Published</Badge>;
   return (
-    <span className="inline-block rounded-md bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800">Publishes {formatDayTime(workout.publishAt!, timezone)}</span>
+    <span className="inline-block rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand">Publishes {formatDayTime(workout.publishAt!, timezone)}</span>
   );
 }
 
@@ -238,7 +238,7 @@ export function ResultGrid({ workout, roster, sessionId, loadUnit }: { workout: 
                     disabled={!results.data}
                     aria-label={`${fullName(person)}, ${part.title}: ${result ? `${formatScore(result.score)}, change` : 'log result'}`}
                     onClick={() => setEditing({ person, part, result })}
-                    className="rounded-md px-2 py-1 text-left font-medium text-brand hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-brand"
+                    className="rounded-control px-2 py-1 text-left font-medium text-brand hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-brand"
                   >
                     {result ? formatScore(result.score) : 'Log'}
                   </button>
@@ -292,7 +292,7 @@ export function PersonSearch({ label, onPick }: { label: string; onPick: (person
       <Field label={label} type="search" value={q} maxLength={100} placeholder="Type a name or email" onChange={(event) => setQ(event.target.value)} />
       {found?.length === 0 && <p className="text-sm text-muted">Nobody matches “{search}”.</p>}
       {found && found.length > 0 && (
-        <ul aria-label="Search results" className="divide-y divide-border rounded-md border border-border">
+        <ul aria-label="Search results" className="divide-y divide-border rounded-control border border-border">
           {found.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
               <span className="min-w-0 truncate">{fullName(p)}</span>

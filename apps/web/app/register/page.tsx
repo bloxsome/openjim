@@ -1,10 +1,10 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, failure } from '@/lib/api';
 import { Card, Field, Form } from '../ui';
-import { SourceFooter } from '../../components/source-link';
+import { TextLink } from '@/components/account';
+import { AuthFrame } from '@/components/auth-frame';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -25,8 +25,18 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="mx-auto max-w-sm px-4 py-16">
-      <h1 className="mb-6 text-2xl font-semibold">Set up your gym</h1>
+    <AuthFrame
+      title="Set up your gym"
+      lead="For owners and managers. You get the staff console, and a join link to give your members."
+      below={
+        <>
+          <p>
+            Already set up? <TextLink href="/login">Sign in</TextLink>
+          </p>
+          <p>Joining a gym as a member? Use the join link your gym gave you instead.</p>
+        </>
+      }
+    >
       <Card>
         <Form onSubmit={onSubmit} submit="Create account" busy="Creating…">
           <Field label="Gym name" name="orgName" required maxLength={120} />
@@ -35,13 +45,6 @@ export default function RegisterPage() {
           <Field label="Password (10 characters or more)" name="password" type="password" autoComplete="new-password" required minLength={10} />
         </Form>
       </Card>
-      <p className="mt-4 text-sm text-muted">
-        Already set up?{' '}
-        <Link href="/login" className="text-brand underline">
-          Sign in
-        </Link>
-      </p>
-      <SourceFooter />
-    </main>
+    </AuthFrame>
   );
 }

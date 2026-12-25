@@ -111,7 +111,7 @@ export function Counts({ counts }: { counts: Broadcast['counts'] }) {
   return (
     <dl aria-label="Message counts" className="grid grid-cols-3 gap-3 sm:grid-cols-6">
       {items.map(([term, value]) => (
-        <div key={term} className="rounded-md border border-border px-3 py-2">
+        <div key={term} className="rounded-control border border-border px-3 py-2">
           <dt className="text-xs text-muted">{term}</dt>
           <dd className="text-xl font-semibold tabular-nums">{value.toLocaleString()}</dd>
         </div>

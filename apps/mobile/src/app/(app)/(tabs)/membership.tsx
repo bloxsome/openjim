@@ -395,7 +395,7 @@ export default function MembershipScreen() {
       )}
 
       <SectionTitle>Invoices</SectionTitle>
-      {invoices.length === 0 ? <Empty title="No invoices yet" /> : null}
+      {invoices.length === 0 ? <Empty title="No invoices yet">Each payment leaves an invoice here.</Empty> : null}
       {invoices.length > 0 ? (
         <Card>
           {invoices.map((invoice, i) => (

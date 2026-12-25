@@ -6,6 +6,7 @@ import { PartView } from '@/components/training';
 import { api, type Leaderboard, type WorkoutDisplay } from '@/lib/api';
 import { formatCalendarDate } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
+import { DARK_THEME } from '@/components/fixed-theme';
 import { LinkButton } from '../../ui';
 
 const REFRESH_MS = 20_000;
@@ -35,22 +36,20 @@ export default function WorkoutDisplayPage() {
   const scored = workout?.parts.filter((p) => p.scoring !== 'none') ?? [];
 
   return (
-    <main className="min-h-screen bg-surface p-4 text-lg sm:p-8 lg:p-10">
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
+    // Dark whatever the device says: it is read across a lit room, and a white screen glares.
+    <main style={DARK_THEME} className="min-h-dvh p-4 text-lg sm:p-8 lg:p-12">
+      <header className="mb-8 flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b border-border pb-6">
         <div className="min-w-0">
-          <p className="text-muted">
-            {shown && formatCalendarDate(shown.today)}
-            {workout && ` · ${workout.program.name}`}
-          </p>
-          <h1 className="text-3xl font-semibold break-words sm:text-5xl">{workout?.title ?? (shown ? 'No workout published for today' : 'Today’s workout')}</h1>
+          <p className="text-xl text-muted">{[shown && formatCalendarDate(shown.today), workout?.program.name].filter(Boolean).join(', ')}</p>
+          <h1 className="font-display mt-1 text-4xl leading-none break-words sm:text-6xl lg:text-7xl">{workout?.title ?? (shown ? 'No workout published for today' : 'Today’s workout')}</h1>
           {display.error && (
-            <p role="alert" className="mt-2 text-base text-danger">
+            <p role="alert" className="mt-3 text-base font-medium text-danger">
               {display.error} {shown && 'This may be out of date.'}
             </p>
           )}
         </div>
-        <div className="flex items-center gap-4 text-base">
-          <label className="flex items-center gap-2">
+        <div className="flex items-center gap-4 text-sm text-muted">
+          <label className="flex min-h-10 items-center gap-2">
             <input type="checkbox" checked={boards} onChange={(event) => setBoards(event.target.checked)} className="h-5 w-5 accent-(--oj-brand)" />
             Leaderboard
           </label>
@@ -60,10 +59,10 @@ export default function WorkoutDisplayPage() {
         </div>
       </header>
       {workout && (
-        <div className={`grid gap-10 ${boards && scored.length > 0 ? 'lg:grid-cols-2' : ''}`}>
+        <div className={`grid gap-x-16 gap-y-10 ${boards && scored.length > 0 ? 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : ''}`}>
           {/* The parts are written for a page; on a screen across the room they are read at a larger size. */}
-          <div className="divide-y divide-border [&_dl]:text-xl [&_h3]:text-2xl [&_p]:text-xl [&_ul]:text-xl">
-            {workout.description && <p className="pb-4 whitespace-pre-wrap">{workout.description}</p>}
+          <div className="divide-y divide-border [&_dl]:text-xl [&_h3]:[font-stretch:84%] [&_h3]:text-3xl [&_h3]:font-bold [&_p]:text-xl [&_section]:space-y-3 [&_section]:py-6 [&_ul]:text-2xl [&_ul]:font-semibold">
+            {workout.description && <p className="pb-6 whitespace-pre-wrap">{workout.description}</p>}
             {workout.parts.map((part) => (
               <PartView key={part.id} part={part} />
             ))}
@@ -89,15 +88,15 @@ function Board({ orgId, partId, title, tick }: { orgId: string; partId: string; 
   const entries = board.data?.entries ?? [];
   return (
     <section aria-label={`Leaderboard for ${title}`}>
-      <h2 className="mb-2 text-2xl font-semibold">{title}</h2>
+      <h2 className="font-display mb-2 text-2xl">{title}</h2>
       {board.data && entries.length === 0 && <p className="text-muted">No results yet</p>}
       <ol className="divide-y divide-border text-xl sm:text-2xl">
         {entries.slice(0, SHOWN).map((e) => (
-          <li key={e.resultId} className="flex items-baseline gap-4 py-2">
-            <span className="w-8 shrink-0 text-right text-muted tabular-nums">{e.rank}</span>
+          <li key={e.resultId} className="flex items-baseline gap-4 py-2.5">
+            <span className="font-display tabular w-8 shrink-0 text-right text-muted">{e.rank}</span>
             <span className="min-w-0 flex-1 break-words">{e.name}</span>
             {e.level && <span className="text-base text-muted">{e.level.name}</span>}
-            <span className="shrink-0 font-semibold tabular-nums">{formatScore(e.score)}</span>
+            <span className="font-display tabular shrink-0">{formatScore(e.score)}</span>
           </li>
         ))}
       </ol>

@@ -8,7 +8,7 @@ import { BookingRequest } from '@/lib/booking-request';
 import { formatMoney, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { Card, ErrorNote, Field, Form, Loading } from '../../ui';
-import { SourceFooter } from '../../../components/source-link';
+import { AuthFrame } from '@/components/auth-frame';
 
 const priceOf = (t: PublicAppointmentType) => (t.totalAmount ? `${formatMoney(t.totalAmount, t.currency)}, paid at the gym` : 'Free');
 
@@ -26,22 +26,20 @@ export default function PublicBookingPage() {
 
   if (!offer.data) {
     return (
-      <main className="mx-auto max-w-xl space-y-4 px-4 py-12">
+      <AuthFrame wide title={offer.error ? 'Booking link not found' : 'Book a time'}>
         {offer.error ? (
-          <>
-            <h1 className="text-2xl font-semibold">Booking link not found</h1>
+          <div className="space-y-4">
             <ErrorNote>{offer.error}</ErrorNote>
             <p className="text-sm text-muted">Check the link with your gym.</p>
-          </>
+          </div>
         ) : (
           <Loading />
         )}
-      </main>
+      </AuthFrame>
     );
   }
   return (
-    <main className="mx-auto max-w-xl px-4 py-8 sm:py-12">
-      <h1 className="mb-6 text-2xl font-semibold break-words">Book at {offer.data.gymName}</h1>
+    <AuthFrame wide gym={offer.data.gymName} title={`Book at ${offer.data.gymName}`} lead={types.length > 0 ? 'Choose a time. You do not need an account.' : undefined}>
       <Card>
         {types.length === 0 && <p className="text-sm">Nothing can be booked online right now. Please contact the gym.</p>}
         {types.length > 1 && (
@@ -55,7 +53,7 @@ export default function PublicBookingPage() {
                     setTypeId(t.id);
                     setSlot(undefined);
                   }}
-                  className={`w-full rounded-lg border p-3 text-left text-sm focus-visible:outline-2 focus-visible:outline-brand ${t.id === type?.id ? 'border-brand ring-1 ring-brand' : 'border-border hover:border-brand'}`}
+                  className={`w-full rounded-control border p-3 text-left text-sm transition-colors ${t.id === type?.id ? 'border-brand bg-brand/8 ring-1 ring-brand' : 'border-border-strong hover:border-muted hover:bg-sunken/60'}`}
                 >
                   <TypeSummary type={t} />
                 </button>
@@ -118,15 +116,14 @@ export default function PublicBookingPage() {
           </Form>
         )}
       </Card>
-      <SourceFooter />
-    </main>
+    </AuthFrame>
   );
 }
 
 function TypeSummary({ type: t }: { type: PublicAppointmentType }) {
   return (
     <>
-      <span className="block font-medium">{t.name}</span>
+      <span className="block text-base font-semibold">{t.name}</span>
       <span className="block text-muted">
         {t.durationMinutes} min · {priceOf(t)}
       </span>

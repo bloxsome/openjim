@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -33,9 +34,10 @@ export default function InvoicePage() {
 
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link href="/billing" className="text-brand underline">
-          ← Billing
+      <p className="mb-3 text-sm">
+        <Link href="/billing" className="-ml-1 inline-flex items-center gap-0.5 rounded-control font-medium text-muted hover:text-text coarse:min-h-11">
+          <ChevronLeft aria-hidden size={16} strokeWidth={1.75} />
+          Billing
         </Link>
       </p>
       <PageHeader

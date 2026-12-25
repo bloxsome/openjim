@@ -40,6 +40,8 @@ test('a guardian signs, buys, books and checks in for a child, and switches back
   await expect(phone.text('Sign your waiver')).toBeVisible();
   await phone.field('Type your full name to sign').fill('Pat Lee');
   await phone.button('Sign Liability Waiver').click();
+  // My bookings is a view of the schedule tab.
+  await phone.tab('Schedule').click();
   await phone.tab('My bookings').click();
   await expect(phone.text('No check-ins yet')).toBeVisible();
   await phone.tab('Membership').click();

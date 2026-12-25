@@ -1,9 +1,10 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ClassState } from '@/components/ClassState';
+import { availabilityLabel, myStateLabel } from '@/components/ClassState';
+import { MyBookings } from '@/components/MyBookings';
 import { WorkoutLink } from '@/components/WorkoutLink';
-import { Button, Empty, ErrorNotice, Loading, Screen } from '@/components/ui';
+import { Badge, Button, Capacity, Empty, ErrorNotice, Loading, Screen, text } from '@/components/ui';
 import { unwrap } from '@/lib/api';
 import { calendarLong, calendarNumber, calendarWeekday, dayIn, timeRangeIn, withCoaches } from '@/lib/format';
 import { useGym } from '@/lib/gym';
@@ -13,7 +14,46 @@ import { theme } from '@/lib/theme';
 import { useNow } from '@/lib/useNow';
 import { useQuery } from '@/lib/useQuery';
 
+const VIEWS = [
+  { id: 'classes', name: 'Classes' },
+  { id: 'bookings', name: 'My bookings' },
+] as const;
+
+/** The gym's classes, and beside them what you have booked: two views of one tab. */
 export default function ScheduleScreen() {
+  const router = useRouter();
+  // In the address, so that a link or another screen can open either view.
+  const view = useLocalSearchParams<{ view?: string }>().view === 'bookings' ? 'bookings' : 'classes';
+  const show = (next: (typeof VIEWS)[number]['id']) => router.setParams({ view: next });
+  return (
+    <View style={styles.flex}>
+      <View style={styles.viewBar}>
+        <View accessibilityRole="tablist" style={styles.views}>
+          {VIEWS.map((v) => {
+            const selected = v.id === view;
+            return (
+              <Pressable
+                key={v.id}
+                accessibilityRole="tab"
+                accessibilityLabel={v.name}
+                accessibilityState={{ selected }}
+                // The web build does not turn accessibilityState into ARIA, so say it this way too.
+                aria-selected={selected}
+                onPress={() => show(v.id)}
+                style={({ pressed }) => [styles.view, selected && styles.viewSelected, pressed && styles.pressed]}
+              >
+                <Text style={[styles.viewText, selected && styles.viewTextSelected]}>{v.name}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+      {view === 'bookings' ? <MyBookings onBrowse={() => show('classes')} /> : <Classes />}
+    </View>
+  );
+}
+
+function Classes() {
   const { api } = useSession();
   const { orgId, gym } = useGym();
   const router = useRouter();
@@ -45,7 +85,7 @@ export default function ScheduleScreen() {
   const { day, sessions } = days.find((d) => d.day === picked) ?? days.find((d) => d.day === today)!;
 
   return (
-    <View style={styles.flex}>
+    <>
       <View style={styles.dayBar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.days} accessibilityRole="tablist">
           {days.map((d) => {
@@ -56,6 +96,7 @@ export default function ScheduleScreen() {
                 key={d.day}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
+                aria-selected={active}
                 accessibilityLabel={`${d.day === today ? 'Today, ' : ''}${calendarLong(d.day)}, ${count} ${count === 1 ? 'class' : 'classes'}`}
                 onPress={() => setPicked(d.day)}
                 style={({ pressed }) => [styles.day, active && styles.dayActive, pressed && styles.pressed]}
@@ -75,73 +116,80 @@ export default function ScheduleScreen() {
         <ErrorNotice error={query.error} />
         {day === today ? workouts.data?.map((w) => <WorkoutLink key={w.id} workout={w} onPress={() => router.navigate('/workouts')} />) : null}
         {sessions.length === 0 && !query.error ? (
-          <Empty title={day === today ? 'No more classes today' : 'No classes this day'}>Pick another day to see what {gym.orgName} has on.</Empty>
+          <Empty title={day === today ? 'No more classes today' : 'No classes this day'}>Days with a dot have classes. Pick one above to see what {gym.orgName} has on.</Empty>
         ) : null}
-        {sessions.map((session) => {
-          const mine = query.data?.mine.get(session.id);
-          return (
-            <Pressable
-              key={session.id}
-              accessibilityRole="button"
-              accessibilityLabel={[session.name, timeRangeIn(session, session.timezone), withCoaches(session)].filter(Boolean).join(', ')}
-              accessibilityHint="Opens the class"
-              onPress={() => router.push({ pathname: '/class/[sessionId]', params: { sessionId: session.id } })}
-              style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-            >
-              <View style={styles.cardMain}>
-                <Text style={styles.name}>{session.name}</Text>
-                <Text style={styles.time}>{timeRangeIn(session, session.timezone)}</Text>
-                {session.coaches.length > 0 ? <Text style={styles.time}>{withCoaches(session)}</Text> : null}
-                {!mine && session.access.refusal?.reason === 'not_covered' ? <Text style={styles.time}>Not included in what you have</Text> : null}
-              </View>
-              <ClassState session={session} reservation={mine} />
-            </Pressable>
-          );
-        })}
+        {sessions.length > 0 ? (
+          <View style={styles.list}>
+            {sessions.map((session, i) => {
+              const mine = query.data?.mine.get(session.id);
+              const full = session.bookedCount >= session.capacity;
+              return (
+                <Pressable
+                  key={session.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={[session.name, timeRangeIn(session, session.timezone), withCoaches(session)].filter(Boolean).join(', ')}
+                  accessibilityHint="Opens the class"
+                  onPress={() => router.push({ pathname: '/class/[sessionId]', params: { sessionId: session.id } })}
+                  style={({ pressed }) => [styles.item, i > 0 && styles.divider, pressed && styles.pressed]}
+                >
+                  <View style={styles.itemHead}>
+                    <Text style={[text.heading, styles.itemName]}>{session.name}</Text>
+                    {mine ? <Badge label={myStateLabel(mine)} tone={mine.checkedIn ? 'success' : mine.status === 'waitlisted' ? 'neutral' : 'brand'} /> : null}
+                  </View>
+                  <Text style={[text.body, theme.type.figures]}>{timeRangeIn(session, session.timezone)}</Text>
+                  {session.coaches.length > 0 ? <Text style={text.muted}>{withCoaches(session)}</Text> : null}
+                  {!mine && session.access.refusal?.reason === 'not_covered' ? <Text style={text.muted}>Not included in what you have</Text> : null}
+                  <Capacity
+                    booked={session.bookedCount}
+                    capacity={session.capacity}
+                    caption={mine ? (full ? 'Full' : availabilityLabel(session)) : availabilityLabel(session)}
+                    style={styles.capacity}
+                  />
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
         {coaching.data?.length ? <Button label="Book with a coach" variant="secondary" onPress={() => router.push('/appointment/book')} /> : null}
       </Screen>
-    </View>
+    </>
   );
 }
 
-const { color, radius, space, font } = theme;
+const { color, radius, space, type } = theme;
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: color.background },
+  viewBar: { backgroundColor: color.surface, paddingHorizontal: space.lg, paddingTop: space.xs, paddingBottom: space.sm },
+  views: { flexDirection: 'row', width: '100%', maxWidth: 640, alignSelf: 'center', padding: 2, gap: 2, borderRadius: radius.md, backgroundColor: color.sunken },
+  view: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md - 2, borderWidth: 1, borderColor: 'transparent' },
+  viewSelected: { backgroundColor: color.surface, borderColor: color.borderStrong },
+  viewText: { ...type.strong, color: color.textMuted },
+  viewTextSelected: { fontWeight: '700', color: color.text },
   dayBar: { backgroundColor: color.surface, borderBottomWidth: 1, borderBottomColor: color.border },
-  days: { paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.sm },
+  days: { paddingHorizontal: space.md, paddingBottom: space.sm, gap: space.xs },
   day: {
     minWidth: 56,
     minHeight: 64,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: color.border,
     paddingHorizontal: space.sm,
     paddingVertical: space.sm,
     gap: 2,
   },
-  dayActive: { backgroundColor: color.brand, borderColor: color.brand },
-  dayName: { fontSize: font.size.sm, color: color.textMuted, fontWeight: '600' },
-  dayNumber: { fontSize: font.size.lg, color: color.text, fontWeight: '700' },
+  dayActive: { backgroundColor: color.brand },
+  dayName: { ...type.small, color: color.textMuted, fontWeight: '600' },
+  dayNumber: { ...type.title, ...type.figures, color: color.text },
   dayTextActive: { color: color.brandText },
   dot: { width: 6, height: 6, borderRadius: 3 },
   dotOn: { backgroundColor: color.brand },
   dotActive: { backgroundColor: color.brandText },
-  pressed: { opacity: 0.75 },
-  heading: { fontSize: font.size.lg, fontWeight: '700', color: color.text },
-  card: {
-    minHeight: 64,
-    backgroundColor: color.surface,
-    borderColor: color.border,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: space.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-  },
-  cardMain: { flex: 1, gap: 2 },
-  name: { fontSize: font.size.md, fontWeight: '600', color: color.text },
-  time: { fontSize: font.size.sm, color: color.textMuted },
+  pressed: { opacity: 0.7 },
+  heading: { ...type.title, color: color.text },
+  list: { backgroundColor: color.surface, borderColor: color.border, borderWidth: 1, borderRadius: radius.lg, overflow: 'hidden' },
+  item: { minHeight: 64, paddingHorizontal: space.lg, paddingVertical: space.md, gap: 2 },
+  divider: { borderTopWidth: 1, borderTopColor: color.border },
+  itemHead: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
+  itemName: { flex: 1 },
+  capacity: { marginTop: space.xs },
 });

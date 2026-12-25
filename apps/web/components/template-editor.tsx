@@ -123,7 +123,7 @@ export function TemplateEditor({
                 )}
                 <MessageFields channel={channel} subject={subject} body={body} fields={fields} onSubject={setSubject} onBody={setBody} />
                 {saved && !dirty && (
-                  <p role="status" className="text-sm text-green-800">
+                  <p role="status" className="text-sm font-medium text-success">
                     {saved}
                   </p>
                 )}
@@ -165,7 +165,7 @@ export function TemplateEditor({
                     <span className="text-muted">Subject:</span> {subject}
                   </p>
                 )}
-                <div className="rounded-md border border-border bg-background p-3 break-words whitespace-pre-wrap">{body}</div>
+                <div className="rounded-control border border-border bg-background p-3 break-words whitespace-pre-wrap">{body}</div>
                 <p className="text-muted">Your role does not let you change templates.</p>
               </div>
             </Card>
@@ -193,7 +193,7 @@ function CategoryChoice({ value, onChange }: { value: Category; onChange: (value
       <legend className="text-sm font-medium">Kind of message</legend>
       <div className="mt-1 space-y-2">
         {options.map((option) => (
-          <label key={option.id} className="flex items-start gap-2 rounded-md border border-border p-2 text-sm">
+          <label key={option.id} className="flex items-start gap-2 rounded-control border border-border p-2 text-sm">
             <input
               type="radio"
               name="category"
@@ -292,7 +292,7 @@ function MergeFields({ fields, onInsert }: { fields: string[]; onInsert: (field:
             type="button"
             title={`{{${field}}}`}
             onClick={() => onInsert(field)}
-            className="rounded-md border border-border bg-background px-2 py-1 text-xs font-medium hover:border-brand focus-visible:outline-2 focus-visible:outline-brand"
+            className="rounded-control border border-border bg-background px-2 py-1 text-xs font-medium hover:border-brand focus-visible:outline-2 focus-visible:outline-brand"
           >
             {infoOf(field)?.label ?? field}
           </button>

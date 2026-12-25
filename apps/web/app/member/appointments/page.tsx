@@ -16,7 +16,7 @@ export default function MemberAppointmentsPage() {
     types.reload();
   };
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-3xl space-y-6">
       <Card title="Upcoming appointments">
         <UpcomingAppointments appointments={upcoming} types={types.data ?? []} onChanged={refresh} />
       </Card>
@@ -33,7 +33,7 @@ export default function MemberAppointmentsPage() {
           <ul aria-label="Earlier appointments" className="divide-y divide-border text-sm">
             {earlier.map((a) => (
               <li key={a.id} className="py-3">
-                <span className="font-medium">{a.type.name}</span> with {a.coach.name} <BookingStatus booking={a} />
+                <span className="font-semibold">{a.type.name}</span> with {a.coach.name} <BookingStatus booking={a} />
                 <span className="block text-muted">
                   {appointmentWhen(a)} · {paymentWords(a.payment, a.location.timezone)}
                 </span>

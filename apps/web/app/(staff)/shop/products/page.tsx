@@ -262,7 +262,7 @@ function ProductForm({
       </div>
       <Textarea label="Description (optional)" name="description" readOnly={kept} rows={2} maxLength={2000} defaultValue={product?.description ?? ''} />
       {rows.map(({ key, variant }, index) => (
-        <fieldset key={key} className="space-y-3 rounded-lg border border-border p-3">
+        <fieldset key={key} className="space-y-3 rounded-control border border-border p-3">
           <legend className="px-1 text-sm font-semibold">{rows.length > 1 ? `Variant ${index + 1}` : 'Price and codes'}</legend>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label={`Price (${currency})`} name={`price-${key}`} readOnly={kept} required inputMode="decimal" defaultValue={variant && minorToInput(variant.priceAmount, currency)} />

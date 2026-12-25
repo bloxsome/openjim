@@ -105,6 +105,6 @@ function Options({ personId, firstName, location }: { personId: string; firstNam
 
 const { color, font } = theme;
 const styles = StyleSheet.create({
-  name: { fontSize: font.size.xl, fontWeight: '700', color: color.text },
+  name: { ...theme.type.title, color: color.text },
   what: { fontSize: font.size.md, fontWeight: '600', color: color.text },
 });

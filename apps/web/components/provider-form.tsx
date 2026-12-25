@@ -102,7 +102,7 @@ export function ProviderForm<P extends AnyProvider>({
         </Notice>
       )}
       {needsKeys && !blocked && (
-        <fieldset key={`${chosen.id}:${fieldsKey}`} className="max-w-md space-y-3 rounded-md border border-border p-3">
+        <fieldset key={`${chosen.id}:${fieldsKey}`} className="max-w-md space-y-3 rounded-control border border-border p-3">
           <legend className="px-1 text-sm font-medium">{chosen.displayName} keys</legend>
           {chosen.webhookUrl && (
             <div>
@@ -159,7 +159,7 @@ export function ProviderForm<P extends AnyProvider>({
       )}
       {children?.({ id: choice, blocked })}
       {saved && (
-        <p role="status" className="text-sm text-green-800">
+        <p role="status" className="text-sm font-medium text-success">
           {savedText}
         </p>
       )}

@@ -9,7 +9,7 @@ import { TimeOffCard } from '@/components/coach-time';
 import { formatCalendarDate, todayIn } from '@/lib/format';
 import { useLoad, useTab } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Button, Card, EmptyState, ErrorNote, Form, LinkButton, Loading, Modal, PageHeader, Select, Table, Tabs, Td, Th } from '../../ui';
+import { Avatar, Badge, Button, Card, EmptyState, ErrorNote, Form, LinkButton, Loading, Modal, PageHeader, Select, Table, Tabs, Td, Th } from '../../ui';
 
 const TABS = [
   { id: 'coaches', label: 'Coaches', permission: 'member.read' },
@@ -63,14 +63,19 @@ function CoachTable({ coaches }: { coaches: Coach[] }) {
       {coaches.map((c) => (
         <tr key={c.userId}>
           <Td>
-            {can('coach.manage') || can('payroll.read') ? (
-              <Link href={`/coaches/${c.userId}`} className="font-medium text-brand underline">
-                {c.name}
-              </Link>
-            ) : (
-              <span className="font-medium">{c.name}</span>
-            )}{' '}
-            {!c.active && <Badge>Not coaching</Badge>}
+            <span className="inline-flex items-center gap-2.5">
+              <Avatar name={c.name} size="sm" />
+              <span>
+                {can('coach.manage') || can('payroll.read') ? (
+                  <Link href={`/coaches/${c.userId}`} className="font-medium text-brand underline">
+                    {c.name}
+                  </Link>
+                ) : (
+                  <span className="font-medium">{c.name}</span>
+                )}{' '}
+                {!c.active && <Badge>Not coaching</Badge>}
+              </span>
+            </span>
           </Td>
           <Td>{c.classTypes === null ? 'Every class' : c.classTypes.map((t) => t.name).join(', ') || 'Only classes without a type'}</Td>
           <Td>

@@ -102,11 +102,11 @@ export function PartView({ part, workingLoads, note, children }: { part: Workout
 const { color, space, font } = theme;
 const styles = StyleSheet.create({
   kind: { fontSize: font.size.sm, color: color.textMuted, fontWeight: '600' },
-  title: { fontSize: font.size.lg, fontWeight: '700', color: color.text },
+  title: { ...theme.type.heading, color: color.text },
   sets: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   text: { fontSize: font.size.md, color: color.text, lineHeight: 22 },
   result: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm, marginTop: space.xs },
-  score: { fontSize: font.size.lg, fontWeight: '700', color: color.text },
+  score: { ...theme.type.heading, color: color.text },
   actions: { flexDirection: 'row', gap: space.sm, marginTop: space.xs },
   action: { flex: 1 },
 });

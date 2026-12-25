@@ -26,7 +26,7 @@ test('every page fits a phone', async ({ owner, open, page, gym }) => {
   for (const [path, words] of [
     ['/', 'Today’s classes'],
     ['/people', 'Maximiliana'],
-    [`/people/${member.personId}`, 'Save profile'],
+    [`/people/${member.personId}`, 'Last visit'],
     [`/people/${member.personId}?tab=memberships`, 'Monthly Unlimited'],
     [`/people/${member.personId}?tab=messages`, 'Message history'],
     [`/people/${member.personId}?tab=appointments`, 'Personal training'],

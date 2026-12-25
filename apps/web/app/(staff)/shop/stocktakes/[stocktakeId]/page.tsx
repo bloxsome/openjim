@@ -200,7 +200,7 @@ function CountBox({ name, counted, onWrite }: { name: string; counted: number | 
         defaultValue={counted}
         onBlur={(event) => void save(event.target.value)}
         onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
-        className="w-24 rounded-md border border-border bg-surface px-3 py-1.5 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/30"
+        className="w-24 rounded-control border border-border bg-surface px-3 py-1.5 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/30"
       />
       {error && (
         <span role="alert" className="block text-xs text-danger">

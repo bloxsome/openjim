@@ -1,5 +1,6 @@
 'use client';
 
+import { CircleCheck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccountPage, TextLink, useLinkToken } from '@/components/account';
 import { api, errorMessage } from '@/lib/api';
@@ -37,7 +38,8 @@ export function VerifyEmail() {
         {state.step === 'checking' && <Loading label="Confirming…" />}
         {state.step === 'done' && (
           <>
-            <p role="status" className="font-medium">
+            <p role="status" className="flex items-center gap-2 font-semibold text-success">
+              <CircleCheck aria-hidden size={20} strokeWidth={1.75} />
               Your email address is confirmed.
             </p>
             <TextLink href="/">Go to OpenJim</TextLink>

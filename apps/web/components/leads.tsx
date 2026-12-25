@@ -347,7 +347,7 @@ function OwnerSelect({ staff, lead }: { staff: Array<{ id: string; name: string 
 export function LeadCard({ lead, today, onChanged, showStage = true }: { lead: Lead; today: string; onChanged: () => void; showStage?: boolean }) {
   const { timezone } = useStaff();
   return (
-    <article aria-label={fullName(lead)} className="space-y-3 rounded-lg border border-border bg-surface p-4 text-sm">
+    <article aria-label={fullName(lead)} className="space-y-3 rounded-card border border-border bg-surface p-4 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
           <Link href={`/people/${lead.id}?tab=activity`} className="text-base font-medium break-words text-brand underline">
@@ -388,7 +388,7 @@ export function LeadCard({ lead, today, onChanged, showStage = true }: { lead: L
         </p>
       )}
       {lead.samePhone.length > 0 && (
-        <p className="text-amber-900">
+        <p className="text-warning">
           Same phone number as{' '}
           {lead.samePhone.map((p, i) => (
             <span key={p.id}>

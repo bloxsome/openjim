@@ -6,14 +6,30 @@ import { api, type Invoice } from '@/lib/api';
 import { InvoiceActions, InvoicePerson, InvoiceStatus } from '@/components/billing';
 import { HoldsCard } from '@/components/memberships';
 import { usePersonNames } from '@/components/people';
-import { formatDate, formatMoney } from '@/lib/format';
+import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Button, Card, EmptyState, ErrorNote, Loading, Notice, PageHeader, Select, Table, Td, Th } from '../../ui';
+import { Button, Card, EmptyState, ErrorNote, Loading, Notice, PageHeader, Table, Tabs, Td, Th } from '../../ui';
 
 const PAGE = 50;
 type Status = Invoice['status'] | 'unexpected';
-const STATUSES: Status[] = ['open', 'paid', 'void', 'uncollectible', 'unexpected'];
+type Filter = Status | 'all';
+// "Open" is the queue to work through: what has not been paid yet, failed charges included.
+const FILTERS: ReadonlyArray<{ id: Filter; label: string }> = [
+  { id: 'all', label: 'All invoices' },
+  { id: 'open', label: 'Open' },
+  { id: 'paid', label: 'Paid' },
+  { id: 'void', label: 'Void' },
+  { id: 'uncollectible', label: 'Uncollectible' },
+  { id: 'unexpected', label: 'Paid after being called off' },
+];
+const EMPTY: Record<Status, [string, string]> = {
+  open: ['Nothing to collect', 'Every invoice has been paid or called off.'],
+  paid: ['No paid invoices', 'Choose another status to see other invoices.'],
+  void: ['No void invoices', 'Choose another status to see other invoices.'],
+  uncollectible: ['No uncollectible invoices', 'Choose another status to see other invoices.'],
+  unexpected: ['No money to give back', 'Choose another status to see other invoices.'],
+};
 const query = (status: Status | '') => (status === 'unexpected' ? { unexpectedMoney: 'true' as const } : status ? { status } : {});
 
 export default function BillingPage() {
@@ -21,11 +37,16 @@ export default function BillingPage() {
   const [status, setStatus] = useState<Status | ''>('');
   const [offset, setOffset] = useState(0);
 
-  // The dashboard links here with ?status=open.
+  // In the address, so the dashboard can link to ?status=open and a reload keeps the view.
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get('status');
-    if (wanted && (STATUSES as string[]).includes(wanted)) setStatus(wanted as Status);
+    if (wanted && FILTERS.some((f) => f.id === wanted && f.id !== 'all')) setStatus(wanted as Status);
   }, []);
+  const show = (next: Status | '') => {
+    setStatus(next);
+    setOffset(0);
+    window.history.replaceState(null, '', next ? `?status=${next}` : window.location.pathname);
+  };
 
   const invoices = useLoad<Invoice[]>(
     () => api.GET('/v1/orgs/{orgId}/invoices', { params: { path: { orgId }, query: { ...query(status), limit: PAGE, offset } } }),
@@ -34,10 +55,11 @@ export default function BillingPage() {
   const unexpected = useLoad<Invoice[]>(() => api.GET('/v1/orgs/{orgId}/invoices', { params: { path: { orgId }, query: query('unexpected') } }), [orgId]);
   const rows = invoices.data ?? [];
   const names = usePersonNames(rows.map((i) => i.personId));
+  const failed = rows.filter((i) => i.status === 'open' && i.attemptCount > 0).length;
 
   return (
     <>
-      <PageHeader title="Billing" subtitle="Invoices, newest first" />
+      <PageHeader title="Billing" subtitle="Invoices, newest first. Open ones are waiting to be paid." />
       {status !== 'unexpected' && !!unexpected.data?.length && (
         <div className="mb-6">
           <Notice tone="warning">
@@ -46,10 +68,7 @@ export default function BillingPage() {
             <button
               type="button"
               className="font-medium underline"
-              onClick={() => {
-                setStatus('unexpected');
-                setOffset(0);
-              }}
+              onClick={() => show('unexpected')}
             >
               Show {unexpected.data.length === 1 ? 'it' : 'them'}
             </button>
@@ -58,31 +77,29 @@ export default function BillingPage() {
       )}
       <HoldsCard />
       <Card>
-        <div className="mb-4 max-w-xs">
-          <Select
-            label="Status"
-            value={status}
-            onChange={(event) => {
-              setStatus(event.target.value as Status | '');
-              setOffset(0);
-            }}
-          >
-            <option value="">All invoices</option>
-            <option value="open">Open</option>
-            <option value="paid">Paid</option>
-            <option value="void">Void</option>
-            <option value="uncollectible">Uncollectible</option>
-            <option value="unexpected">Called off, but paid</option>
-          </Select>
-        </div>
+        <Tabs tabs={FILTERS} value={status || 'all'} onChange={(next) => show(next === 'all' ? '' : next)} label="Status" />
         <ErrorNote>{invoices.error}</ErrorNote>
         {!invoices.data && !invoices.error && <Loading />}
         {invoices.data && rows.length === 0 && offset === 0 && (
-          <EmptyState title={status === 'unexpected' ? 'No money to give back' : status ? `No ${status} invoices` : 'No invoices yet'}>
+          <EmptyState title={status ? EMPTY[status][0] : 'No invoices yet'}>
             {status
-              ? 'Choose another status to see other invoices.'
+              ? EMPTY[status][1]
               : 'An invoice appears here when you sell a plan from a person’s page, when a member buys one, for every sale at the till, and each time a membership renews.'}
           </EmptyState>
+        )}
+        {status === 'open' && rows.length > 0 && (
+          <p className="mb-3 text-sm text-muted">
+            {failed > 0 ? (
+              <>
+                <span className="font-semibold text-danger">
+                  {failed === 1 ? '1 payment failed.' : `${failed} payments failed.`}
+                </span>{' '}
+                Retry the charge once the member has sorted out their card, or mark the invoice paid if they pay you another way.
+              </>
+            ) : (
+              'Not paid yet. Mark an invoice paid when the money reaches you another way.'
+            )}
+          </p>
         )}
         {invoices.data && rows.length === 0 && offset > 0 && <p className="text-sm text-muted">No more invoices.</p>}
         {rows.length > 0 && (
@@ -90,10 +107,9 @@ export default function BillingPage() {
             caption="Invoices"
             head={
               <>
-                <Th>Date</Th>
+                <Th>Invoice</Th>
                 <Th>Person</Th>
-                <Th>For</Th>
-                <Th>Amount</Th>
+                <Th className="sm:text-right">Amount</Th>
                 <Th>Status</Th>
                 <Th>Actions</Th>
               </>
@@ -101,18 +117,25 @@ export default function BillingPage() {
           >
             {rows.map((invoice) => (
               <tr key={invoice.id}>
-                <Td className="whitespace-nowrap">{formatDate(invoice.createdAt, timezone)}</Td>
-                <Td>
-                  <InvoicePerson personId={invoice.personId} names={names} />
-                </Td>
                 <Td>
                   <Link href={`/billing/${invoice.id}`} className="font-medium text-brand underline">
                     {invoice.description}
                   </Link>
+                  <span className="block text-xs text-muted">{formatDate(invoice.createdAt, timezone)}</span>
                 </Td>
-                <Td className="whitespace-nowrap">{formatMoney(invoice.amount, invoice.currency)}</Td>
+                <Td>
+                  <InvoicePerson personId={invoice.personId} names={names} />
+                  {invoice.payer && invoice.payer.personId !== invoice.personId && <span className="block text-xs text-muted">Paid by {invoice.payer.name}</span>}
+                </Td>
+                <Td className="tabular whitespace-nowrap sm:text-right">{formatMoney(invoice.amount, invoice.currency)}</Td>
                 <Td>
                   <InvoiceStatus invoice={invoice} />
+                  {invoice.status === 'open' && invoice.attemptCount > 0 && (
+                    <span className="mt-1 block text-xs text-muted">
+                      Tried {invoice.attemptCount === 1 ? 'once' : `${invoice.attemptCount} times`}
+                      {invoice.nextAttemptAt ? `, next try ${formatDateTime(invoice.nextAttemptAt, timezone)}` : ', no more tries planned'}
+                    </span>
+                  )}
                 </Td>
                 <Td>
                   <InvoiceActions

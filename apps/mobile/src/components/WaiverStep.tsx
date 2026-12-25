@@ -74,7 +74,7 @@ const styles = StyleSheet.create({
   column: { flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center', padding: space.lg, gap: space.md },
   code: { justifyContent: 'center' },
   header: { gap: space.xs },
-  title: { fontSize: font.size.xl, fontWeight: '700', color: color.text },
+  title: { ...theme.type.title, color: color.text },
   muted: { fontSize: font.size.sm, color: color.textMuted, lineHeight: 18 },
   name: { fontSize: font.size.lg, fontWeight: '600', color: color.text, marginTop: space.sm },
 });

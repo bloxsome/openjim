@@ -127,7 +127,7 @@ export function SlotPicker({
                     type="button"
                     aria-pressed={chosen}
                     onClick={() => onChange(free[0])}
-                    className={`min-w-20 rounded-md border px-3 py-2 text-center text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
+                    className={`min-w-20 rounded-control border px-3 py-2 text-center text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
                       chosen ? 'border-brand bg-brand text-brand-text' : 'border-border bg-surface hover:border-brand'
                     }`}
                   >
@@ -145,7 +145,7 @@ export function SlotPicker({
         {elsewhere && ` (${elsewhere.trim()})`}.
       </p>
       {value && (
-        <div className="space-y-3 rounded-lg border border-border bg-background p-3 text-sm">
+        <div className="space-y-3 rounded-control border border-border bg-background p-3 text-sm">
           <p>
             <span className="font-medium">
               {formatDayTimeRange(value, zone)}

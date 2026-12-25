@@ -1,5 +1,6 @@
 'use client';
 
+import { Minus, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, failure, type Body, type Location, type Quote, type SaleDetail, type Till, type TillCustomer, type TillItem } from '@/lib/api';
@@ -9,7 +10,7 @@ import { LocationSelect, useDeskLocation } from '@/components/schedule';
 import { formatDate, formatMoney, fullName } from '@/lib/format';
 import { useDebounced, useLoad, usePoll, useRequestId } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Button, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, Modal } from '../../ui';
+import { ActionButton, Avatar, Button, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, Modal } from '../../ui';
 
 type Payment = Body<'/v1/orgs/{orgId}/sales', 'post'>['payment'];
 interface Line {
@@ -157,7 +158,7 @@ function Counter({ location, chooser }: { location: Location; chooser: ReactNode
         {search && shown.length === 0 && <p className="text-sm text-muted">No product matches “{q.trim()}”.</p>}
       </div>
 
-      <section id="cart" aria-label="Cart" className="scroll-mt-16 rounded-xl border border-border bg-surface p-4 md:sticky md:top-20 md:max-h-[calc(100vh-6rem)] md:overflow-y-auto">
+      <section id="cart" aria-label="Cart" className="scroll-mt-16 rounded-card border border-border bg-surface p-4 md:sticky md:top-20 md:max-h-[calc(100vh-6rem)] md:overflow-y-auto">
         {sale ? (
           <Outcome
             sale={sale}
@@ -192,7 +193,7 @@ function Counter({ location, chooser }: { location: Location; chooser: ReactNode
 
       {/* On a phone the cart is below the products. */}
       {count > 0 && !sale && (
-        <a href="#cart" className="sticky bottom-3 z-20 rounded-lg bg-brand px-4 py-3 text-center font-medium text-brand-text shadow-lg md:hidden">
+        <a href="#cart" className="sticky bottom-3 z-20 rounded-control bg-brand px-4 py-3 text-center font-semibold text-brand-text shadow-pop md:hidden">
           Go to the cart ({count})
         </a>
       )}
@@ -203,7 +204,7 @@ function Counter({ location, chooser }: { location: Location; chooser: ReactNode
 function Items({ title, items, blocked, onAdd }: { title: string; items: TillItem[]; blocked: boolean; onAdd: (item: TillItem) => void }) {
   return (
     <section aria-label={title}>
-      <h2 className="mb-2 text-sm font-medium text-muted">{title}</h2>
+      <h2 className="mb-2 text-sm font-semibold text-muted">{title}</h2>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
         {items.map((item) => {
           const gone = item.onHand !== null && item.onHand <= 0 && !item.allowOversell;
@@ -213,14 +214,14 @@ function Items({ title, items, blocked, onAdd }: { title: string; items: TillIte
               type="button"
               disabled={blocked || gone}
               onClick={() => onAdd(item)}
-              className="flex min-h-24 flex-col justify-between rounded-lg border border-border bg-surface p-3 text-left hover:border-brand focus-visible:outline-2 focus-visible:outline-brand active:bg-brand/10 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex min-h-24 flex-col justify-between rounded-control border border-border bg-surface p-3 text-left transition-colors hover:border-brand focus-visible:outline-2 focus-visible:outline-brand active:bg-brand/10 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <span>
-                <span className="block text-sm font-medium break-words">{item.productName}</span>
+                <span className="block text-sm font-semibold break-words">{item.productName}</span>
                 {item.variantName && <span className="block text-sm text-muted">{item.variantName}</span>}
               </span>
               <span className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2">
-                <span className="font-semibold">{formatMoney(item.totalAmount, item.currency)}</span>
+                <span className="font-display tabular text-base">{formatMoney(item.totalAmount, item.currency)}</span>
                 {item.onHand !== null && <span className="text-xs text-muted">{gone ? 'Out of stock' : `${item.onHand} left`}</span>}
               </span>
             </button>
@@ -241,16 +242,25 @@ function Customers({ q, location, onPick }: { q: string; location: Location; onP
   if (found.error) return <ErrorNote>{found.error}</ErrorNote>;
   if (!found.data?.length) return null;
   return (
-    <ul aria-label="People found" className="divide-y divide-border rounded-md border border-border bg-surface">
-      {found.data.map((c) => (
-        <li key={c.id}>
-          <button type="button" onClick={() => onPick(c)} className="flex w-full flex-wrap justify-between gap-2 px-3 py-2.5 text-left text-sm hover:bg-background">
-            <span className="font-medium">{fullName(c)}</span>
-            <span className="text-muted">{c.email ?? 'No email'}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <section aria-labelledby="till-members">
+      {/* People are not products: they stand apart, each with a face, so that a tap on one is never mistaken for a sale. */}
+      <h2 id="till-members" className="mb-2 text-sm font-semibold text-muted">
+        Members
+      </h2>
+      <ul aria-label="People found" className="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
+        {found.data.map((c) => (
+          <li key={c.id}>
+            <button type="button" onClick={() => onPick(c)} className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors hover:bg-sunken/60 focus-visible:-outline-offset-2">
+              <Avatar name={fullName(c)} size="sm" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold break-words">{fullName(c)}</span>
+                <span className="block truncate text-muted">{c.email ?? 'No email'}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -345,7 +355,7 @@ function Cart({
   if (unsure) {
     return (
       <div className="space-y-4">
-        <h2 className="text-lg font-semibold">Not sure yet</h2>
+        <h2 className="font-display text-lg">Not sure yet</h2>
         <ErrorNote>{error}</ErrorNote>
         <p className="text-sm">It is not known whether this was sold. Check before you take the money another way. Checking never charges twice.</p>
         <Button disabled={busy} onClick={() => void sell(unsure)}>
@@ -397,7 +407,7 @@ function Cart({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Cart</h2>
+        <h2 className="font-display text-lg">Cart</h2>
         {(lines.length > 0 || customer) && (
           <Button small variant="ghost" disabled={busy} onClick={onClear}>
             Clear
@@ -415,21 +425,21 @@ function Cart({
             const { variantId, name } = line.item;
             const priced = quote?.lines.find((l) => l.variantId === variantId);
             return (
-              <li key={variantId} className="space-y-1 py-2 text-sm">
+              <li key={variantId} className="space-y-2 py-3 text-sm">
                 <div className="flex justify-between gap-2">
-                  <span className="font-medium break-words">{name}</span>
-                  <span className="whitespace-nowrap">{priced && money(priced.amount)}</span>
+                  <span className="font-semibold break-words">{name}</span>
+                  <span className="tabular whitespace-nowrap">{priced && money(priced.amount)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-2">
-                    <Button small variant="secondary" disabled={busy} aria-label={`One less ${name}`} onClick={() => change(variantId, { quantity: line.quantity - 1 })}>
-                      −
+                    <Button variant="secondary" disabled={busy} aria-label={`One less ${name}`} onClick={() => change(variantId, { quantity: line.quantity - 1 })}>
+                      {line.quantity === 1 ? <Trash2 aria-hidden size={18} strokeWidth={1.75} /> : <Minus aria-hidden size={18} strokeWidth={1.75} />}
                     </Button>
-                    <span aria-label="Quantity" className="min-w-5 text-center font-medium">
+                    <span aria-label="Quantity" className="tabular min-w-6 text-center text-base font-semibold">
                       {line.quantity}
                     </span>
-                    <Button small variant="secondary" disabled={busy} aria-label={`One more ${name}`} onClick={() => change(variantId, { quantity: line.quantity + 1 })}>
-                      +
+                    <Button variant="secondary" disabled={busy} aria-label={`One more ${name}`} onClick={() => change(variantId, { quantity: line.quantity + 1 })}>
+                      <Plus aria-hidden size={18} strokeWidth={1.75} />
                     </Button>
                   </span>
                   <Button small variant="ghost" disabled={busy || !current} aria-label={`Discount on ${name}`} onClick={() => setEditing(variantId)}>
@@ -448,7 +458,7 @@ function Cart({
           <dl aria-label="Totals" className="space-y-1 text-sm">
             {quote.discountAmount > 0 && <Total term="Discounts" value={`−${money(quote.discountAmount)}`} />}
             {quote.taxAmount > 0 && <Total term="Tax" value={money(quote.taxAmount)} />}
-            <div className="flex justify-between gap-4 text-xl font-semibold">
+            <div className="font-display tabular flex justify-between gap-4 text-2xl">
               <dt>Total</dt>
               <dd>{total}</dd>
             </div>
@@ -524,8 +534,8 @@ function PayButton({ main = false, disabled, onClick, children }: { main?: boole
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`block w-full rounded-md px-4 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50 ${
-        main ? 'bg-brand py-4 text-lg text-brand-text hover:opacity-90' : 'border border-border bg-surface py-2.5 text-sm hover:bg-background'
+      className={`block w-full rounded-control px-4 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50 ${
+        main ? 'bg-brand py-4 text-lg text-brand-text hover:bg-brand/90' : 'min-h-11 border border-border-strong bg-surface py-2.5 text-sm hover:bg-sunken/60'
       }`}
     >
       {children}
@@ -554,10 +564,13 @@ function CustomerPicker({
   usePoll(!customer, recent, 20_000);
   if (customer) {
     return (
-      <div className="flex items-center justify-between gap-2 rounded-md bg-background px-3 py-2 text-sm">
-        <span>
-          <span className="font-medium">{fullName(customer)}</span>
-          {customer.paymentMethods.length === 0 && <span className="block text-muted">No stored payment method</span>}
+      <div className="flex items-center justify-between gap-2 rounded-control bg-sunken px-3 py-2 text-sm">
+        <span className="flex min-w-0 items-center gap-2">
+          <Avatar name={fullName(customer)} size="sm" />
+          <span className="min-w-0">
+            <span className="block font-semibold break-words">{fullName(customer)}</span>
+            {customer.paymentMethods.length === 0 && <span className="block text-muted">No stored payment method</span>}
+          </span>
         </span>
         <Button small variant="ghost" disabled={disabled} onClick={() => onChange(undefined)}>
           Remove
@@ -626,7 +639,7 @@ function Outcome({
   if (waiting) {
     return (
       <div className="space-y-4">
-        <h2 className="text-lg font-semibold">{amount} at the card reader</h2>
+        <h2 className="font-display text-lg">{amount} at the card reader</h2>
         <p role="status" className="text-sm">
           Waiting for the card…
         </p>
@@ -649,7 +662,7 @@ function Outcome({
   if (sale.status === 'void') {
     return (
       <div className="space-y-4">
-        <h2 className="text-lg font-semibold">Not sold</h2>
+        <h2 className="font-display text-lg">Not sold</h2>
         <ErrorNote>{sale.problem ?? 'The payment did not go through'}</ErrorNote>
         <div className="flex flex-wrap gap-2">
           <Button onClick={onBack}>Pay another way</Button>
@@ -663,7 +676,7 @@ function Outcome({
   return (
     <div className="space-y-4">
       <div role="status">
-        <h2 className="text-lg font-semibold">Sold for {amount}</h2>
+        <h2 className="font-display text-lg">Sold for {amount}</h2>
         <p className="mt-1 text-sm">
           {sale.status === 'on_account'
             ? `It is on ${customer?.firstName ?? 'the member'}’s account${customer?.nextRenewal ? ` and will be charged${customer.renewalPaidBy ? ` to ${customer.renewalPaidBy}` : ''} on ${formatDate(customer.nextRenewal, timezone)}` : ''}.`

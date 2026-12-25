@@ -259,7 +259,7 @@ export function AutomationEditor({ automation, onSaved, onDirty }: { automation?
               const set = (part: Partial<StepDraft>) => setSteps((steps) => steps.map((s) => (s.key === step.key ? { ...s, ...part } : s)));
               return (
                 <li key={step.key}>
-                  <fieldset className="rounded-md border border-border p-3">
+                  <fieldset className="rounded-control border border-border p-3">
                     <legend className="px-1 text-sm font-medium">Message {i + 1}</legend>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-[6rem_7rem_1fr]">
                       <Field label="Wait" inputMode="numeric" required value={step.amount} onChange={(event) => set({ amount: event.target.value })} autoComplete="off" />
@@ -321,7 +321,7 @@ export function AutomationEditor({ automation, onSaved, onDirty }: { automation?
         </div>
       </Card>
       {saved && !dirty && (
-        <p role="status" className="text-sm text-green-800">
+        <p role="status" className="text-sm font-medium text-success">
           Automation saved.
         </p>
       )}
@@ -344,7 +344,7 @@ function DryRun({ draft }: { draft: Draft }) {
   if ('problem' in read) return <ErrorNote>{read.problem}</ErrorNote>;
   const others = data ? data.total - data.sample.length : 0;
   return (
-    <div data-testid="dry-run" aria-live="polite" className="rounded-md border border-border bg-background px-3 py-2 text-sm">
+    <div data-testid="dry-run" aria-live="polite" className="rounded-control border border-border bg-background px-3 py-2 text-sm">
       <LoadError error={result.error} onRetry={result.reload} />
       {!data && !result.error && <Loading label="Counting…" />}
       {data && (

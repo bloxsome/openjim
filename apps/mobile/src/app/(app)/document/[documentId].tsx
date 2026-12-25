@@ -43,7 +43,7 @@ export default function DocumentScreen() {
           </>
         ) : query.error ? null : (
           <>
-            <Empty title="This document is no longer in use" />
+            <Empty title="This document is no longer in use">The documents to sign are listed in your profile.</Empty>
             <Button label="Back to profile" variant="secondary" onPress={() => router.navigate('/profile')} />
           </>
         )}
@@ -52,9 +52,9 @@ export default function DocumentScreen() {
   );
 }
 
-const { color, space, font } = theme;
+const { color, space } = theme;
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.background },
   column: { flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center', padding: space.lg, gap: space.md },
-  title: { fontSize: font.size.lg, fontWeight: '700', color: color.text },
+  title: { ...theme.type.heading, color: color.text },
 });

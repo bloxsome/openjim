@@ -137,13 +137,13 @@ export function EmailFrame({ html, title }: { html: string; title: string }) {
       sandbox=""
       title={title}
       srcDoc={html.replace('<head>', '<head><base target="_blank">')}
-      className="h-[28rem] w-full rounded-md border border-border bg-white"
+      className="h-[28rem] w-full rounded-control border border-border bg-white"
     />
   );
 }
 
 function SmsBubble({ text }: { text: string }) {
-  return <p className="max-w-sm rounded-2xl rounded-bl-sm bg-slate-100 px-4 py-2.5 text-sm break-words whitespace-pre-wrap">{text}</p>;
+  return <p className="max-w-sm rounded-2xl rounded-bl-sm bg-sunken px-4 py-2.5 text-sm break-words whitespace-pre-wrap">{text}</p>;
 }
 
 export type MessageText = { channel: Channel; category: Message['category']; subject: string; body: string };

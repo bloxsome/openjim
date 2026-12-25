@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { availabilityLabel, myStateLabel } from '@/components/ClassState';
 import { WorkoutParts } from '@/components/WorkoutParts';
-import { Badge, Button, Card, Empty, ErrorNotice, Loading, Muted, Notice, Row, Screen, SectionTitle } from '@/components/ui';
+import { Badge, Button, Capacity, Card, Empty, ErrorNotice, Loading, Muted, Notice, Row, Screen, SectionTitle } from '@/components/ui';
 import { toApiError, unwrap } from '@/lib/api';
 import { canCheckIn as mayCheckIn, checkinOpensLabel, needsGymCode } from '@/lib/checkin';
 import { classActions } from '@/lib/classActions';
@@ -139,7 +139,10 @@ export default function ClassScreen() {
       </View>
 
       <Card>
-        <Row label="Spots" value={full ? 'Full' : `${spotsLeft(session)} of ${session.capacity} left`} />
+        <View style={styles.spots}>
+          <Muted>{full ? 'Spots' : `${spotsLeft(session)} of ${session.capacity} spots left`}</Muted>
+          <Capacity booked={session.bookedCount} capacity={session.capacity} waitlist={session.waitlistCount} />
+        </View>
         {session.waitlistCount > 0 ? <Row label="Waitlist" value={`${session.waitlistCount} waiting`} /> : null}
       </Card>
 
@@ -215,6 +218,7 @@ export default function ClassScreen() {
 const { color, space, font } = theme;
 const styles = StyleSheet.create({
   header: { gap: space.xs },
-  title: { fontSize: font.size.xl, fontWeight: '700', color: color.text },
+  spots: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, paddingVertical: space.xs },
+  title: { ...theme.type.title, color: color.text },
   when: { fontSize: font.size.md, color: color.textMuted },
 });

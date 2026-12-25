@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api, failure, type UnsubscribeInfo } from '@/lib/api';
+import { AuthFrame } from '@/components/auth-frame';
 import { ActionButton, Card, ErrorNote, Loading } from '../ui';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -34,12 +35,11 @@ export default function UnsubscribePage() {
   }, []);
 
   return (
-    <main className="mx-auto max-w-md px-4 py-12">
-      <h1 className="mb-6 text-2xl font-semibold">Unsubscribe</h1>
+    <AuthFrame gym={'info' in state ? state.info.orgName : undefined} title="Unsubscribe">
       <Card>
         <Content state={state} messageId={messageId} onDone={(info) => setState({ step: 'done', info })} />
       </Card>
-    </main>
+    </AuthFrame>
   );
 }
 
@@ -83,13 +83,13 @@ function Content({ state, messageId, onDone }: { state: State; messageId: string
   }
   return (
     <div className="space-y-3 text-sm" role="status">
-      <p className="font-medium">
+      <p className="font-semibold">
         {state.step === 'done' ? `You will not get any more ${kind} from ${info.orgName}.` : `You are already unsubscribed from ${kind} from ${info.orgName}.`}
       </p>
       {rest}
       <p className="text-muted">
         Changed your mind? Members can switch them on again on{' '}
-        <Link href="/member" className="text-brand underline">
+        <Link href="/member" className="font-semibold text-brand underline">
           their member page
         </Link>
         .

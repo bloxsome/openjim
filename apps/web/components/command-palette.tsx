@@ -97,6 +97,7 @@ export function CommandPalette({ orgId, destinations, searchPeople }: { orgId: s
 
       {open && (
         <div
+          role="presentation"
           className="oj-fade fixed inset-0 z-50 flex items-start justify-center bg-black/55 p-3 backdrop-blur-[2px] sm:p-[12vh_1rem_1rem]"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setOpen(false);
@@ -139,9 +140,9 @@ export function CommandPalette({ orgId, destinations, searchPeople }: { orgId: s
                 Esc
               </button>
             </div>
-            <ul id={listId} role="listbox" aria-label="Results" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
+            <div id={listId} role="listbox" aria-label="Results" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
               {results.map((result, index) => (
-                <li key={result.key} role="presentation">
+                <div key={result.key} role="presentation">
                   {result.kind === 'page' && index === firstPage && <p className="px-3 pt-2 pb-1 text-xs font-semibold text-muted">Pages</p>}
                   {result.kind === 'person' && index === 0 && <p className="px-3 pt-2 pb-1 text-xs font-semibold text-muted">People</p>}
                   <div
@@ -149,7 +150,11 @@ export function CommandPalette({ orgId, destinations, searchPeople }: { orgId: s
                     role="option"
                     aria-selected={index === cursor}
                     onMouseMove={() => setCursor(index)}
+                    tabIndex={-1}
                     onClick={() => go(result)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') go(result);
+                    }}
                     className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-3 py-1.5 ${index === cursor ? 'bg-brand/10' : ''}`}
                   >
                     {result.kind === 'person' ? (
@@ -168,14 +173,14 @@ export function CommandPalette({ orgId, destinations, searchPeople }: { orgId: s
                       </>
                     )}
                   </div>
-                </li>
+                </div>
               ))}
               {results.length === 0 && (
-                <li role="presentation" className="px-3 py-8 text-center text-sm text-muted">
+                <p className="px-3 py-8 text-center text-sm text-muted">
                   {people.loading && search.length >= 2 ? 'Searching…' : `Nothing matches “${q.trim()}”. Try part of a name, an email address or a phone number.`}
-                </li>
+                </p>
               )}
-            </ul>
+            </div>
           </div>
         </div>
       )}

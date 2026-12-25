@@ -46,7 +46,7 @@ export default function BookAppointmentScreen() {
 
   if (query.loading) return <Loading />;
   const { types = [], methods = [], mine = [] } = query.data ?? {};
-  const leave = () => router.navigate('/bookings');
+  const leave = () => router.navigate({ pathname: '/schedule', params: { view: 'bookings' } });
 
   if (done) {
     return (

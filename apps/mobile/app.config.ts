@@ -20,7 +20,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     version: '0.0.0',
     orientation: 'default',
     icon: './assets/icon.png',
-    userInterfaceStyle: 'light',
+    userInterfaceStyle: 'automatic',
     ios: { supportsTablet: true, bundleIdentifier: appId },
     android: {
       package: appId,

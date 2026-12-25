@@ -157,7 +157,7 @@ function EditForm({ doc, onSaved }: { doc: Document; onSaved: () => void }) {
       <Checkbox name="required" defaultChecked={doc.required} label="Required" hint="Members must sign before they can book a class or check in." />
       <Checkbox name="active" defaultChecked={doc.active} label="Active" hint="Inactive waivers are not shown to members and do not block booking." />
       {saved && (
-        <p role="status" className="text-sm text-green-800">
+        <p role="status" className="text-sm font-medium text-success">
           Saved.
         </p>
       )}

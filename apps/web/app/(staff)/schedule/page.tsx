@@ -1,11 +1,13 @@
 'use client';
 
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, failure, type Body, type ClassSeries, type ClassSession, type Location } from '@/lib/api';
 import { ClassTypesCard, ClassTypeSelect } from '@/components/class-types';
 import { chosenCoaches, CoachFields, coachNames, CoachState, needsAttention } from '@/components/coaches';
 import { LocationSelect, ProgramSelect } from '@/components/schedule';
+import { Marker, phaseOf } from '@/components/today';
 import { usePrograms } from '@/components/workouts';
 import {
   addDays,
@@ -25,18 +27,29 @@ import {
 } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Button, Card, Checkbox, EmptyState, ErrorNote, Field, Form, LinkButton, Loading, Modal, Notice, PageHeader, Select, Table, Tabs, Td, Textarea, Th } from '../../ui';
+import { Badge, Button, Capacity, Card, Checkbox, EmptyState, ErrorNote, Field, Form, LinkButton, Loading, Modal, Notice, PageHeader, Select, Table, Tabs, Td, Textarea, Th } from '../../ui';
 
 const TABS = [
   { id: 'week', label: 'Week' },
   { id: 'series', label: 'Recurring classes' },
   { id: 'types', label: 'Class types' },
 ] as const;
+type TabId = (typeof TABS)[number]['id'];
 
 export default function SchedulePage() {
   const { orgId, can } = useStaff();
   const manage = can('schedule.manage');
-  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('week');
+  const [tab, setTab] = useState<TabId>('week');
+  // Read once: from then on the state leads and the address follows. The week stays in the address beside it.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('tab');
+    const found = TABS.find((t) => t.id === wanted);
+    if (found) setTab(found.id);
+  }, []);
+  const openTab = (next: TabId) => {
+    setTab(next);
+    keepInAddress('tab', next === 'week' ? undefined : next);
+  };
   const [dialog, setDialog] = useState<'series' | 'session'>();
   const [version, setVersion] = useState(0);
   const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path: { orgId } } }), [orgId]);
@@ -67,7 +80,7 @@ export default function SchedulePage() {
         </EmptyState>
       ) : (
         <>
-          <Tabs tabs={TABS} value={tab} onChange={setTab} label="Schedule views" />
+          <Tabs tabs={TABS} value={tab} onChange={openTab} label="Schedule views" />
           {tab === 'week' && <WeekView refresh={version} locations={locations.data} />}
           {tab === 'series' && <SeriesList refresh={version} locations={locations.data} />}
           {tab === 'types' && <ClassTypesCard manage={manage} />}
@@ -103,13 +116,34 @@ export default function SchedulePage() {
 
 // Week view ------------------------------------------------------------------------
 
+/** Keep a choice in the address, next to whatever else is there, so that a reload or a shared link shows the same thing. */
+function keepInAddress(name: string, value: string | undefined) {
+  const url = new URL(window.location.href);
+  if (value === undefined) url.searchParams.delete(name);
+  else url.searchParams.set(name, value);
+  window.history.replaceState(null, '', url.pathname + url.search);
+}
+
+const weekInAddress = (): string | undefined => {
+  const wanted = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('week');
+  return wanted && /^\d{4}-\d{2}-\d{2}$/.test(wanted) && !Number.isNaN(Date.parse(wanted)) ? weekStart(wanted) : undefined;
+};
+
 function WeekView({ locations, refresh }: { locations: Location[]; refresh: number }) {
   const { orgId, timezone } = useStaff();
-  const [start, setStart] = useState(() => weekStart(todayIn(timezone)));
+  const [start, setStart] = useState(() => weekInAddress() ?? weekStart(todayIn(timezone)));
   const [locationId, setLocationId] = useState('');
   const [onlyAttention, setOnlyAttention] = useState(false);
   const places = useMemo(() => new Map(locations.map((l) => [l.id, l])), [locations]);
   const today = todayIn(places.get(locationId)?.timezone ?? timezone);
+  const thisWeek = weekStart(today);
+  /** Set by "Today": once that week is on the page, bring the day into view. */
+  const jump = useRef(false);
+
+  const show = (week: string) => {
+    setStart(week);
+    keepInAddress('week', week === thisWeek ? undefined : week);
+  };
 
   // Ask for a day either side: the week is in each location's own zone, the query is in instants.
   const query = useMemo(
@@ -135,25 +169,45 @@ function WeekView({ locations, refresh }: { locations: Location[]; refresh: numb
   const attention = week.filter(needsAttention).length;
   const filtered = onlyAttention && attention > 0;
   const shown = (day: string) => byDay.get(day)!.filter((s) => !filtered || needsAttention(s));
-  const thisWeek = weekStart(today);
+  const severalPlaces = locations.length > 1;
+  const now = Date.now();
+  const next = start === thisWeek ? byDay.get(today)?.find((s) => s.status !== 'canceled' && phaseOf(s, now) === 'ahead') : undefined;
+
+  const ready = !sessions.loading && !!sessions.data;
+  useEffect(() => {
+    if (!ready || !jump.current) return;
+    jump.current = false;
+    document.getElementById(`day-${today}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [ready, start, today]);
 
   return (
     <Card>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" small onClick={() => setStart(addDays(start, -7))}>
-            ← Previous week
-          </Button>
-          <Button variant="secondary" small onClick={() => setStart(addDays(start, 7))}>
-            Next week →
-          </Button>
-          {start !== thisWeek && (
-            <Button variant="ghost" small onClick={() => setStart(thisWeek)}>
-              This week
+        <div className="min-w-0">
+          <h2 className="font-display text-xl">Week of {formatCalendarDate(start)}</h2>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button variant="secondary" small onClick={() => show(addDays(start, -7))}>
+              <ChevronLeft aria-hidden size={16} strokeWidth={1.75} className="sm:-ml-1" />
+              <span className="sr-only sm:not-sr-only">Previous week</span>
             </Button>
-          )}
+            <Button
+              variant="secondary"
+              small
+              onClick={() => {
+                jump.current = true;
+                if (start === thisWeek) document.getElementById(`day-${today}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+                else show(thisWeek);
+              }}
+            >
+              Today
+            </Button>
+            <Button variant="secondary" small onClick={() => show(addDays(start, 7))}>
+              <span className="sr-only sm:not-sr-only">Next week</span>
+              <ChevronRight aria-hidden size={16} strokeWidth={1.75} className="sm:-mr-1" />
+            </Button>
+          </div>
         </div>
-        {locations.length > 1 && (
+        {severalPlaces && (
           <div className="w-full sm:w-56">
             <Select label="Location" value={locationId} onChange={(event) => setLocationId(event.target.value)}>
               <option value="">All locations</option>
@@ -166,9 +220,35 @@ function WeekView({ locations, refresh }: { locations: Location[]; refresh: numb
           </div>
         )}
       </div>
-      <h2 className="mb-3 text-lg font-semibold">
-        Week of {formatCalendarDate(start)}
-      </h2>
+
+      {/* The shape of the week at a glance; each day leads to its classes below. */}
+      <nav aria-label="Days of this week" className="mb-5 grid grid-cols-7 overflow-hidden rounded-control border border-border text-center">
+        {days.map((day, index) => {
+          const count = shown(day).filter((s) => s.status !== 'canceled').length;
+          const isToday = day === today;
+          const label = `${WEEKDAYS[(index + 1) % 7]} ${Number(day.slice(8))}, ${count === 1 ? '1 class' : `${count} classes`}${isToday ? ', today' : ''}`;
+          const inside = (
+            <>
+              <span className={`block text-xs ${isToday ? 'font-semibold text-text' : 'text-muted'}`}>{WEEKDAYS_SHORT[(index + 1) % 7]}</span>
+              <span className={`font-display tabular block text-lg leading-tight ${day < today && !isToday ? 'text-muted' : ''}`}>{Number(day.slice(8))}</span>
+              <span className="tabular block text-xs text-muted">{!sessions.data ? ' ' : count === 0 ? '–' : count}</span>
+            </>
+          );
+          const box = `relative block px-1 py-2 ${index > 0 ? 'border-l border-border' : ''} ${isToday ? 'bg-accent/15' : ''}`;
+          return count > 0 ? (
+            <a key={day} href={`#day-${day}`} aria-label={label} aria-current={isToday ? 'date' : undefined} className={`${box} transition-colors hover:bg-sunken/70 focus-visible:-outline-offset-2`}>
+              {inside}
+              {isToday && <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-accent" />}
+            </a>
+          ) : (
+            <span key={day} aria-label={label} className={box}>
+              {inside}
+              {isToday && <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-accent" />}
+            </span>
+          );
+        })}
+      </nav>
+
       <ErrorNote>{sessions.error}</ErrorNote>
       {!sessions.data && !sessions.error && <Loading />}
       {sessions.data && week.length === 0 && (
@@ -189,58 +269,62 @@ function WeekView({ locations, refresh }: { locations: Location[]; refresh: numb
         </div>
       )}
       {sessions.data && week.length > 0 && (
-        <div className="space-y-5">
+        <div className="space-y-6">
           {days.map((day) => {
             const list = shown(day);
-            if (list.length === 0) return null;
+            const isToday = day === today;
+            if (list.length === 0 && !(isToday && !filtered)) return null;
             return (
-              <section key={day} aria-label={formatCalendarDate(day)}>
-                <h3 className="mb-1 text-sm font-semibold">
-                  {formatCalendarDate(day)} {day === today && <Badge tone="info">Today</Badge>}
+              <section key={day} id={`day-${day}`} aria-label={formatCalendarDate(day)} className="scroll-mt-20">
+                <h3 className={`mb-1 flex items-center gap-2 font-display text-base ${day < today ? 'text-muted' : ''}`}>
+                  {formatCalendarDate(day)} {isToday && <Marker>Today</Marker>}
                 </h3>
-                <Table
-                  caption={`Classes on ${formatCalendarDate(day)}`}
-                  head={
-                    <>
-                      <Th className="w-40">Time</Th>
-                      <Th>Class</Th>
-                      <Th className="hidden sm:table-cell">Location</Th>
-                      <Th>Coach</Th>
-                      <Th>Booked</Th>
-                      <Th>Waitlist</Th>
-                    </>
-                  }
-                >
-                  {list.map((s) => {
-                    const location = places.get(s.locationId);
-                    const zone = s.timezone;
-                    return (
-                      <tr key={s.id} className={s.status === 'canceled' ? 'text-muted' : ''}>
-                        <Td className="whitespace-nowrap">
-                          {formatTime(s.startsAt, zone)} – {formatTime(s.endsAt, zone)}
-                          <span className="text-xs text-muted">{zoneNote(s.startsAt, zone)}</span>
-                        </Td>
-                        <Td>
-                          <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${s.status === 'canceled' ? 'line-through' : 'text-brand'}`}>
-                            {s.name}
-                          </Link>{' '}
-                          {s.status === 'canceled' && <Badge tone="bad">Canceled</Badge>}
-                          {!s.seriesId && s.status !== 'canceled' && <Badge>One-off</Badge>}
-                          {s.classType && <span className="block text-xs text-muted">{s.classType.name}</span>}
-                          <span className="block text-xs text-muted sm:hidden">{location?.name}</span>
-                        </Td>
-                        <Td className="hidden sm:table-cell">{location?.name ?? '—'}</Td>
-                        <Td>
-                          <CoachState session={s} />
-                        </Td>
-                        <Td>
-                          {s.bookedCount} / {s.capacity}
-                        </Td>
-                        <Td>{s.waitlistCount}</Td>
-                      </tr>
-                    );
-                  })}
-                </Table>
+                {list.length === 0 ? (
+                  <p className="border-t border-border-strong py-2.5 text-sm text-muted">No classes today.</p>
+                ) : (
+                  <Table
+                    caption={`Classes on ${formatCalendarDate(day)}`}
+                    head={
+                      <>
+                        <Th className="w-48">Time</Th>
+                        <Th>Class</Th>
+                        {severalPlaces && <Th className="hidden w-40 sm:table-cell">Location</Th>}
+                        <Th className="w-56">Coach</Th>
+                        <Th className="w-56">Booked</Th>
+                      </>
+                    }
+                  >
+                    {list.map((s) => {
+                      const location = places.get(s.locationId);
+                      const zone = s.timezone;
+                      const canceled = s.status === 'canceled';
+                      const phase = phaseOf(s, now);
+                      return (
+                        <tr key={s.id} className={canceled || phase === 'over' ? 'text-muted' : ''}>
+                          <Td className="whitespace-nowrap">
+                            {formatTime(s.startsAt, zone)} – {formatTime(s.endsAt, zone)}
+                            <span className="text-xs text-muted">{zoneNote(s.startsAt, zone)}</span>
+                          </Td>
+                          <Td>
+                            <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${canceled ? 'line-through' : phase === 'over' ? '' : 'text-brand'}`}>
+                              {s.name}
+                            </Link>{' '}
+                            {canceled && <Badge tone="bad">Canceled</Badge>}
+                            {!s.seriesId && !canceled && <Badge>One-off</Badge>} {!canceled && phase === 'now' && <Marker>Now</Marker>}
+                            {s === next && <Marker quiet>Next</Marker>}
+                            {s.classType && <span className="block text-xs text-muted">{s.classType.name}</span>}
+                            {severalPlaces && <span className="block text-xs text-muted sm:hidden">{location?.name}</span>}
+                          </Td>
+                          {severalPlaces && <Td className="hidden sm:table-cell">{location?.name ?? '—'}</Td>}
+                          <Td>
+                            <CoachState session={s} />
+                          </Td>
+                          <Td>{canceled ? '' : <Capacity booked={s.bookedCount} capacity={s.capacity} waitlist={s.waitlistCount} />}</Td>
+                        </tr>
+                      );
+                    })}
+                  </Table>
+                )}
               </section>
             );
           })}
@@ -390,7 +474,7 @@ function SeriesEditForm({ series, onCancel, onDone }: { series: ClassSeries; onC
         hint="Untick to deactivate: the class stops appearing on the schedule."
       />
       {(pausing || shortening) && (
-        <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900">
+        <div className="space-y-2 rounded-control border border-warning/35 bg-warning/10 p-3 text-warning">
           <p className="text-sm">
             {pausing
               ? 'Deactivating cancels every upcoming session of this class.'
@@ -464,11 +548,11 @@ function SeriesForm({ locations, onCancel, onDone }: { locations: Location[]; on
         <LocationSelect locations={locations} value={locationId} onChange={setLocationId} />
       </div>
       <fieldset>
-        <legend className="text-sm font-medium">Days of the week</legend>
+        <legend className="text-sm font-semibold">Days of the week</legend>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
           {[1, 2, 3, 4, 5, 6, 0].map((d) => (
-            <label key={d} className="flex items-center gap-1.5 text-sm">
-              <input type="checkbox" name="weekdays" value={d} className="h-4 w-4 accent-(--oj-brand)" />
+            <label key={d} className="flex items-center gap-1.5 text-sm coarse:min-h-11">
+              <input type="checkbox" name="weekdays" value={d} className="h-4.5 w-4.5 accent-(--oj-brand)" />
               {WEEKDAYS[d]}
             </label>
           ))}

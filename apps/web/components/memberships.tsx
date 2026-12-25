@@ -765,7 +765,7 @@ function BillingSettingsForm({ settings, onSaved }: { settings: BillingSettings;
         </p>
       )}
       {saved && (
-        <p role="status" className="text-sm text-green-800">
+        <p role="status" className="text-sm font-medium text-success">
           Rules saved.
         </p>
       )}

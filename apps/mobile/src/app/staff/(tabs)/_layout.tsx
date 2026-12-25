@@ -1,4 +1,5 @@
 import { Tabs } from 'expo-router/js-tabs';
+import { ModeButton } from '@/components/ModeSwitch';
 import { useStaff } from '@/lib/staff';
 import { tabIcon, useTabOptions } from '@/lib/tabs';
 
@@ -6,7 +7,7 @@ import { tabIcon, useTabOptions } from '@/lib/tabs';
 export default function StaffTabsLayout() {
   const { gym, can } = useStaff();
   return (
-    <Tabs screenOptions={useTabOptions()}>
+    <Tabs screenOptions={{ ...useTabOptions(), headerRight: () => <ModeButton to="member" /> }}>
       <Tabs.Screen name="index" options={{ title: 'Today', tabBarIcon: tabIcon('schedule') }} />
       <Tabs.Protected guard={can('attendance.manage') || can('people.read')}>
         <Tabs.Screen name="check-in" options={{ title: can('attendance.manage') ? 'Check in' : 'People', tabBarIcon: tabIcon('check-in') }} />

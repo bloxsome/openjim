@@ -1,16 +1,15 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SessionProvider } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { headerOptions, theme } from '@/lib/theme';
 
 export default function RootLayout() {
   return (
     <SessionProvider>
-      <StatusBar style="dark" />
+      <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: theme.color.surface },
-          headerTintColor: theme.color.text,
+          ...headerOptions,
           contentStyle: { backgroundColor: theme.color.background },
         }}
       >

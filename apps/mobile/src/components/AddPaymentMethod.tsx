@@ -163,7 +163,7 @@ export function AddPaymentMethod({ origin, onAdded, onCancel }: Props) {
 
 const { color, radius, space, font } = theme;
 const styles = StyleSheet.create({
-  panel: { backgroundColor: color.surface, borderColor: color.border, borderWidth: 1, borderRadius: radius.md, padding: space.lg, gap: space.md },
+  panel: { backgroundColor: color.surface, borderColor: color.border, borderWidth: 1, borderRadius: radius.lg, padding: space.lg, gap: space.md },
   title: { fontSize: font.size.md, fontWeight: '700', color: color.text },
   text: { fontSize: font.size.md, color: color.text, lineHeight: 21 },
   choices: { gap: space.sm },

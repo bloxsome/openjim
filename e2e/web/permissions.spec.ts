@@ -15,9 +15,9 @@ test('a coach sees only what the role allows, is told when refused, and gains ac
   await expect(coach.getByRole('link', { name: 'Robin Regular' })).toBeVisible();
   await expect(coach.getByRole('button', { name: 'Add person' })).toHaveCount(0);
   await coach.goto(`/people/${robin}`);
-  await expect(coach.getByRole('tab', { name: 'Profile' })).toBeVisible();
+  await expect(coach.getByRole('tab', { name: 'Overview' })).toBeVisible();
   for (const tab of ['Memberships', 'Messages']) await expect(coach.getByRole('tab', { name: tab })).toHaveCount(0);
-  await expect(coach.getByRole('button', { name: 'Save profile' })).toHaveCount(0);
+  await expect(coach.getByRole('button', { name: 'Edit details' })).toHaveCount(0);
 
   await nav(coach, 'Plans').click();
   await expect(coach.getByText('Monthly Unlimited')).toBeVisible();

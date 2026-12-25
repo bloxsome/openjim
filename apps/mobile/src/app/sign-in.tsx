@@ -152,7 +152,7 @@ const { color, space, font } = theme;
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   header: { gap: space.xs, marginTop: space.xl, marginBottom: space.sm },
-  title: { fontSize: font.size.xxl, fontWeight: '700', color: color.text },
+  title: { ...theme.type.display, color: color.text },
   muted: { fontSize: font.size.md, color: color.textMuted },
   footer: { gap: space.sm, marginTop: space.lg },
 });

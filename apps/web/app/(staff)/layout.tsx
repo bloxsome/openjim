@@ -292,9 +292,9 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
         Skip to the page
       </a>
       <div className={`min-h-dvh ${roomy ? '' : 'lg:flex'}`}>
-        <aside className={`sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 overflow-y-auto bg-rail p-4 ${roomy ? '' : 'lg:flex'}`}>
+        <aside className={`sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-5 bg-rail p-4 ${roomy ? '' : 'lg:flex'}`}>
           {brand}
-          <div className="flex-1">{nav}</div>
+          <div className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2 [scrollbar-width:thin]">{nav}</div>
           <div className="border-t border-rail-text/12 pt-4">{account}</div>
         </aside>
 

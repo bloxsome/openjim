@@ -14,6 +14,7 @@ export function ForWhom({ canSwitch = false }: { canSwitch?: boolean }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${name}. Switch person`}
+      hitSlop={8}
       onPress={() => router.push('/person')}
       style={({ pressed }) => [styles.button, child && styles.child, pressed && styles.pressed]}
     >
@@ -22,12 +23,12 @@ export function ForWhom({ canSwitch = false }: { canSwitch?: boolean }) {
   );
 }
 
-const { color, radius, space, font } = theme;
+const { color, radius, space, type } = theme;
 const styles = StyleSheet.create({
-  button: { minHeight: 36, justifyContent: 'center', marginRight: space.lg, paddingHorizontal: space.md, borderWidth: 1, borderColor: color.brand, borderRadius: radius.md },
+  button: { minHeight: 36, justifyContent: 'center', marginRight: space.md, paddingHorizontal: space.md, borderWidth: 1, borderColor: color.brand, borderRadius: radius.md },
   child: { backgroundColor: color.brand },
-  pressed: { opacity: 0.75 },
-  name: { fontSize: font.size.sm, fontWeight: '600', color: color.brand },
+  pressed: { opacity: 0.7 },
+  name: { ...type.small, fontWeight: '700', color: color.brand },
   childName: { color: color.brandText },
   plain: { marginRight: space.lg },
 });

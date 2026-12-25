@@ -200,7 +200,7 @@ function ChangePlanForm({ sub, settings, plans, methods, onDone }: { sub: Subscr
 
 const { color, space, font } = theme;
 const styles = StyleSheet.create({
-  title: { fontSize: font.size.lg, fontWeight: '700', color: color.text },
+  title: { ...theme.type.heading, color: color.text },
   label: { fontSize: font.size.sm, fontWeight: '600', color: color.text },
   choices: { gap: space.sm },
 });

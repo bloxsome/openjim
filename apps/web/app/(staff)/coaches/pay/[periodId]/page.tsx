@@ -78,7 +78,7 @@ export default function PayPeriodPage() {
           title="Totals"
           actions={
             totals.length > 0 && (
-              <a href={file('coaches')} className="rounded-md border border-border px-2.5 py-1 text-sm font-medium hover:bg-background">
+              <a href={file('coaches')} className="rounded-control border border-border px-2.5 py-1 text-sm font-medium hover:bg-background">
                 Export totals (CSV)
               </a>
             )
@@ -128,7 +128,7 @@ export default function PayPeriodPage() {
           <Card
             title="One by one"
             actions={
-              <a href={file('classes')} className="rounded-md border border-border px-2.5 py-1 text-sm font-medium hover:bg-background">
+              <a href={file('classes')} className="rounded-control border border-border px-2.5 py-1 text-sm font-medium hover:bg-background">
                 Export the list (CSV)
               </a>
             }

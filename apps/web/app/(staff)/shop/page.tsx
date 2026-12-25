@@ -8,7 +8,7 @@ import { LocationSelect, useDeskLocation } from '@/components/schedule';
 import { formatMoney, formatTime, todayIn } from '@/lib/format';
 import { useLoad, useNewest } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Button, Card, Details, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, PageHeader, Table, Td, Th } from '../../ui';
+import { Button, Card, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, PageHeader, Table, Td, Th } from '../../ui';
 
 export default function SalesPage() {
   const { orgId } = useStaff();
@@ -50,16 +50,26 @@ function Summary({ locationId, date }: { locationId: string; date: string }) {
   return (
     <Card title="Summary">
       <div className="space-y-6">
-        <Details
-          items={[
-            ['Sold', `${money(s.soldAmount)} in ${s.salesCount} ${s.salesCount === 1 ? 'sale' : 'sales'}`],
-            ['Items sold', String(s.itemsSold)],
-            ['Tax in it', money(s.taxAmount)],
-            ['Discounts given', money(s.discountAmount)],
-            ['Refunded', money(s.refundedAmount)],
-            ['Not received yet', money(s.outstandingAmount)],
-          ]}
-        />
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-6">
+          {(
+            [
+              ['Sold', money(s.soldAmount), `in ${s.salesCount} ${s.salesCount === 1 ? 'sale' : 'sales'}`],
+              ['Items sold', String(s.itemsSold)],
+              ['Tax in it', money(s.taxAmount)],
+              ['Discounts given', money(s.discountAmount)],
+              ['Refunded', money(s.refundedAmount)],
+              ['Not received yet', money(s.outstandingAmount)],
+            ] as Array<[string, string, string?]>
+          ).map(([term, value, detail]) => (
+            <div key={term} className="min-w-0">
+              <dt className="text-sm text-muted">{term}</dt>
+              <dd className="font-display tabular mt-0.5 text-2xl leading-tight break-words">
+                {value}
+                {detail && <span className="block font-sans text-xs font-normal tracking-normal text-muted [font-stretch:100%] [font-variation-settings:normal]">{detail}</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
         {s.byPayment.length > 0 && (
           <Table
             caption="By payment type"

@@ -15,6 +15,7 @@ test('add a lead, find them, and edit the profile', async ({ owner, gym }) => {
 
   await owner.getByRole('button', { name: 'Invite to sign up' }).click();
   await expect(alert(owner)).toContainText('Add an email address to this profile first');
+  await owner.getByRole('button', { name: 'Edit details' }).click();
   await owner.getByLabel('Last name').fill('Regular');
   await owner.getByLabel('Phone (optional)').fill('555 0199');
   await owner.getByLabel('Status').selectOption('active');

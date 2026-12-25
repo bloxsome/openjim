@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { CopyDialog, programOptions, PublishDialog, usePrograms, WorkoutStatus } from '@/components/workouts';
@@ -7,10 +8,14 @@ import { api, type Program, type Workout } from '@/lib/api';
 import { addDays, formatCalendarDate, todayIn, weekStart, WEEKDAYS_SHORT } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Button, Card, LinkButton, LoadError, Loading, PageHeader, Select } from '../../ui';
+import { Badge, Button, Card, LinkButton, LoadError, Loading, PageHeader, Segmented, Select } from '../../ui';
 
 const PROGRAM_KEY = 'openjim.program';
 const VIEW_KEY = 'openjim.workoutView';
+const VIEWS = [
+  { id: 'week', label: 'Week' },
+  { id: 'month', label: 'Month' },
+] as const;
 
 export default function WorkoutsPage() {
   const programs = usePrograms();
@@ -63,7 +68,30 @@ function Calendar({ programs }: { programs: Program[] }) {
         }
       />
       <Card>
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+          <div className="min-w-0">
+            <h2 className="font-display text-xl">{view === 'week' ? `Week of ${formatCalendarDate(from)}` : monthName}</h2>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Button small variant="secondary" aria-label={`Previous ${view}`} onClick={() => step(-1)}>
+                <ChevronLeft aria-hidden size={18} strokeWidth={1.75} />
+              </Button>
+              <Button small variant="secondary" onClick={() => setDay(undefined)}>
+                Today
+              </Button>
+              <Button small variant="secondary" aria-label={`Next ${view}`} onClick={() => step(1)}>
+                <ChevronRight aria-hidden size={18} strokeWidth={1.75} />
+              </Button>
+              <Segmented
+                label="View"
+                options={VIEWS}
+                value={view}
+                onChange={(v) => {
+                  window.localStorage.setItem(VIEW_KEY, v);
+                  setView(v);
+                }}
+              />
+            </div>
+          </div>
           <div className="w-full sm:w-56">
             <Select
               label="Program"
@@ -76,43 +104,13 @@ function Calendar({ programs }: { programs: Program[] }) {
               {programOptions(programs, program.id)}
             </Select>
           </div>
-          <div role="group" aria-label="View" className="flex rounded-md border border-border p-0.5">
-            {(['week', 'month'] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={view === v}
-                onClick={() => {
-                  window.localStorage.setItem(VIEW_KEY, v);
-                  setView(v);
-                }}
-                className={`rounded px-3 py-1 text-sm font-medium ${view === v ? 'bg-brand/10 text-brand' : 'text-muted hover:text-text'}`}
-              >
-                {v === 'week' ? 'Week' : 'Month'}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">{view === 'week' ? `Week of ${formatCalendarDate(from)}` : monthName}</h2>
-          <div className="flex flex-wrap gap-2">
-            <Button small variant="secondary" aria-label={`Previous ${view}`} onClick={() => step(-1)}>
-              ←
-            </Button>
-            <Button small variant="secondary" onClick={() => setDay(undefined)}>
-              Today
-            </Button>
-            <Button small variant="secondary" aria-label={`Next ${view}`} onClick={() => step(1)}>
-              →
-            </Button>
-          </div>
         </div>
         <LoadError error={workouts.error} onRetry={workouts.reload} />
         {!workouts.data && !workouts.error && <Loading />}
         {workouts.data && (
           <>
             {view === 'month' && (
-              <div aria-hidden className="hidden grid-cols-7 gap-px text-center text-xs font-medium text-muted uppercase md:grid">
+              <div aria-hidden className="hidden grid-cols-7 gap-px text-center text-xs font-semibold text-muted md:grid">
                 {[1, 2, 3, 4, 5, 6, 0].map((d) => (
                   <span key={d} className="pb-1">
                     {WEEKDAYS_SHORT[d]}
@@ -180,13 +178,13 @@ function Day({
   // On a phone a month is a list; days without a workout would only make it long.
   const hide = compact && !workout ? 'hidden md:block' : outside ? 'hidden md:block' : '';
   return (
-    <li aria-label={label} className={`min-w-0 rounded-md border p-2 ${date === today ? 'border-brand' : 'border-border'} ${outside ? 'bg-background' : ''} ${hide}`}>
+    <li aria-label={label} className={`min-w-0 rounded-control border p-2 ${compact ? 'md:min-h-20' : 'md:min-h-32'} ${date === today ? 'border-border-strong shadow-[inset_0_3px_0_var(--oj-accent)]' : 'border-border'} ${outside ? 'bg-sunken/50' : ''} ${hide}`}>
       <p className="mb-1 flex items-center justify-between gap-1 text-xs text-muted">
-        <span className={date === today ? 'font-semibold text-brand' : ''}>
+        <span className={date === today ? 'font-semibold text-text' : ''}>
           <span className="md:hidden">{label}</span>
           <span className="hidden md:inline">{compact ? Number(date.slice(8)) : label.replace(/, \d{4}$/, '')}</span>
         </span>
-        {date === today && <span className="font-semibold text-brand">Today</span>}
+        {date === today && <span className="font-semibold text-text">Today</span>}
       </p>
       {workout ? (
         <Link href={`/workouts/${workout.id}`} className="block space-y-1 rounded text-sm focus-visible:outline-2 focus-visible:outline-brand">
@@ -212,7 +210,8 @@ function Day({
       ) : (
         manage &&
         program.active && (
-          <Link href={`/workouts/new?program=${program.id}&date=${date}`} aria-label={`Add a workout on ${label}`} className="block rounded py-1 text-sm text-muted hover:text-brand hover:underline">
+          <Link href={`/workouts/new?program=${program.id}&date=${date}`} aria-label={`Add a workout on ${label}`} className="-mx-1 flex min-h-8 items-center gap-1 rounded-[0.375rem] px-1 text-sm text-muted transition-colors hover:bg-sunken hover:text-text coarse:min-h-11">
+            <Plus aria-hidden size={16} strokeWidth={1.75} />
             Add
           </Link>
         )

@@ -126,7 +126,7 @@ function RulesForm({ settings, onSaved }: { settings: CheckinSettings; onSaved: 
         <Checkbox name="kioskOpenGym" defaultChecked={settings.kioskOpenGym} label="Kiosks offer open gym" hint="A visit that is not for a class. It uses one credit if the membership counts them." />
       </div>
       {saved && (
-        <p role="status" className="text-sm text-green-800">
+        <p role="status" className="text-sm font-medium text-success">
           Rules saved.
         </p>
       )}
@@ -242,7 +242,7 @@ function Kiosks({ locations }: { locations: Location[] }) {
               </li>
               <li>Enter this code:</li>
             </ol>
-            <p data-testid="pairing-code" className="rounded-md border border-border bg-background py-4 text-center font-mono text-3xl font-semibold tracking-widest select-all">
+            <p data-testid="pairing-code" className="rounded-control border border-border bg-background py-4 text-center font-mono text-3xl font-semibold tracking-widest select-all">
               {pairing.pairingCode}
             </p>
             <p className="text-muted">

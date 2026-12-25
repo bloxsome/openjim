@@ -8,11 +8,11 @@ import { useStaff } from '@/lib/session';
 import { Badge, Button, Card, ErrorNote, Field, Form, Loading, Modal, Select, Switch, Textarea } from '@/app/ui';
 import { blockReason, channelLabels, LivePreview, MessageLog, SendOutcome, type Channel } from './messages';
 
-export function MessagesTab({ person }: { person: Person }) {
+export function MessagesTab({ person, startComposing = false }: { person: Person; startComposing?: boolean }) {
   const { orgId, can } = useStaff();
   const path = { orgId, personId: person.id };
   const manage = can('people.manage');
-  const [composing, setComposing] = useState(false);
+  const [composing, setComposing] = useState(startComposing);
   const [refresh, setRefresh] = useState(0);
   const messaging = useLoad<PersonMessaging>(() => api.GET('/v1/orgs/{orgId}/people/{personId}/messaging', { params: { path } }), [orgId, person.id, refresh]);
   const { data } = messaging;

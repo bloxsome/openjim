@@ -44,9 +44,9 @@ export default function StaffAccountScreen() {
   );
 }
 
-const { color, space, font } = theme;
+const { color, space } = theme;
 const styles = StyleSheet.create({
-  name: { fontSize: font.size.xl, fontWeight: '700', color: color.text },
+  name: { ...theme.type.title, color: color.text },
   gyms: { gap: space.sm },
   signOut: { marginTop: space.xl, gap: space.sm },
   centered: { textAlign: 'center' },

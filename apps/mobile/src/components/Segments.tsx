@@ -44,23 +44,23 @@ export function Segments<T extends string>({
   );
 }
 
-const { color, radius, space, font } = theme;
+const { color, radius, space, type } = theme;
 const styles = StyleSheet.create({
   strip: { flexGrow: 0 },
   row: { gap: space.sm },
   option: {
-    minHeight: 44,
+    minHeight: theme.touch,
     minWidth: 56,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: space.lg,
     borderWidth: 1,
-    borderColor: color.border,
+    borderColor: color.borderStrong,
     borderRadius: radius.md,
     backgroundColor: color.surface,
   },
   selected: { backgroundColor: color.brand, borderColor: color.brand },
-  pressed: { opacity: 0.75 },
-  text: { fontSize: font.size.md, fontWeight: '600', color: color.text },
-  selectedText: { color: color.brandText },
+  pressed: { opacity: 0.7 },
+  text: { ...type.strong, color: color.text },
+  selectedText: { fontWeight: '700', color: color.brandText },
 });

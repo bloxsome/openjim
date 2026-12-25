@@ -1,6 +1,8 @@
 'use client';
 
+import { ChevronRight, CircleCheck, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useState, type ButtonHTMLAttributes, type FormEvent, type ReactNode } from 'react';
+import { BrandMark } from '@/components/auth-frame';
 import { QrCode } from '@/components/qr';
 import { CameraReader, useKeyboardReader } from '@/components/readers';
 import { api, errorMessage, newRequestId, type ApiResult, type CheckinOption, type KioskCheckin, type KioskStatus, type KioskVisit } from '@/lib/api';
@@ -151,9 +153,10 @@ export default function KioskPage() {
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- only notes that someone is there, to put off the reset
     <main className="flex min-h-dvh flex-col select-none" onPointerDown={() => setTouched((n) => n + 1)} onKeyDown={() => setTouched((n) => n + 1)}>
-      <header className="flex items-baseline justify-between gap-4 border-b border-border bg-surface px-6 py-4">
-        <p className="text-xl font-semibold">{status.gymName}</p>
-        <p className="text-right text-muted">{status.locationName}</p>
+      <header className="flex items-center gap-4 bg-rail px-6 py-3.5 text-rail-text">
+        <BrandMark size="lg" />
+        <p className="font-display min-w-0 flex-1 text-2xl break-words">{status.gymName}</p>
+        <p className="text-right text-lg text-rail-muted">{status.locationName}</p>
       </header>
       {connection === 'offline' ? (
         <Message title="No connection">Check-in is not working here right now. Please check in at the front desk. This screen comes back by itself.</Message>
@@ -190,23 +193,26 @@ function BigButton({ quiet = false, ...props }: { quiet?: boolean } & ButtonHTML
     <button
       type="button"
       {...props}
-      className={`min-h-16 rounded-xl px-6 py-4 text-xl font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50 ${
-        quiet ? 'border-2 border-border bg-surface' : 'bg-brand text-brand-text'
+      className={`min-h-18 rounded-card px-6 py-4 text-xl font-semibold transition-colors focus-visible:outline-3 focus-visible:outline-offset-2 disabled:opacity-50 ${
+        quiet ? 'border-2 border-border-strong bg-surface active:bg-sunken' : 'bg-brand text-brand-text active:bg-brand/85'
       }`}
     />
   );
 }
 
 function Message({ title, tone, children, onClose }: { title: string; tone?: 'good' | 'bad'; children?: ReactNode; onClose?: () => void }) {
-  const colors = { good: 'bg-green-800 text-white', bad: 'bg-amber-100 text-amber-950' };
+  // The whole screen takes the color of the answer, so it reads from the back of the line. The text on it is the surface color, which is the far end of the scale in either theme.
+  const colors = { good: 'bg-success text-surface', bad: 'bg-warning text-surface' };
+  const Icon = tone === 'good' ? CircleCheck : tone === 'bad' ? TriangleAlert : undefined;
   return (
-    <div className={`flex min-h-80 flex-1 flex-col items-center justify-center gap-6 px-6 py-10 text-center ${tone ? colors[tone] : ''}`}>
+    <div className={`flex min-h-80 flex-1 flex-col items-center justify-center gap-8 px-6 py-10 text-center ${tone ? `oj-fade ${colors[tone]}` : ''}`}>
       <div role="status" className="space-y-4">
-        <h1 className="text-4xl font-bold break-words sm:text-6xl">{title}</h1>
+        {Icon && <Icon aria-hidden size={88} strokeWidth={1.5} className="mx-auto" />}
+        <h1 className="font-display text-5xl break-words sm:text-7xl">{title}</h1>
         {children && <div className="mx-auto max-w-2xl text-xl sm:text-2xl">{children}</div>}
       </div>
       {onClose && (
-        <button type="button" onClick={onClose} className="min-h-16 min-w-40 rounded-xl border-2 border-current px-6 py-4 text-xl font-semibold">
+        <button type="button" onClick={onClose} className="min-h-18 min-w-48 rounded-card border-2 border-current px-6 py-4 text-xl font-semibold focus-visible:outline-current">
           Done
         </button>
       )}
@@ -221,24 +227,24 @@ function Idle({ status, active, onRead, onLookup }: { status: KioskStatus; activ
         facing="user"
         active={active}
         onRead={onRead}
-        frame="mx-auto aspect-square w-full max-w-md rounded-2xl border-4 border-brand bg-surface lg:max-w-xl"
+        frame="mx-auto aspect-square w-full max-w-md rounded-card border-4 border-brand bg-sunken lg:max-w-xl"
       />
       <div className="mx-auto w-full max-w-xl space-y-6 text-center lg:text-left">
-        <h1 className="text-4xl font-bold sm:text-5xl">Scan to check in</h1>
-        <p className="text-xl text-muted">Hold up the check-in code in your app, or your card.</p>
+        <h1 className="font-display text-5xl sm:text-7xl">Scan to check in</h1>
+        <p className="text-xl text-muted sm:text-2xl">Hold up the check-in code in your app, or your card.</p>
         {status.lookup && (
           <BigButton quiet onClick={onLookup} style={{ width: '100%' }}>
             Check in with my name
           </BigButton>
         )}
         {status.gymCode && (
-          <div className="flex items-center gap-5 rounded-xl border border-border bg-surface p-4 text-left">
+          <div className="flex items-center gap-5 rounded-card border border-border bg-surface p-4 text-left">
             <div className="w-32 shrink-0">
               <QrCode text={status.gymCode.url} label="Code to check in with your own phone" />
             </div>
             <p className="text-lg">
               Or check in on your phone: scan this, or enter{' '}
-              <strong data-testid="gym-code" className="block font-mono text-3xl tracking-widest">
+              <strong data-testid="gym-code" className="font-display tabular block text-4xl tracking-widest">
                 {status.gymCode.code.slice(0, 3)} {status.gymCode.code.slice(3)}
               </strong>
             </p>
@@ -249,7 +255,7 @@ function Idle({ status, active, onRead, onLookup }: { status: KioskStatus; activ
   );
 }
 
-const bigInput = 'mt-2 block w-full rounded-xl border-2 border-border bg-surface px-4 py-4 text-2xl outline-none focus:border-brand';
+const bigInput = 'mt-2 block w-full rounded-card border-2 border-border-strong bg-surface px-4 py-4 text-2xl font-normal text-text outline-none focus:border-brand focus:ring-4 focus:ring-brand/25';
 
 function Lookup({ onFind, onCancel }: { onFind: (name: string, phoneDigits: string) => void; onCancel: () => void }) {
   return (
@@ -262,12 +268,12 @@ function Lookup({ onFind, onCancel }: { onFind: (name: string, phoneDigits: stri
         onFind(String(form.get('name')).trim(), String(form.get('digits')));
       }}
     >
-      <h1 className="text-4xl font-bold">Find me by name</h1>
-      <label className="block text-xl font-medium">
+      <h1 className="font-display text-5xl">Find me by name</h1>
+      <label className="block text-xl font-semibold">
         First and last name
         <input name="name" required maxLength={160} pattern=".*\S.*" autoFocus autoComplete="off" autoCorrect="off" spellCheck={false} className={bigInput} />
       </label>
-      <label className="block text-xl font-medium">
+      <label className="block text-xl font-semibold">
         Last 4 digits of your phone number
         <input name="digits" required inputMode="numeric" pattern="\d{4}" title="4 digits" maxLength={4} autoComplete="off" className={bigInput} />
       </label>
@@ -285,7 +291,7 @@ function Choose({ visit, timezone, onChoose, onCancel }: { visit: KioskVisit; ti
   const nothing = visit.options.length === 0 && !visit.openGym;
   return (
     <div className="mx-auto w-full max-w-2xl flex-1 space-y-6 p-6 sm:pt-12">
-      <h1 className="text-4xl font-bold break-words">Hi {visit.firstName}</h1>
+      <h1 className="font-display text-5xl break-words">Hi {visit.firstName}</h1>
       <p className="text-xl text-muted">{nothing ? 'Nothing is open for check-in right now. Please see the front desk.' : 'What are you here for?'}</p>
       <ul className="space-y-4">
         {visit.options.map((o) => (
@@ -294,20 +300,26 @@ function Choose({ visit, timezone, onChoose, onCancel }: { visit: KioskVisit; ti
               type="button"
               disabled={o.checkedIn}
               onClick={() => onChoose(o)}
-              className="flex min-h-20 w-full items-center justify-between gap-4 rounded-xl border-2 border-border bg-surface px-6 py-4 text-left disabled:opacity-60"
+              className={`flex min-h-24 w-full items-center gap-5 rounded-card border-2 bg-surface px-6 py-4 text-left transition-colors active:bg-sunken disabled:opacity-60 ${o.booked && !o.checkedIn ? 'border-brand' : 'border-border-strong'}`}
             >
-              <span className="min-w-0">
+              <span className="font-display tabular shrink-0 text-2xl">{formatTime(o.startsAt, timezone)}</span>
+              <span className="min-w-0 flex-1">
                 <span className="block text-2xl font-semibold break-words">{o.name}</span>
-                <span className="text-lg text-muted">{formatTime(o.startsAt, timezone)}</span>
+                <span className={`text-lg ${o.checkedIn ? 'text-success' : o.booked ? 'text-brand' : 'text-muted'}`}>{o.checkedIn ? 'Checked in' : o.booked ? 'Booked' : 'Not booked yet'}</span>
               </span>
-              <span className="shrink-0 text-lg text-muted">{o.checkedIn ? 'Checked in' : o.booked ? 'Booked' : 'Not booked yet'}</span>
+              {!o.checkedIn && <ChevronRight aria-hidden size={28} strokeWidth={1.75} className="shrink-0 text-muted" />}
             </button>
           </li>
         ))}
         {visit.openGym && (
           <li>
-            <button type="button" onClick={() => onChoose(null)} className="min-h-20 w-full rounded-xl border-2 border-border bg-surface px-6 py-4 text-left text-2xl font-semibold">
-              Open gym
+            <button
+              type="button"
+              onClick={() => onChoose(null)}
+              className="flex min-h-24 w-full items-center gap-5 rounded-card border-2 border-border-strong bg-surface px-6 py-4 text-left text-2xl font-semibold transition-colors active:bg-sunken"
+            >
+              <span className="flex-1">Open gym</span>
+              <ChevronRight aria-hidden size={28} strokeWidth={1.75} className="shrink-0 text-muted" />
             </button>
           </li>
         )}
@@ -349,7 +361,8 @@ function PairScreen({ lostAccess, onPaired }: { lostAccess: boolean; onPaired: (
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center gap-6 p-6">
       <div className="space-y-3">
-        <h1 className="text-4xl font-bold">Set up this kiosk</h1>
+        <BrandMark size="lg" />
+        <h1 className="font-display pt-2 text-4xl">Set up this kiosk</h1>
         {lostAccess && <ErrorNote>This device no longer has access: it was removed, or its kiosk was paired with another tablet.</ErrorNote>}
         <p className="text-lg text-muted">
           In the OpenJim console, open Settings, add a kiosk and enter its pairing code here. If someone is signed in to OpenJim in this browser, they are signed out.

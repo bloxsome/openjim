@@ -1,15 +1,16 @@
 'use client';
 
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { AppointmentTypesCard } from '@/components/appointment-types';
 import { appointmentWhen, AppointmentDialog, BookDialog, MoveForm, useAppointmentSetup, type BookingStart } from '@/components/appointments';
-import { DayGrid, type GridColumn, type GridEntry } from '@/components/day-grid';
+import { DayGrid, GRID_LEGEND, gridSwatch, type GridColumn, type GridEntry } from '@/components/day-grid';
 import { api, type Appointment, type ClassSession, type Coach, type Location } from '@/lib/api';
 import { addDays, dayKey, formatCalendarDate, fullName, todayIn, weekStart, WEEKDAYS_SHORT, zonedToInstant } from '@/lib/format';
 import { useLoad, useTab } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Button, Card, EmptyState, ErrorNote, LinkButton, Loading, Modal, Notice, PageHeader, Select, Tabs } from '../../ui';
+import { Button, Card, EmptyState, ErrorNote, LinkButton, Loading, Modal, Notice, PageHeader, Segmented, Select, Tabs } from '../../ui';
 
 const TABS = [
   { id: 'calendar', label: 'Calendar' },
@@ -84,6 +85,11 @@ function Stranded({ setup: { coaches, everyCoach, locations } }: { setup: Return
   );
 }
 
+const VIEWS = [
+  { id: 'day', label: 'Day' },
+  { id: 'week', label: 'Week' },
+] as const;
+
 const COACH_KEY = 'openjim.appointmentCoach';
 const PHONE = 640;
 
@@ -130,10 +136,10 @@ function Calendar({ setup, onTypes }: { setup: ReturnType<typeof useAppointmentS
   const reload = appointments.reload;
 
   const columns: GridColumn[] = everyone
-    ? coaches.map((c) => ({ key: c.userId, label: c.name }))
+    ? coaches.map((c) => ({ key: c.userId, label: c.name, today: start === todayIn(zone) }))
     : days.map((day) => {
         const weekday = WEEKDAYS_SHORT[new Date(`${day}T12:00:00Z`).getUTCDay()]!;
-        return { key: day, label: view === 'day' ? coach.name : `${weekday} ${Number(day.slice(8))}`, note: day === todayIn(zone) ? 'Today' : undefined };
+        return { key: day, label: view === 'day' ? coach.name : `${weekday} ${Number(day.slice(8))}`, note: day === todayIn(zone) ? 'Today' : undefined, today: day === todayIn(zone) };
       });
   const columnOf = (userId: string, startsAt: string) => (everyone ? userId : dayKey(startsAt, zone));
   const elsewhere = (l: string) => (l === location.id ? undefined : locations.find((x) => x.id === l)?.name);
@@ -187,33 +193,29 @@ function Calendar({ setup, onTypes }: { setup: ReturnType<typeof useAppointmentS
 
   return (
     <Card>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" small onClick={() => setDate(addDays(start, -step))}>
-            <span aria-label={`Previous ${view}`}>←</span>
-          </Button>
-          <Button variant="secondary" small onClick={() => setDate(todayIn(zone))}>
-            Today
-          </Button>
-          <Button variant="secondary" small onClick={() => setDate(addDays(start, step))}>
-            <span aria-label={`Next ${view}`}>→</span>
-          </Button>
-          <div role="group" aria-label="View" className="flex rounded-md border border-border p-0.5">
-            {(['day', 'week'] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={view === v}
-                onClick={() => {
-                  // From a week that has today in it, a day means today.
-                  if (v === 'day' && days.includes(todayIn(zone))) setDate(todayIn(zone));
-                  setView(v);
-                }}
-                className={`rounded px-2.5 py-0.5 text-sm font-medium ${view === v ? 'bg-brand text-brand-text' : 'text-muted'}`}
-              >
-                {v === 'day' ? 'Day' : 'Week'}
-              </button>
-            ))}
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-xl">{view === 'week' ? `Week of ${formatCalendarDate(start)}` : formatCalendarDate(start)}</h2>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button variant="secondary" small aria-label={`Previous ${view}`} onClick={() => setDate(addDays(start, -step))}>
+              <ChevronLeft aria-hidden size={18} strokeWidth={1.75} />
+            </Button>
+            <Button variant="secondary" small onClick={() => setDate(todayIn(zone))}>
+              Today
+            </Button>
+            <Button variant="secondary" small aria-label={`Next ${view}`} onClick={() => setDate(addDays(start, step))}>
+              <ChevronRight aria-hidden size={18} strokeWidth={1.75} />
+            </Button>
+            <Segmented
+              label="View"
+              options={VIEWS}
+              value={view}
+              onChange={(v) => {
+                // From a week that has today in it, a day means today.
+                if (v === 'day' && days.includes(todayIn(zone))) setDate(todayIn(zone));
+                setView(v);
+              }}
+            />
           </div>
         </div>
         <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
@@ -252,10 +254,19 @@ function Calendar({ setup, onTypes }: { setup: ReturnType<typeof useAppointmentS
           </Button>
         </div>
       </div>
-      <h2 className="text-lg font-semibold">{view === 'week' ? `Week of ${formatCalendarDate(start)}` : formatCalendarDate(start)}</h2>
-      <p className="mb-3 text-xs text-muted">
-        Times are in {zone}.<span className="hidden sm:inline"> Click or draw on free time to book, and drag an appointment to move it.</span>
-      </p>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted">
+        <p>
+          Times are in {zone}.<span className="hidden sm:inline"> Click or draw on free time to book, and drag an appointment to move it.</span>
+        </p>
+        <p className="flex flex-wrap gap-x-3 gap-y-1">
+          {GRID_LEGEND.map(([tone, label]) => (
+            <span key={tone} className="inline-flex items-center gap-1.5">
+              <span aria-hidden className={`h-3 w-3 rounded-[3px] ${gridSwatch(tone)}`} />
+              {label}
+            </span>
+          ))}
+        </p>
+      </div>
       {none && (
         <div className="mb-3">
           <Notice>

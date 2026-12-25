@@ -1,52 +1,62 @@
 'use client';
 
-import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, failure, type PublicOrg } from '@/lib/api';
 import { text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { Card, Checkbox, ErrorNote, Field, Form, Loading } from '../../ui';
-import { SourceFooter } from '../../../components/source-link';
+import { TextLink } from '@/components/account';
+import { AuthFrame } from '@/components/auth-frame';
 
 export default function JoinPage() {
   const { slug } = useParams<{ slug: string }>();
   const router = useRouter();
   const [code, setCode] = useState('');
   const [email, setEmail] = useState('');
+  // Few people have a code, so the field waits behind a link unless the address brought one.
+  const [askCode, setAskCode] = useState(false);
+  const [openedCode, setOpenedCode] = useState(false);
   const org = useLoad<PublicOrg>(() => api.GET('/v1/public/orgs/{slug}', { params: { path: { slug } } }), [slug]);
 
   // An invite link carries the code and the email address it was made for.
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     setCode(query.get('code') ?? '');
+    setAskCode(query.has('code'));
     setEmail(query.get('email') ?? '');
   }, []);
 
   if (org.error) {
     return (
-      <main className="mx-auto max-w-sm space-y-4 px-4 py-16">
-        <h1 className="text-2xl font-semibold">Join link not found</h1>
-        <ErrorNote>{org.error}</ErrorNote>
-        <p className="text-sm text-muted">Check the link with your gym. If you already have an account, you can sign in instead.</p>
-        <Link href="/login" className="text-brand underline">
-          Sign in
-        </Link>
-      </main>
+      <AuthFrame title="Join link not found">
+        <div className="space-y-4">
+          <ErrorNote>{org.error}</ErrorNote>
+          <p className="text-sm text-muted">Check the link with your gym. If you already have an account, you can sign in instead.</p>
+          <TextLink href="/login">Sign in</TextLink>
+        </div>
+      </AuthFrame>
     );
   }
   if (!org.data) {
     return (
-      <main className="mx-auto max-w-sm px-4 py-16">
+      <AuthFrame title="Join your gym">
         <Loading />
-      </main>
+      </AuthFrame>
     );
   }
 
   return (
-    <main className="mx-auto max-w-md px-4 py-12">
-      <p className="text-sm font-medium tracking-wide text-muted uppercase">Become a member</p>
-      <h1 className="mb-6 text-2xl font-semibold">Join {org.data.name}</h1>
+    <AuthFrame
+      gym={org.data.name}
+      title={`Join ${org.data.name}`}
+      lead="Make your member account to book classes and check in."
+      below={
+        <p>
+          Already joined? <TextLink href="/login">Sign in</TextLink>
+        </p>
+      }
+    >
       <Card>
         <Form
           submit={`Join ${org.data.name}`}
@@ -95,15 +105,24 @@ export default function JoinPage() {
             autoComplete="new-password"
             hint="10 characters or more. If you already have an OpenJim account, use its password."
           />
-          <Field
-            label="Invite code (optional)"
-            name="inviteCode"
-            maxLength={200}
-            autoComplete="off"
-            value={code}
-            onChange={(event) => setCode(event.target.value)}
-            hint="Only needed if the gym already set up a profile for you and gave you a code."
-          />
+          {askCode ? (
+            <Field
+              label="Invite code (optional)"
+              name="inviteCode"
+              maxLength={200}
+              autoComplete="off"
+              autoFocus={openedCode}
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+              hint="Only needed if the gym already set up a profile for you and gave you a code."
+            />
+          ) : (
+            <p className="text-sm">
+              <button type="button" onClick={() => (setOpenedCode(true), setAskCode(true))} className="font-semibold text-brand underline coarse:py-2">
+                I have an invite code
+              </button>
+            </p>
+          )}
           <Checkbox
             name="marketingOptIn"
             label={`Send me news and offers from ${org.data.name} by email and text`}
@@ -111,13 +130,6 @@ export default function JoinPage() {
           />
         </Form>
       </Card>
-      <p className="mt-4 text-sm text-muted">
-        Already joined?{' '}
-        <Link href="/login" className="text-brand underline">
-          Sign in
-        </Link>
-      </p>
-      <SourceFooter />
-    </main>
+    </AuthFrame>
   );
 }

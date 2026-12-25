@@ -57,7 +57,7 @@ export default function LeaderboardScreen() {
           }.`}
         </Notice>
       ) : null}
-      {board && board.entries.length === 0 ? <Empty title="No results to show yet" /> : null}
+      {board && board.entries.length === 0 ? <Empty title="No results to show yet">Log your result from the workout and it appears here.</Empty> : null}
       {board && board.entries.length > 0 ? (
         <Card style={styles.list}>
           {board.entries.map((e) => (
@@ -78,7 +78,7 @@ export default function LeaderboardScreen() {
 
 const { color, radius, space, font } = theme;
 const styles = StyleSheet.create({
-  title: { fontSize: font.size.xl, fontWeight: '700', color: color.text },
+  title: { ...theme.type.title, color: color.text },
   list: { padding: space.sm, gap: 0 },
   entry: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, paddingHorizontal: space.sm, paddingVertical: space.xs, borderRadius: radius.sm },
   me: { backgroundColor: tint(color.brand) },

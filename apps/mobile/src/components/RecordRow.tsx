@@ -31,7 +31,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
     borderColor: color.border,
     borderWidth: 1,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     paddingHorizontal: space.lg,
     paddingVertical: space.sm,
   },

@@ -109,11 +109,11 @@ export default function AddLiftScreen() {
   );
 }
 
-const { color, space, font } = theme;
+const { color, space } = theme;
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm },
   grow: { flex: 1 },
   reps: { width: 72 },
-  name: { fontSize: font.size.lg, fontWeight: '700', color: color.text, paddingBottom: space.sm },
+  name: { ...theme.type.heading, color: color.text, paddingBottom: space.sm },
   list: { gap: space.sm },
 });

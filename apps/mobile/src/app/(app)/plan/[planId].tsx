@@ -59,7 +59,7 @@ export default function BuyPlanScreen() {
     return (
       <Screen refreshing={query.refreshing} onRefresh={() => void query.refresh()}>
         <ErrorNotice error={query.error} />
-        {query.error ? null : <Empty title="This plan is no longer on sale" />}
+        {query.error ? null : <Empty title="This plan is no longer on sale">See what the gym offers now.</Empty>}
         <Button label="Back to plans" variant="secondary" onPress={leave} />
       </Screen>
     );
@@ -203,7 +203,7 @@ export default function BuyPlanScreen() {
 const { color, space, font } = theme;
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, flexWrap: 'wrap' },
-  name: { fontSize: font.size.lg, fontWeight: '700', color: color.text, flexShrink: 1 },
+  name: { ...theme.type.heading, color: color.text, flexShrink: 1 },
   price: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   text: { fontSize: font.size.md, color: color.text, lineHeight: 21 },
   section: { fontSize: font.size.md, fontWeight: '700', color: color.text, marginTop: space.sm },

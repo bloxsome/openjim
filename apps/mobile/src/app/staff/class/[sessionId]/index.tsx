@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { CheckIn, type CheckinResult } from '@/components/staff/CheckIn';
 import { ClassGone } from '@/components/staff/ClassGone';
 import { PartView } from '@/components/WorkoutParts';
-import { Badge, Button, Card, Empty, ErrorNotice, Loading, Muted, Notice, Screen, SectionTitle } from '@/components/ui';
+import { Badge, Button, Capacity, Card, Empty, ErrorNotice, Loading, Muted, Notice, Screen, SectionTitle } from '@/components/ui';
 import { calendarLong, dayIn, fullName, timeRangeIn } from '@/lib/format';
 import { checkinNews } from '@/lib/refusals';
 import { useStaff } from '@/lib/staff';
@@ -88,9 +88,16 @@ export default function StaffClassScreen() {
       {roster ? (
         <>
           <SectionTitle>{canceled ? 'Roster' : `${here} of ${booked.length} here`}</SectionTitle>
-          <Muted>
-            {s.bookedCount} of {s.capacity} spots booked
-          </Muted>
+          {canceled ? (
+            <Muted>
+              {s.bookedCount} of {s.capacity} spots booked
+            </Muted>
+          ) : (
+            <View style={styles.booked}>
+              <Muted>Booked</Muted>
+              <Capacity booked={s.bookedCount} capacity={s.capacity} waitlist={waiting.length} />
+            </View>
+          )}
           {booked.length === 0 ? <Empty title={canceled ? 'This class was canceled' : 'Nobody is booked yet'}>{canceled ? 'Its bookings were canceled.' : 'People appear here as they book.'}</Empty> : null}
           {booked.map(line)}
           {waiting.length > 0 ? <SectionTitle>Waitlist</SectionTitle> : null}
@@ -121,7 +128,8 @@ export default function StaffClassScreen() {
 const { color, space, font } = theme;
 const styles = StyleSheet.create({
   header: { gap: space.xs },
-  title: { fontSize: font.size.xl, fontWeight: '700', color: color.text },
+  booked: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  title: { ...theme.type.title, color: color.text },
   when: { fontSize: font.size.md, color: color.textMuted },
   person: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
