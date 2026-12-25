@@ -5,7 +5,7 @@ export const api = createApiClient({ actingFor: (orgId) => (acting?.orgId === or
 
 /** The child whom the member pages are about, when a guardian has switched to one. */
 let acting: { orgId: string; personId: string } | undefined;
-export const actFor = (child: typeof acting) => {
+export const actFor = (child?: typeof acting) => {
   acting = child;
 };
 
@@ -167,14 +167,25 @@ export type CardReaders = Ok<'/v1/orgs/{orgId}/card-readers', 'get'>;
 /** What every call through the client resolves to, as far as the helpers here care. */
 export type ApiResult<T = unknown> = { data?: T; error?: unknown; response: Response };
 
+/** What to say when a call got no answer at all. */
+export const OFFLINE = 'Could not reach the server. Check your connection and try again.';
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+/** A text in the API's error envelope, `{ error: { code, message } }`. A failed call may also carry something else, such as a proxy's page. */
+function envelopeText(error: unknown, field: 'code' | 'message'): string | undefined {
+  const inner = isRecord(error) ? error.error : undefined;
+  const value = isRecord(inner) ? inner[field] : undefined;
+  return typeof value === 'string' ? value : undefined;
+}
+
 /** Pull the human-readable message out of the API's error envelope. */
 export function errorMessage(error: unknown, fallback = 'Something went wrong'): string {
-  const message = (error as { error?: { message?: string } } | undefined)?.error?.message;
-  return message ?? fallback;
+  return envelopeText(error, 'message') ?? fallback;
 }
 
 /** The `code` in the API's error envelope, for errors a screen offers a way out of. */
-export const errorCode = (error: unknown): string | undefined => (error as { error?: { code?: string } } | undefined)?.error?.code;
+export const errorCode = (error: unknown): string | undefined => envelopeText(error, 'code');
 
 /** The error message of a finished call, or undefined when it succeeded. */
 export function failure(result: ApiResult, fallback = 'Something went wrong'): string | undefined {

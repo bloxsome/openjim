@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { errorMessage, newRequestId, type ApiResult } from './api';
+import { errorMessage, newRequestId, OFFLINE, type ApiResult } from './api';
 
 export interface Loaded<T> {
   data: T | undefined;
@@ -41,10 +41,10 @@ export function useLoad<T>(fetcher: (() => Promise<ApiResult<T>>) | null, deps: 
           return;
         }
         if (!result.response.ok) setState({ error: errorMessage(result.error, 'Could not load this'), loading: false });
-        else setState({ data: result.data as T, loading: false });
+        else setState({ data: result.data, loading: false });
       })
       .catch(() => {
-        if (!stale()) setState({ error: 'Could not reach the server. Check your connection and try again.', loading: false });
+        if (!stale()) setState({ error: OFFLINE, loading: false });
       });
     return () => {
       cancelled = true;
@@ -141,7 +141,7 @@ export function useUnsavedWarning(dirty: boolean, question: string) {
     if (!dirty) return;
     const onUnload = (event: BeforeUnloadEvent) => event.preventDefault();
     const onClick = (event: MouseEvent) => {
-      const link = (event.target as Element | null)?.closest?.('a[href]');
+      const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
       const elsewhere = event.ctrlKey || event.metaKey || event.shiftKey || link?.getAttribute('target') === '_blank';
       if (!link || elsewhere || window.confirm(question)) return;
       event.preventDefault();

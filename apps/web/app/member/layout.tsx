@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { ConfirmEmailNotice, endSession } from '@/components/account';
-import { actFor, api, type Me, type MemberOf, type MyFamily } from '@/lib/api';
+import { actFor, api, OFFLINE, type Me, type MemberOf, type MyFamily } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
 import { MemberContext } from '@/lib/session';
 import { Button, EmptyState, ErrorNote, LoadError, Loading, Select } from '../ui';
@@ -36,7 +36,7 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
       setError(undefined);
       setMe(data);
     } catch {
-      setError('Could not reach the server. Check your connection and try again.');
+      setError(OFFLINE);
     }
   }, [router]);
 
@@ -153,13 +153,16 @@ function Member({ gym, ownName, children }: { gym: MemberOf; ownName: string; ch
   // A layout effect of the parent runs before the pages below make their first request.
   useLayoutEffect(() => {
     actFor(personId ? { orgId, personId } : undefined);
-    return () => actFor(undefined);
+    return () => actFor();
   }, [orgId, personId]);
 
-  if (!family.data) return family.error ? <LoadError error={family.error} onRetry={family.reload} /> : <Loading />;
-  const { payer, children: ofMine } = family.data;
+  const loaded = family.data;
+  const pages = useMemo(() => loaded && { ...gym, child, payer: loaded.payer, mayPay: !child || !!loaded.payer?.isMe }, [gym, child, loaded]);
+
+  if (!loaded || !pages) return family.error ? <LoadError error={family.error} onRetry={family.reload} /> : <Loading />;
+  const ofMine = loaded.children;
   return (
-    <MemberContext.Provider value={{ ...gym, child, payer, mayPay: !child || !!payer?.isMe }}>
+    <MemberContext.Provider value={pages}>
       {ofMine.length > 0 && (
         <div className={`mb-6 rounded-lg border p-3 ${child ? 'border-brand bg-brand/5' : 'border-border'}`}>
           <div className="max-w-xs">
