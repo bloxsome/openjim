@@ -74,6 +74,7 @@ async function billFee(tx: Tx, orgId: string, sub: SubscriptionRow, hold: HoldRo
     periodStart: null,
     periodEnd: null,
     sales: [{ item: { kind: 'fee' }, description, quantity: 1, unitAmount: hold.feeAmount, taxRate: await findTaxRate(tx, plan!.taxRateId) }],
+    billedFor: `hold-fee:${hold.id}:${due.toISOString()}`,
   }))!;
   // Without a stored method it waits for staff, like the renewals of this membership.
   return sub.paymentMethodId ? startAttempt(tx, invoice, sub.paymentMethodId, true) : undefined;
