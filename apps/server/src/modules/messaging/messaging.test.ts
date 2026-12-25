@@ -4,7 +4,8 @@ import { FakeEmailProvider, type DeliveryEvent, type MessagingWebhookRequest, ty
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addMemberWithAccount, addStaff, registerOwner, startHarness, unique, type Actor, type Harness } from '../../test/harness.js';
 import { afterQuietHours, toE164 } from './address.js';
-import { SKIP, type Outgoing } from './messenger.js';
+import type { Outgoing } from './messenger.js';
+import { SKIP } from './objections.js';
 
 /** An email account each gym connects with its own key. */
 class OwnEmail extends FakeEmailProvider {

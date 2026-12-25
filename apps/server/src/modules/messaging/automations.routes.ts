@@ -10,7 +10,7 @@ import { checkPlans } from './audience.js';
 import { dryRun, type AutomationRow } from './automations.js';
 import { cancelQueued } from './broadcasts.js';
 import { countMessages } from './counts.js';
-import { CALLED_OFF } from './messenger.js';
+import { CALLED_OFF } from './objections.js';
 import { PRESETS } from './presets.js';
 
 const OrgParams = z.object({ orgId: z.uuid() });
@@ -48,6 +48,11 @@ async function toAutomations(tx: Tx, rows: AutomationRow[]) {
 
 const view = async (tx: Tx, row: AutomationRow) => (await toAutomations(tx, [row]))[0]!;
 
+async function create(tx: Tx, values: Pick<typeof automations.$inferInsert, 'orgId' | 'name' | 'trigger' | 'conditions' | 'steps'>) {
+  const [row] = await tx.insert(automations).values(values).returning();
+  return view(tx, row!);
+}
+
 /** Refuse steps with templates that are not the gym's own, and keep the templates from being deleted until this commits. */
 async function checkTemplates(tx: Tx, steps: AutomationRow['steps']): Promise<void> {
   const wanted = [...new Set(steps.map((s) => s.templateId))].sort();
@@ -60,7 +65,7 @@ async function checkTemplates(tx: Tx, steps: AutomationRow['steps']): Promise<vo
   if (found.length < wanted.length) throw badRequest('One of the steps uses a template that does not exist');
 }
 
-export const automationRoutes =
+const definitionRoutes =
   ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
   async (app) => {
     app.get(
@@ -89,8 +94,7 @@ export const automationRoutes =
         const created = await db.withOrg(ctx.orgId, async (tx) => {
           await checkTemplates(tx, steps);
           await checkPlans(tx, conditions.planIds);
-          const [row] = await tx.insert(automations).values({ orgId: ctx.orgId, name, trigger, conditions, steps }).returning();
-          return view(tx, row!);
+          return create(tx, { orgId: ctx.orgId, name, trigger, conditions, steps });
         });
         return reply.code(201).send(created);
       },
@@ -178,7 +182,12 @@ export const automationRoutes =
         return reply.code(204).send(null);
       },
     );
+  };
 
+/** Who is in an automation, and who one would pick. */
+const runRoutes =
+  ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
     app.get(
       '/orgs/:orgId/automations/:automationId/runs',
       {
@@ -237,7 +246,11 @@ export const automationRoutes =
         });
       },
     );
+  };
 
+const presetRoutes =
+  ({ db, auth }: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
     app.get(
       '/orgs/:orgId/automation-presets',
       { schema: { tags: ['messaging'], summary: 'Ready-made automations', params: OrgParams, response: { 200: z.array(api.AutomationPreset), ...errors } } },
@@ -269,10 +282,17 @@ export const automationRoutes =
             .returning({ id: messageTemplates.id });
           const steps = preset.steps.map((s, i) => ({ delayHours: s.delayHours, templateId: templates[i]!.id }));
           const { name, trigger, conditions } = preset;
-          const [row] = await tx.insert(automations).values({ orgId: ctx.orgId, name, trigger, conditions, steps }).returning();
-          return view(tx, row!);
+          return create(tx, { orgId: ctx.orgId, name, trigger, conditions, steps });
         });
         return reply.code(201).send(created);
       },
     );
+  };
+
+export const automationRoutes =
+  (deps: AppDeps): FastifyPluginAsyncZod =>
+  async (app) => {
+    await app.register(definitionRoutes(deps));
+    await app.register(runRoutes(deps));
+    await app.register(presetRoutes(deps));
   };

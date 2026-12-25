@@ -1,7 +1,7 @@
 import { FakeEmailProvider } from '@openjim/provider-kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addMemberWithAccount, addStaff, registerOwner, startHarness, unique, type Actor, type Harness } from '../test/harness.js';
-import { SKIP } from './messaging/messenger.js';
+import { SKIP } from './messaging/objections.js';
 
 let h: Harness;
 beforeAll(async () => {

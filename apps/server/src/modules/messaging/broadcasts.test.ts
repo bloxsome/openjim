@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addMemberWithAccount, addStaff, registerOwner, startHarness, unique, type Actor, type Harness } from '../../test/harness.js';
 import { prepareBroadcast } from './broadcasts.js';
-import { SKIP } from './messenger.js';
+import { SKIP } from './objections.js';
 
 let h: Harness;
 beforeAll(async () => {

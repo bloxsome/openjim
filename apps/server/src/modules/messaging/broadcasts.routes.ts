@@ -11,8 +11,8 @@ import { checkPlans, previewAudience } from './audience.js';
 import { cancelQueued, skipReasons } from './broadcasts.js';
 import { COMMON_FIELDS } from './catalogue.js';
 import { countMessages } from './counts.js';
-import { CALLED_OFF } from './messenger.js';
-import { checkContent } from './routes.js';
+import { CALLED_OFF } from './objections.js';
+import { checkContent } from './templates.routes.js';
 
 const OrgParams = z.object({ orgId: z.uuid() });
 const BroadcastParams = OrgParams.extend({ broadcastId: z.uuid() });
@@ -82,9 +82,7 @@ export const broadcastRoutes =
           let [row] = await existing();
           if (!row) {
             await checkPlans(tx, filter.planIds);
-            const [text] = message
-              ? [message]
-              : await tx.select().from(messageTemplates).where(and(eq(messageTemplates.id, templateId!), isNull(messageTemplates.key)));
+            const text = message ?? (await tx.select().from(messageTemplates).where(and(eq(messageTemplates.id, templateId!), isNull(messageTemplates.key))))[0];
             if (!text) throw notFound('Template not found');
             const { channel, subject, body } = text;
             [row] = await tx

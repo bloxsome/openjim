@@ -58,9 +58,9 @@ export async function previewAudience(
 ) {
   const { org, screened } = await db.withOrg(orgId, async (tx) => {
     await checkPlans(tx, filter.planIds);
-    const org = await messenger.orgContext(tx, orgId);
+    const context = await messenger.orgContext(tx, orgId);
     const group = await tx.select(addressee).from(people).where(matches(tx, filter, now)).orderBy(asc(people.lastName), asc(people.firstName), asc(people.id));
-    return { org, screened: await messenger.screen(tx, org, channel, group, new Set()) };
+    return { org: context, screened: await messenger.screen(tx, context, channel, group, new Set()) };
   });
   const open = screened.flatMap((s) => (s.reason ? [] : [s.recipient!]));
   const shared = await messenger.sharedBlocks(org, channel, open);
