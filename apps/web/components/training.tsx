@@ -1,12 +1,13 @@
 'use client';
 
 import { DISTANCE_UNITS, describeRecord, describeScoring, formatPrescribedSets, formatScore, LOAD_UNITS, loadNumber, PART_KIND_LABELS, readDraft, startDraft } from '@openjim/training';
-import type { DistanceUnit, LoadUnit, ScoreDraft } from '@openjim/training';
+import type { LoadUnit, ScoreDraft } from '@openjim/training';
 import { useState, type ReactNode } from 'react';
 import { failure, newRequestId, type ApiResult, type Body, type Leaderboard, type LoggedResult, type Result, type WorkoutPart } from '@/lib/api';
-import { formatTime } from '@/lib/format';
+import { formatTime, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { ActionButton, Badge, Button, Checkbox, EmptyState, Field, Form, LoadError, Loading, Notice, Select, Textarea } from '@/app/ui';
+import { isOneOf } from './options';
 
 type Load = { grams: number; unit: LoadUnit };
 
@@ -97,7 +98,7 @@ export function ResultForm({
       onSubmit={async (form) => {
         const read = readDraft(part.scoring, draft);
         if (read.error !== undefined) return read.error;
-        const levelId = part.levels.length ? (form.get('levelId') as string | null) : null;
+        const levelId = part.levels.length ? (text(form, 'levelId') ?? null) : null;
         if (part.levels.length && !levelId) return 'Choose a level.';
         const saved = await onSave(
           { score: read.score, levelId, note: String(form.get('note') ?? '').trim() || null, ...(forMember ? {} : { private: form.get('private') === 'on' }) },
@@ -223,7 +224,7 @@ function ScoreFields({
               Add set
             </Button>
             <div className="w-24">
-              <Select label="Unit" value={draft.loadUnit} onChange={(e) => onChange({ loadUnit: e.target.value as LoadUnit })}>
+              <Select label="Unit" value={draft.loadUnit} onChange={(e) => isOneOf(LOAD_UNITS, e.target.value) && onChange({ loadUnit: e.target.value })}>
                 {LOAD_UNITS.map((u) => (
                   <option key={u}>{u}</option>
                 ))}
@@ -241,7 +242,7 @@ function ScoreFields({
       return (
         <div className="grid grid-cols-2 gap-4">
           {box('distance', 'Distance', true)}
-          <Select label="Unit" value={draft.distanceUnit} onChange={(e) => onChange({ distanceUnit: e.target.value as DistanceUnit })}>
+          <Select label="Unit" value={draft.distanceUnit} onChange={(e) => isOneOf(DISTANCE_UNITS, e.target.value) && onChange({ distanceUnit: e.target.value })}>
             {DISTANCE_UNITS.map((u) => (
               <option key={u}>{u}</option>
             ))}

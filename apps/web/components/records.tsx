@@ -16,6 +16,7 @@ import {
 import { formatCalendarDate, text } from '@/lib/format';
 import { useLoad, useNewest } from '@/lib/hooks';
 import { ActionButton, Badge, Button, Card, EmptyState, Field, Form, LoadError, Loading, Modal, Select, Table, Td, Th } from '@/app/ui';
+import { isOneOf } from './options';
 import { ProgressChart } from './progress-chart';
 import { RecordNotice } from './training';
 
@@ -356,7 +357,7 @@ function AddLiftForm({ own, onCancel, onDone }: { own: NonNullable<RecordsSource
       <div className="grid grid-cols-3 gap-4">
         <Field label="Reps" name="reps" inputMode="numeric" autoComplete="off" required defaultValue="1" />
         <Field label="Weight" name="load" inputMode="decimal" autoComplete="off" required />
-        <Select label="Unit" value={unit} onChange={(event) => setUnit(event.target.value as LoadUnit)}>
+        <Select label="Unit" value={unit} onChange={(event) => isOneOf(LOAD_UNITS, event.target.value) && setUnit(event.target.value)}>
           {LOAD_UNITS.map((u) => (
             <option key={u}>{u}</option>
           ))}

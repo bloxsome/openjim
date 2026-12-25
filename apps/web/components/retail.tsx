@@ -159,7 +159,7 @@ export function ReceiptForm({ saleId, email }: { saleId: string; email?: string 
           setSent(undefined);
           const to = text(form, 'email') ?? '';
           const result = await api.POST('/v1/orgs/{orgId}/sales/{saleId}/receipt', { params: { path: { orgId, saleId } }, body: { email: to } });
-          const message = failure(result, 'Could not send the receipt') ?? (result.data as { problem: string | null }).problem;
+          const message = failure(result, 'Could not send the receipt') ?? result.data?.problem;
           if (message) return message;
           setSent(to);
         }}

@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { api, type Invoice } from '@/lib/api';
 import { InvoicePerson, InvoiceStatus } from '@/components/billing';
 import { InvoiceActions } from '@/components/invoice-actions';
-import { HoldsCard } from '@/components/memberships';
+import { HoldsCard } from '@/components/membership-holds';
 import { usePersonNames } from '@/components/people';
 import { formatDate, formatMoney } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';

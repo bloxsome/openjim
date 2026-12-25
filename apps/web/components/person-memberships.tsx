@@ -1,15 +1,19 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { api, failure, type Family, type Person, type Plan, type ProviderInfo, type Subscription } from '@/lib/api';
 import { formatDate, formatMoney, fullName, planHint, text } from '@/lib/format';
-import { useLoad, useRequestId } from '@/lib/hooks';
+import { useLoad, useRequestId, type Loaded } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Card, EmptyState, ErrorNote, Field, Form, LinkButton, Loading, Modal, Select, Table, Td, Th } from '@/app/ui';
 import { AddPaymentMethod, CancelMembershipButton, methodLabel, subscriptionCredits, SubscriptionStatus } from './billing';
 import { useMethodChoices, type MethodChoice } from './family';
-import { changedBy, membershipOutlook, PayBackNotice, StaffHoldActions, StartDay, SwitchPlanButton, useFirstCharge } from './memberships';
+import { StaffHoldActions } from './membership-holds';
+import { PayBackNotice, SwitchPlanButton } from './membership-plan-change';
+import { changedBy, membershipOutlook, StartDay, useFirstCharge } from './memberships';
+
+const forSale = (plans: Plan[] | undefined) => (plans ?? []).filter((plan) => plan.active);
 
 export function MembershipsTab({ person, family, onChanged }: { person: Person; family: Family | null | undefined; onChanged: () => void }) {
   const { orgId, org, can } = useStaff();
@@ -20,7 +24,8 @@ export function MembershipsTab({ person, family, onChanged }: { person: Person; 
   const [labelTick, setLabelTick] = useState(0);
 
   const subs = useLoad<Subscription[]>(() => api.GET('/v1/orgs/{orgId}/people/{personId}/subscriptions', { params: { path } }), [orgId, person.id]);
-  const { own: methods, payer, labels, choices, error: methodsError } = useMethodChoices(person.id, family, labelTick);
+  const methods = useMethodChoices(person.id, family, labelTick);
+  const { choices } = methods;
   const plans = useLoad<Plan[]>(() => api.GET('/v1/orgs/{orgId}/plans', { params: { path: { orgId } } }), [orgId]);
   // Whether to offer "Add bank account" comes from the provider's capabilities, which only staff who may configure payments can read.
   const askProviders = manage && can('payments.configure') && !!org.paymentProvider && org.paymentProvider !== 'fake';
@@ -33,7 +38,7 @@ export function MembershipsTab({ person, family, onChanged }: { person: Person; 
     subs.reload();
     onChanged();
   };
-  const sellable = (plans.data ?? []).filter((plan) => plan.active);
+  const sellable = forSale(plans.data);
 
   return (
     <div className="space-y-6">
@@ -68,228 +73,295 @@ export function MembershipsTab({ person, family, onChanged }: { person: Person; 
               </>
             }
           >
-            {subs.data.map((sub) => {
-              const ended = sub.status === 'canceled' || sub.status === 'expired';
-              const subPath = { orgId, subscriptionId: sub.id };
-              return (
-                <tr key={sub.id}>
-                  <Td>
-                    <span className="font-medium">{sub.planName}</span>
-                    <span className="block text-xs text-muted">
-                      {formatMoney(sub.priceAmount, sub.currency)} · started {formatDate(sub.startedAt, sub.timezone)}
-                      {sub.paidBy && ` · charged to ${sub.paidBy.name}`}
-                    </span>
-                    {sub.planChange && (
-                      <span className="block text-xs text-muted">
-                        Changed from {sub.planChange.fromPlanName} on {formatDate(sub.planChange.at, sub.timezone)} by {changedBy(sub.planChange)}
-                        {sub.planChange.byMember && ' (member)'}
-                      </span>
-                    )}
-                  </Td>
-                  <Td>
-                    <SubscriptionStatus subscription={sub} />
-                  </Td>
-                  <Td>{subscriptionCredits(sub)}</Td>
-                  <Td>
-                    {membershipOutlook(sub).map((line) => (
-                      <span key={line} className="block">
-                        {line}
-                      </span>
-                    ))}
-                  </Td>
-                  <Td>
-                    {manage && !ended && (
-                      <span className="flex flex-wrap gap-2">
-                        <StaffHoldActions orgId={orgId} sub={sub} onChanged={reloadAll} />
-                        <SwitchPlanButton orgId={orgId} sub={sub} plans={sellable} methods={choices} onChanged={reloadAll} />
-                        {sub.kind === 'recurring' && !sub.cancelAtPeriodEnd && (
-                          <CancelMembershipButton
-                            confirm={{
-                              title: 'Cancel at period end?',
-                              body: `${sub.planName} stays active until ${sub.currentPeriodEnd ? formatDate(sub.currentPeriodEnd, sub.timezone) : 'the end of the period'} and is not charged again. You can resume it before then.`,
-                              action: 'Cancel at period end',
-                            }}
-                            onCancel={async (reason) => {
-                              const result = await api.POST('/v1/orgs/{orgId}/subscriptions/{subscriptionId}/cancel', {
-                                params: { path: subPath },
-                                body: { atPeriodEnd: true, reason },
-                              });
-                              const message = failure(result, 'Could not cancel the membership');
-                              if (message) return message;
-                              reloadAll();
-                            }}
-                          >
-                            Cancel at period end
-                          </CancelMembershipButton>
-                        )}
-                        {sub.cancelAtPeriodEnd && (
-                          <ActionButton
-                            onAction={async () => {
-                              const result = await api.POST('/v1/orgs/{orgId}/subscriptions/{subscriptionId}/resume', { params: { path: subPath } });
-                              const message = failure(result, 'Could not resume the membership');
-                              if (message) return message;
-                              reloadAll();
-                            }}
-                          >
-                            Resume
-                          </ActionButton>
-                        )}
-                        <CancelMembershipButton
-                          variant="danger"
-                          confirm={{
-                            title: 'Cancel immediately?',
-                            body: `${sub.planName} ends now: access stops straight away and unpaid invoices are voided. Nothing is refunded automatically.`,
-                            action: 'Cancel now',
-                          }}
-                          onCancel={async (reason) => {
-                            const result = await api.POST('/v1/orgs/{orgId}/subscriptions/{subscriptionId}/cancel', {
-                              params: { path: subPath },
-                              body: { atPeriodEnd: false, reason },
-                            });
-                            const message = failure(result, 'Could not cancel the membership');
-                            if (message) return message;
-                            reloadAll();
-                          }}
-                        >
-                          Cancel now
-                        </CancelMembershipButton>
-                        {sub.kind === 'recurring' && (
-                          <Button small variant="secondary" onClick={() => setChanging(sub)}>
-                            Change payment method
-                          </Button>
-                        )}
-                      </span>
-                    )}
-                  </Td>
-                </tr>
-              );
-            })}
+            {subs.data.map((sub) => (
+              <SubscriptionRow key={sub.id} sub={sub}>
+                {manage && sub.status !== 'canceled' && sub.status !== 'expired' && (
+                  <SubscriptionActions sub={sub} plans={sellable} methods={choices} onChanged={reloadAll} onChangeMethod={() => setChanging(sub)} />
+                )}
+              </SubscriptionRow>
+            ))}
           </Table>
         )}
       </Card>
 
-      <Card title="Payment methods">
-        <ErrorNote>{methodsError}</ErrorNote>
-        {!methods.data && !methods.error && <Loading />}
-        {methods.data?.length === 0 && <p className="mb-4 text-sm text-muted">No payment method is saved for this person.</p>}
-        {methods.data && methods.data.length > 0 && (
-          <ul className="mb-4 divide-y divide-border">
-            {methods.data.map((method) => (
-              <li key={method.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                <span>
-                  {methodLabel(method, labels)} {method.isDefault && <Badge>Default</Badge>}
-                </span>
-                {manage && (
-                  <ActionButton
-                    variant="danger"
-                    confirm={{
-                      title: 'Remove payment method?',
-                      body: `Remove “${methodLabel(method, labels)}” from ${person.firstName}’s profile?`,
-                      action: 'Remove',
-                    }}
-                    onAction={async () => {
-                      const result = await api.DELETE('/v1/orgs/{orgId}/people/{personId}/payment-methods/{methodId}', {
-                        params: { path: { ...path, methodId: method.id } },
-                      });
-                      const message = failure(result, 'Could not remove the payment method');
-                      if (message) return message;
-                      methods.reload();
-                    }}
-                  >
-                    Remove
-                  </ActionButton>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {payer && (
-          <p className="mb-4 text-sm text-muted">
-            <Link href={`/people/${payer.personId}?tab=memberships`} className="text-brand underline">
-              {fullName(payer)}
-            </Link>{' '}
-            pays for the family. Their saved methods can be used for {person.firstName} too.
-          </p>
-        )}
-        {manage && (
-          <AddPaymentMethod
-            provider={org.paymentProvider}
-            staff
-            bankDebit={bankDebit}
-            methods={methods.data}
-            onSynced={methods.set}
-            setup={(body) => api.POST('/v1/orgs/{orgId}/people/{personId}/payment-methods/setup', { params: { path }, body })}
-            sync={() => api.POST('/v1/orgs/{orgId}/people/{personId}/payment-methods/sync', { params: { path } })}
-            attach={(body) => api.POST('/v1/orgs/{orgId}/people/{personId}/payment-methods', { params: { path }, body })}
-            onAdded={() => setLabelTick((t) => t + 1)}
-          />
-        )}
-      </Card>
+      <PaymentMethodsCard person={person} methods={methods} manage={manage} bankDebit={bankDebit} onAdded={() => setLabelTick((t) => t + 1)} />
 
       {selling && (
-        <Modal title={`Sell a plan to ${person.firstName}`} onClose={() => setSelling(false)}>
-          {plans.error && <ErrorNote>{plans.error}</ErrorNote>}
-          {!plans.data && !plans.error && <Loading />}
-          {plans.data && sellable.length === 0 && (
-            <EmptyState title="No plans for sale" action={<LinkButton href="/plans" variant="primary">Go to plans</LinkButton>}>
-              Create a membership plan or class pack first.
-            </EmptyState>
-          )}
-          {sellable.length > 0 && (
-            <SellForm
-              plans={sellable}
-              methods={choices}
-              personId={person.id}
-              onCancel={() => setSelling(false)}
-              onAttempted={reloadAll}
-              onSold={() => {
-                setSelling(false);
-                reloadAll();
-              }}
-            />
-          )}
-        </Modal>
+        <SellDialog
+          person={person}
+          plans={plans}
+          methods={choices}
+          onClose={() => setSelling(false)}
+          onAttempted={reloadAll}
+          onSold={() => {
+            setSelling(false);
+            reloadAll();
+          }}
+        />
       )}
 
       {changing && (
-        <Modal title="Change payment method" onClose={() => setChanging(undefined)}>
-          {choices.length === 0 ? (
-            <div className="space-y-4">
-              <p className="text-sm">Save a payment method for {person.firstName} first, then choose it here.</p>
-              <Button variant="secondary" onClick={() => setChanging(undefined)}>
-                Close
-              </Button>
-            </div>
-          ) : (
-            <Form
-              submit="Use this method"
-              onCancel={() => setChanging(undefined)}
-              onSubmit={async (form) => {
-                const result = await api.PUT('/v1/orgs/{orgId}/subscriptions/{subscriptionId}/payment-method', {
-                  params: { path: { orgId, subscriptionId: changing.id } },
-                  body: { paymentMethodId: String(form.get('paymentMethodId')) },
-                });
-                const message = failure(result, 'Could not change the payment method');
-                if (message) return message;
-                setChanging(undefined);
-                reloadAll();
-              }}
-            >
-              <p className="text-sm text-muted">
-                Future charges for {changing.planName} go to the method you choose. If an invoice is overdue it is retried on the new method straight away.
-              </p>
-              <Select label="Payment method" name="paymentMethodId" defaultValue={changing.paymentMethodId ?? undefined}>
-                {choices.map((method) => (
-                  <option key={method.id} value={method.id}>
-                    {method.label}
-                  </option>
-                ))}
-              </Select>
-            </Form>
-          )}
-        </Modal>
+        <ChangeMethodDialog
+          sub={changing}
+          person={person}
+          methods={choices}
+          onClose={() => setChanging(undefined)}
+          onDone={() => {
+            setChanging(undefined);
+            reloadAll();
+          }}
+        />
       )}
     </div>
+  );
+}
+
+function SubscriptionRow({ sub, children }: { sub: Subscription; children: ReactNode }) {
+  return (
+    <tr>
+      <Td>
+        <span className="font-medium">{sub.planName}</span>
+        <span className="block text-xs text-muted">
+          {formatMoney(sub.priceAmount, sub.currency)} · started {formatDate(sub.startedAt, sub.timezone)}
+          {sub.paidBy && ` · charged to ${sub.paidBy.name}`}
+        </span>
+        {sub.planChange && (
+          <span className="block text-xs text-muted">
+            Changed from {sub.planChange.fromPlanName} on {formatDate(sub.planChange.at, sub.timezone)} by {changedBy(sub.planChange)}
+            {sub.planChange.byMember && ' (member)'}
+          </span>
+        )}
+      </Td>
+      <Td>
+        <SubscriptionStatus subscription={sub} />
+      </Td>
+      <Td>{subscriptionCredits(sub)}</Td>
+      <Td>
+        {membershipOutlook(sub).map((line) => (
+          <span key={line} className="block">
+            {line}
+          </span>
+        ))}
+      </Td>
+      <Td>{children}</Td>
+    </tr>
+  );
+}
+
+/** What staff can do with a membership that has not ended. */
+function SubscriptionActions({
+  sub,
+  plans,
+  methods,
+  onChanged,
+  onChangeMethod,
+}: {
+  sub: Subscription;
+  plans: Plan[];
+  methods: MethodChoice[];
+  onChanged: () => void;
+  onChangeMethod: () => void;
+}) {
+  const { orgId } = useStaff();
+  const path = { orgId, subscriptionId: sub.id };
+  const cancel = (atPeriodEnd: boolean): ComponentProps<typeof CancelMembershipButton>['onCancel'] => async (reason) => {
+    const result = await api.POST('/v1/orgs/{orgId}/subscriptions/{subscriptionId}/cancel', { params: { path }, body: { atPeriodEnd, reason } });
+    const message = failure(result, 'Could not cancel the membership');
+    if (message) return message;
+    onChanged();
+  };
+  return (
+    <span className="flex flex-wrap gap-2">
+      <StaffHoldActions orgId={orgId} sub={sub} onChanged={onChanged} />
+      <SwitchPlanButton orgId={orgId} sub={sub} plans={plans} methods={methods} onChanged={onChanged} />
+      {sub.kind === 'recurring' && !sub.cancelAtPeriodEnd && (
+        <CancelMembershipButton
+          confirm={{
+            title: 'Cancel at period end?',
+            body: `${sub.planName} stays active until ${sub.currentPeriodEnd ? formatDate(sub.currentPeriodEnd, sub.timezone) : 'the end of the period'} and is not charged again. You can resume it before then.`,
+            action: 'Cancel at period end',
+          }}
+          onCancel={cancel(true)}
+        >
+          Cancel at period end
+        </CancelMembershipButton>
+      )}
+      {sub.cancelAtPeriodEnd && (
+        <ActionButton
+          onAction={async () => {
+            const result = await api.POST('/v1/orgs/{orgId}/subscriptions/{subscriptionId}/resume', { params: { path } });
+            const message = failure(result, 'Could not resume the membership');
+            if (message) return message;
+            onChanged();
+          }}
+        >
+          Resume
+        </ActionButton>
+      )}
+      <CancelMembershipButton
+        variant="danger"
+        confirm={{
+          title: 'Cancel immediately?',
+          body: `${sub.planName} ends now: access stops straight away and unpaid invoices are voided. Nothing is refunded automatically.`,
+          action: 'Cancel now',
+        }}
+        onCancel={cancel(false)}
+      >
+        Cancel now
+      </CancelMembershipButton>
+      {sub.kind === 'recurring' && (
+        <Button small variant="secondary" onClick={onChangeMethod}>
+          Change payment method
+        </Button>
+      )}
+    </span>
+  );
+}
+
+function PaymentMethodsCard({
+  person,
+  methods: { own: methods, payer, labels, error },
+  manage,
+  bankDebit,
+  onAdded,
+}: {
+  person: Person;
+  methods: ReturnType<typeof useMethodChoices>;
+  manage: boolean;
+  bankDebit: boolean;
+  onAdded: () => void;
+}) {
+  const { orgId, org } = useStaff();
+  const path = { orgId, personId: person.id };
+  return (
+    <Card title="Payment methods">
+      <ErrorNote>{error}</ErrorNote>
+      {!methods.data && !methods.error && <Loading />}
+      {methods.data?.length === 0 && <p className="mb-4 text-sm text-muted">No payment method is saved for this person.</p>}
+      {methods.data && methods.data.length > 0 && (
+        <ul className="mb-4 divide-y divide-border">
+          {methods.data.map((method) => (
+            <li key={method.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+              <span>
+                {methodLabel(method, labels)} {method.isDefault && <Badge>Default</Badge>}
+              </span>
+              {manage && (
+                <ActionButton
+                  variant="danger"
+                  confirm={{
+                    title: 'Remove payment method?',
+                    body: `Remove “${methodLabel(method, labels)}” from ${person.firstName}’s profile?`,
+                    action: 'Remove',
+                  }}
+                  onAction={async () => {
+                    const result = await api.DELETE('/v1/orgs/{orgId}/people/{personId}/payment-methods/{methodId}', {
+                      params: { path: { ...path, methodId: method.id } },
+                    });
+                    const message = failure(result, 'Could not remove the payment method');
+                    if (message) return message;
+                    methods.reload();
+                  }}
+                >
+                  Remove
+                </ActionButton>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {payer && (
+        <p className="mb-4 text-sm text-muted">
+          <Link href={`/people/${payer.personId}?tab=memberships`} className="text-brand underline">
+            {fullName(payer)}
+          </Link>{' '}
+          pays for the family. Their saved methods can be used for {person.firstName} too.
+        </p>
+      )}
+      {manage && (
+        <AddPaymentMethod
+          provider={org.paymentProvider}
+          staff
+          bankDebit={bankDebit}
+          methods={methods.data}
+          onSynced={methods.set}
+          setup={(body) => api.POST('/v1/orgs/{orgId}/people/{personId}/payment-methods/setup', { params: { path }, body })}
+          sync={() => api.POST('/v1/orgs/{orgId}/people/{personId}/payment-methods/sync', { params: { path } })}
+          attach={(body) => api.POST('/v1/orgs/{orgId}/people/{personId}/payment-methods', { params: { path }, body })}
+          onAdded={onAdded}
+        />
+      )}
+    </Card>
+  );
+}
+
+function ChangeMethodDialog({ sub, person, methods, onClose, onDone }: { sub: Subscription; person: Person; methods: MethodChoice[]; onClose: () => void; onDone: () => void }) {
+  const { orgId } = useStaff();
+  return (
+    <Modal title="Change payment method" onClose={onClose}>
+      {methods.length === 0 ? (
+        <div className="space-y-4">
+          <p className="text-sm">Save a payment method for {person.firstName} first, then choose it here.</p>
+          <Button variant="secondary" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      ) : (
+        <Form
+          submit="Use this method"
+          onCancel={onClose}
+          onSubmit={async (form) => {
+            const result = await api.PUT('/v1/orgs/{orgId}/subscriptions/{subscriptionId}/payment-method', {
+              params: { path: { orgId, subscriptionId: sub.id } },
+              body: { paymentMethodId: String(form.get('paymentMethodId')) },
+            });
+            const message = failure(result, 'Could not change the payment method');
+            if (message) return message;
+            onDone();
+          }}
+        >
+          <p className="text-sm text-muted">
+            Future charges for {sub.planName} go to the method you choose. If an invoice is overdue it is retried on the new method straight away.
+          </p>
+          <Select label="Payment method" name="paymentMethodId" defaultValue={sub.paymentMethodId ?? undefined}>
+            {methods.map((method) => (
+              <option key={method.id} value={method.id}>
+                {method.label}
+              </option>
+            ))}
+          </Select>
+        </Form>
+      )}
+    </Modal>
+  );
+}
+
+function SellDialog({
+  person,
+  plans,
+  methods,
+  onClose,
+  onSold,
+  onAttempted,
+}: {
+  person: Person;
+  plans: Loaded<Plan[]>;
+  methods: MethodChoice[];
+  onClose: () => void;
+  onSold: () => void;
+  onAttempted: () => void;
+}) {
+  const sellable = forSale(plans.data);
+  return (
+    <Modal title={`Sell a plan to ${person.firstName}`} onClose={onClose}>
+      {plans.error && <ErrorNote>{plans.error}</ErrorNote>}
+      {!plans.data && !plans.error && <Loading />}
+      {plans.data && sellable.length === 0 && (
+        <EmptyState title="No plans for sale" action={<LinkButton href="/plans" variant="primary">Go to plans</LinkButton>}>
+          Create a membership plan or class pack first.
+        </EmptyState>
+      )}
+      {sellable.length > 0 && <SellForm plans={sellable} methods={methods} personId={person.id} onCancel={onClose} onAttempted={onAttempted} onSold={onSold} />}
+    </Modal>
   );
 }
 

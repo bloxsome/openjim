@@ -23,7 +23,9 @@ import {
   type Subscription,
 } from '@/lib/api';
 import { AddMyPaymentMethod, CancelMembershipButton, InvoiceBreakdown, InvoiceStatus, methodLabel, SubscriptionStatus, subscriptionCredits, useTestLabels } from '@/components/billing';
-import { MemberHoldActions, MemberPlanActions, membershipOutlook, StartDay, useFirstCharge } from '@/components/memberships';
+import { MemberHoldActions } from '@/components/membership-holds';
+import { MemberPlanActions } from '@/components/membership-plan-change';
+import { membershipOutlook, StartDay, useFirstCharge } from '@/components/memberships';
 import { CoachPhoto } from '@/components/coach-profile';
 import { MyAppointments } from '@/components/member-appointments';
 import { canCheckIn, classBooking, MemberCheckInButton, opensAtLabel, opensToday } from '@/components/member-checkin';

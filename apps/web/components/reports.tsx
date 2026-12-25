@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { formatRange, formatValue, changeOf, NO_CHANGE, type Bucket, type Column, type Row, type Section, type Tile } from '@/lib/report';
-import { api, failure, type Body } from '@/lib/api';
+import { api, failure } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
 import { Button, Card, Form, LoadError, Loading, Modal, Select, Table, Td, Th } from '@/app/ui';
+import { isOneOf } from './options';
 import { TimeChart } from './time-chart';
 
 const TONES = { good: 'text-green-800', bad: 'text-danger', neutral: 'text-muted' };
@@ -214,8 +215,6 @@ export function PeriodNote({ frame }: { frame: { range: { from: string; to: stri
   );
 }
 
-type Frequency = Body<'/v1/orgs/{orgId}/report-summary', 'put'>['frequency'];
-
 /** Choose to get the main figures by email. Everyone chooses for themselves. */
 export function SummaryEmailButton({ orgId, email }: { orgId: string; email: string }) {
   const [open, setOpen] = useState(false);
@@ -241,7 +240,8 @@ function SummaryEmailDialog({ orgId, email, onClose }: { orgId: string; email: s
           submit="Save"
           onCancel={onClose}
           onSubmit={async (form) => {
-            const frequency = (String(form.get('frequency')) || null) as Frequency;
+            const chosen = String(form.get('frequency'));
+            const frequency = isOneOf(['weekly', 'monthly'], chosen) ? chosen : null;
             const message = failure(await api.PUT('/v1/orgs/{orgId}/report-summary', { params: { path }, body: { frequency } }), 'Could not save this');
             if (message) return message;
             onClose();

@@ -29,7 +29,7 @@ export function ProviderForm<P extends AnyProvider>({
   submit: string;
   savedText: string;
   /** What reaches OpenJim through the webhook address, and what the provider gives in return for it. */
-  webhook: { carries: string; gives: (provider: P) => string; testId: string };
+  webhook: Webhook<P>;
   /** Returns what went wrong. */
   save: (body: { provider: string | null; credentials?: Record<string, string> }) => Promise<string | undefined>;
   /** Shown below the choice. */
@@ -102,60 +102,7 @@ export function ProviderForm<P extends AnyProvider>({
         </Notice>
       )}
       {needsKeys && !blocked && (
-        <fieldset key={`${chosen.id}:${fieldsKey}`} className="max-w-md space-y-3 rounded-md border border-border p-3">
-          <legend className="px-1 text-sm font-medium">{chosen.displayName} keys</legend>
-          {chosen.webhookUrl && (
-            <div>
-              <h4 className="text-sm font-medium">Webhook address</h4>
-              <p className="mt-1 mb-2 text-sm text-muted">
-                {chosen.connected
-                  ? `Must be registered at ${chosen.displayName}, or ${webhook.carries} never reach OpenJim.`
-                  : `First register this address at ${chosen.displayName}, so that ${webhook.carries} reach OpenJim. ${webhook.gives(chosen)}`}
-              </p>
-              <CopyLine value={chosen.webhookUrl} testId={webhook.testId} />
-            </div>
-          )}
-          {askKeys ? (
-            <>
-              <p className="text-sm text-muted">
-                {chosen.connected ? 'The new keys replace the stored ones. ' : `Enter this gym’s own ${chosen.displayName} keys. `}
-                They are stored encrypted and can never be shown again, here or anywhere else: keep your own copy.
-              </p>
-              {chosen.credentialFields.map((field) => (
-                <Field
-                  key={field.key}
-                  label={field.label}
-                  name={`credential.${field.key}`}
-                  type={field.secret ? 'password' : 'text'}
-                  autoComplete="off"
-                  autoCorrect="off"
-                  autoCapitalize="off"
-                  spellCheck={false}
-                  data-1p-ignore
-                  data-lpignore="true"
-                  required
-                  maxLength={500}
-                  hint={field.help}
-                />
-              ))}
-              {chosen.connected && (
-                <Button variant="secondary" small onClick={() => setReplacing(false)}>
-                  Keep the stored keys
-                </Button>
-              )}
-            </>
-          ) : (
-            <>
-              <p className="text-sm">
-                Keys for {chosen.displayName} are stored for this gym. <span className="text-muted">They are encrypted and cannot be shown.</span>
-                {chosen.id !== active && ' Save to switch to it with the stored keys.'}
-              </p>
-              <Button variant="secondary" small onClick={() => setReplacing(true)}>
-                Replace keys
-              </Button>
-            </>
-          )}
-        </fieldset>
+        <ProviderKeys key={`${chosen.id}:${fieldsKey}`} provider={chosen} inUse={chosen.id === active} ask={askKeys} webhook={webhook} onReplace={setReplacing} />
       )}
       {children?.({ id: choice, blocked })}
       {saved && (
@@ -164,5 +111,85 @@ export function ProviderForm<P extends AnyProvider>({
         </p>
       )}
     </Form>
+  );
+}
+
+interface Webhook<P> {
+  carries: string;
+  gives: (provider: P) => string;
+  testId: string;
+}
+
+/** The keys of one provider: where to register the webhook, and either fields for new keys or word that keys are stored. */
+function ProviderKeys<P extends AnyProvider>({
+  provider,
+  inUse,
+  ask,
+  webhook,
+  onReplace,
+}: {
+  provider: P;
+  /** Whether the gym uses this provider now. */
+  inUse: boolean;
+  /** Whether keys are to be typed in, as opposed to the stored ones being kept. */
+  ask: boolean;
+  webhook: Webhook<P>;
+  onReplace: (replacing: boolean) => void;
+}) {
+  return (
+    <fieldset className="max-w-md space-y-3 rounded-md border border-border p-3">
+      <legend className="px-1 text-sm font-medium">{provider.displayName} keys</legend>
+      {provider.webhookUrl && (
+        <div>
+          <h4 className="text-sm font-medium">Webhook address</h4>
+          <p className="mt-1 mb-2 text-sm text-muted">
+            {provider.connected
+              ? `Must be registered at ${provider.displayName}, or ${webhook.carries} never reach OpenJim.`
+              : `First register this address at ${provider.displayName}, so that ${webhook.carries} reach OpenJim. ${webhook.gives(provider)}`}
+          </p>
+          <CopyLine value={provider.webhookUrl} testId={webhook.testId} />
+        </div>
+      )}
+      {ask ? (
+        <>
+          <p className="text-sm text-muted">
+            {provider.connected ? 'The new keys replace the stored ones. ' : `Enter this gym’s own ${provider.displayName} keys. `}
+            They are stored encrypted and can never be shown again, here or anywhere else: keep your own copy.
+          </p>
+          {provider.credentialFields.map((field) => (
+            <Field
+              key={field.key}
+              label={field.label}
+              name={`credential.${field.key}`}
+              type={field.secret ? 'password' : 'text'}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              data-1p-ignore
+              data-lpignore="true"
+              required
+              maxLength={500}
+              hint={field.help}
+            />
+          ))}
+          {provider.connected && (
+            <Button variant="secondary" small onClick={() => onReplace(false)}>
+              Keep the stored keys
+            </Button>
+          )}
+        </>
+      ) : (
+        <>
+          <p className="text-sm">
+            Keys for {provider.displayName} are stored for this gym. <span className="text-muted">They are encrypted and cannot be shown.</span>
+            {!inUse && ' Save to switch to it with the stored keys.'}
+          </p>
+          <Button variant="secondary" small onClick={() => onReplace(true)}>
+            Replace keys
+          </Button>
+        </>
+      )}
+    </fieldset>
   );
 }

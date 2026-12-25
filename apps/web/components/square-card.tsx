@@ -13,6 +13,12 @@ interface SquareSdk {
   payments(applicationId: string, locationId: string): { card(): Promise<SquareCardFields> };
 }
 
+declare global {
+  interface Window {
+    Square?: SquareSdk;
+  }
+}
+
 const isSandbox = (applicationId: string) => applicationId.startsWith('sandbox-');
 
 const scripts = new Map<string, Promise<SquareSdk>>();
@@ -26,7 +32,7 @@ function loadSdk(sandbox: boolean): Promise<SquareSdk> {
     const script = document.createElement('script');
     script.src = src;
     script.onload = () => {
-      const { Square } = window as unknown as { Square?: SquareSdk };
+      const { Square } = window;
       if (Square) resolve(Square);
       else reject(new Error('Square’s script did not start'));
     };
@@ -90,7 +96,7 @@ export function SquareCardForm({
       live = false;
       setFields(undefined);
       target.remove();
-      void card?.destroy().catch(() => undefined);
+      void card?.destroy().catch(() => {});
     };
   }, [applicationId, locationId, attempt]);
 
