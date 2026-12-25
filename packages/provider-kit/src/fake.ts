@@ -59,7 +59,7 @@ interface StoredPayment {
   amount: number;
   currency: string;
   refunded: number;
-  status: 'succeeded' | 'pending';
+  status: 'succeeded' | 'pending' | 'failed';
 }
 
 interface StoredReader extends CardReader {
@@ -96,6 +96,9 @@ export class FakePaymentProvider implements PaymentProvider {
 
   private readonly customers = new Map<string, Set<string>>();
   private readonly payments = new Map<string, StoredPayment>();
+  private readonly refunds = new Map<string, RefundResult>();
+  /** For tests: whether refunds wait for `settleRefund`. */
+  refundsPend = false;
   private readonly readers = new Map<string, StoredReader>();
   /** Payments begun for a reader, and how they ended. */
   private readonly inPerson = new Map<string, { amount: Money; ended?: ChargeResult }>();
@@ -192,8 +195,37 @@ export class FakePaymentProvider implements PaymentProvider {
         return { status: 'failed', message: 'Refund exceeds the refundable amount' } as const;
       }
       payment.refunded += amount.amount;
-      return { status: 'succeeded', providerRefundId: `re_fake_${randomUUID()}`, amount } as const;
+      const providerRefundId = `re_fake_${randomUUID()}`;
+      const refund = { status: this.refundsPend ? 'pending' : 'succeeded', providerRefundId, amount } as const;
+      this.refunds.set(providerRefundId, refund);
+      return refund;
     });
+  }
+
+  async chargeState(_account: ProviderAccountRef, providerPaymentId: string): Promise<ChargeResult> {
+    const payment = this.payments.get(providerPaymentId);
+    if (!payment) throw new Error(`Unknown payment ${providerPaymentId}`);
+    const { status, amount, currency } = payment;
+    if (status === 'failed') return { status, providerPaymentId, reason: 'insufficient_funds', retryable: true };
+    return { status, providerPaymentId, amount: { amount, currency } };
+  }
+
+  async refundState(_account: ProviderAccountRef, providerRefundId: string): Promise<RefundResult> {
+    const refund = this.refunds.get(providerRefundId);
+    if (!refund) throw new Error(`Unknown refund ${providerRefundId}`);
+    return refund;
+  }
+
+  /** Test helper: a pending payment goes through or bounces, and no webhook says so. */
+  settlePayment(providerPaymentId: string, status: 'succeeded' | 'failed'): void {
+    this.payments.get(providerPaymentId)!.status = status;
+  }
+
+  /** Test helper: the same for a pending refund. */
+  settleRefund(providerRefundId: string, status: 'succeeded' | 'failed'): void {
+    const refund = this.refunds.get(providerRefundId)!;
+    if (refund.status === 'failed') return;
+    this.refunds.set(providerRefundId, status === 'failed' ? { status, message: 'The bank sent the refund back' } : { ...refund, status });
   }
 
   async createCheckout(_account: ProviderAccountRef, input: CheckoutInput): Promise<CheckoutSession> {

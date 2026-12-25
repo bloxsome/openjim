@@ -95,6 +95,23 @@ export function describePaymentProviderContract(name: string, makeHarness: () =>
       }
     });
 
+    it('says how a charge and a refund stand, by their ids, and does not make up an answer for an unknown one', async () => {
+      const { h, customer } = await setup();
+      const providerMethodId = await h.attachSucceedingMethod(customer);
+      const input = { idempotencyKey: key(), customer, providerMethodId, amount: { amount: 5000, currency: h.currency }, offSession: true };
+      const charge = await h.provider.charge(h.account, input);
+      if (charge.status === 'failed') throw new Error('the charge was declined');
+      expect(await h.provider.chargeState(h.account, charge.providerPaymentId)).toEqual(charge);
+      await expect(h.provider.chargeState(h.account, 'no_such_payment')).rejects.toThrow();
+      await expect(h.provider.refundState(h.account, 'no_such_refund')).rejects.toThrow();
+      if (charge.status !== 'succeeded') return;
+      const refund = await h.provider.refund(h.account, { idempotencyKey: key(), providerPaymentId: charge.providerPaymentId });
+      if (refund.status === 'failed') throw new Error('the refund was refused');
+      expect(await h.provider.refundState(h.account, refund.providerRefundId)).toEqual(refund);
+      // Giving the money back does not undo that it was paid.
+      expect(await h.provider.chargeState(h.account, charge.providerPaymentId)).toEqual(charge);
+    });
+
     it('never charges twice for the same idempotency key', async () => {
       const { h, customer } = await setup();
       const providerMethodId = await h.attachSucceedingMethod(customer);
