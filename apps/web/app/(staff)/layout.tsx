@@ -6,29 +6,10 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { api, type Me } from '@/lib/api';
 import { ConfirmEmailNotice, endSession } from '@/components/account';
 import { ORG_STORAGE_KEY, StaffContext, type Staff } from '@/lib/session';
-import { Button, ErrorNote, Loading } from '../ui';
+import { destinationsFor, groupsFor, shortcutsFor } from '@/lib/staff-nav';
+import { BottomBar, CommandBar, GroupedNav, SearchButton } from '@/components/staff-nav';
+import { Button, ErrorNote, Loading, Modal } from '../ui';
 import { SourceLink } from '../../components/source-link';
-
-/** Shown to holders of any of `permissions` and, with `coach`, to coaches; with neither, to everybody. */
-const NAV: Array<{ href: string; label: string; permissions?: string[]; coach?: boolean }> = [
-  { href: '/', label: 'Dashboard' },
-  { href: '/front-desk', label: 'Front desk', permissions: ['attendance.manage'] },
-  { href: '/till', label: 'Till', permissions: ['retail.sell'] },
-  { href: '/coaching', label: 'My schedule', coach: true },
-  { href: '/people', label: 'People', permissions: ['people.read'] },
-  { href: '/leads', label: 'Leads', permissions: ['people.read'] },
-  { href: '/schedule', label: 'Schedule' },
-  { href: '/appointments', label: 'Appointments', permissions: ['appointment.manage'], coach: true },
-  { href: '/coaches', label: 'Coaches', permissions: ['coach.manage', 'payroll.read'] },
-  { href: '/workouts', label: 'Workouts' },
-  { href: '/plans', label: 'Plans' },
-  { href: '/billing', label: 'Billing', permissions: ['billing.read'] },
-  { href: '/shop', label: 'Shop', permissions: ['retail.sell'] },
-  { href: '/reports', label: 'Reports', permissions: ['report.read', 'report.money'] },
-  { href: '/waivers', label: 'Waivers' },
-  { href: '/messages', label: 'Messages', permissions: ['message.read'] },
-  { href: '/settings', label: 'Settings' },
-];
 
 export default function StaffLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -38,6 +19,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
   const [leaving, setLeaving] = useState(false);
   const [orgId, setOrgId] = useState<string>();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searching, setSearching] = useState(false);
 
   const loadMe = useCallback(async () => {
     try {
@@ -67,6 +49,17 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => setMenuOpen(false), [pathname]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'k' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      event.preventDefault();
+      // Search does not open on top of another dialog, whose work it would hide.
+      setSearching((open) => (open ? false : document.querySelector('[role=dialog]') === null));
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 
   const membership = me?.memberships.find((m) => m.org.id === orgId) ?? me?.memberships[0];
 
@@ -121,28 +114,11 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
     );
   }
 
-  const items = NAV.filter((item) => (item.coach && staff.membership.coach) || item.permissions?.some(staff.can) || (!item.coach && !item.permissions));
-  const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`));
+  const viewer = { can: staff.can, coach: staff.membership.coach };
+  const groups = groupsFor(viewer);
 
-  // The till needs the width of a tablet for itself, so there the navigation stays behind the menu button.
+  // The till needs the width of a tablet for itself, so there the navigation stays behind the menu button on every screen.
   const roomy = pathname === '/till';
-
-  const nav = (
-    <nav aria-label="Main" className="flex flex-col gap-1">
-      {items.map((item) => (
-        <Link
-          key={item.href}
-          href={item.href}
-          aria-current={isActive(item.href) ? 'page' : undefined}
-          className={`rounded-md px-3 py-2 text-sm font-medium ${
-            isActive(item.href) ? 'bg-brand-soft text-brand-ink' : 'text-text hover:bg-background'
-          }`}
-        >
-          {item.label}
-        </Link>
-      ))}
-    </nav>
-  );
 
   const account = (
     <div className="space-y-3 text-sm">
@@ -186,45 +162,67 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
 
   return (
     <StaffContext.Provider value={staff}>
+      <a
+        href="#main-content"
+        className="sr-only rounded-lg bg-text text-sm font-semibold text-surface focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-3 focus:py-2 focus:outline-2 focus:outline-offset-2 focus:outline-brand-ink"
+      >
+        Skip to content
+      </a>
       <div className={`min-h-screen ${roomy ? '' : 'md:flex'}`}>
-        {/* Phone: top bar with a menu that opens the same navigation. */}
-        <div className={`sticky top-0 z-30 flex items-center justify-between border-b border-border bg-surface px-4 py-3 ${roomy ? '' : 'md:hidden'}`}>
-          <span className="truncate font-semibold">{staff.org.name}</span>
-          <button
-            type="button"
-            aria-expanded={menuOpen}
-            aria-controls="mobile-menu"
-            onClick={() => setMenuOpen((open) => !open)}
-            className="rounded-md border border-border px-3 py-1.5 text-sm font-medium"
-          >
-            {menuOpen ? 'Close' : 'Menu'}
-          </button>
-        </div>
-        {menuOpen && (
-          <div id="mobile-menu" className={`space-y-4 border-b border-border bg-surface px-4 py-4 ${roomy ? '' : 'md:hidden'}`}>
-            {nav}
-            <div className="border-t border-border pt-4">{account}</div>
-          </div>
-        )}
+        {/* Phone: the gym and search on top; the areas are in the bar at the bottom. */}
+        <header className={`sticky top-0 z-30 flex items-center gap-1 border-b border-border bg-surface py-1.5 pr-2 pl-4 ${roomy ? '' : 'md:hidden'}`}>
+          <span className="min-w-0 flex-1 truncate font-semibold">{staff.org.name}</span>
+          <SearchButton compact onClick={() => setSearching(true)} />
+          {roomy && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(true)}
+              className="min-h-11 rounded-lg border border-border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+            >
+              Menu
+            </button>
+          )}
+        </header>
 
-        <aside className={`sticky top-0 hidden h-screen w-56 shrink-0 flex-col justify-between border-r border-border bg-surface p-4 ${roomy ? '' : 'md:flex'}`}>
-          <div className="space-y-6">
-            <div>
-              <p className="text-xs font-medium tracking-wide text-muted uppercase">OpenJim</p>
-              <p className="mt-1 font-semibold break-words">{staff.org.name}</p>
-            </div>
-            {nav}
+        <aside className={`sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-4 border-r border-border bg-surface p-3 ${roomy ? '' : 'md:flex'}`}>
+          <div className="px-2.5 pt-1">
+            <p className="text-xs font-medium tracking-wide text-muted uppercase">OpenJim</p>
+            <p className="mt-1 font-semibold break-words">{staff.org.name}</p>
           </div>
-          {account}
+          <SearchButton onClick={() => setSearching(true)} />
+          <GroupedNav label="Main" groups={groups} pathname={pathname} />
+          <div className="border-t border-border px-2.5 pt-3">{account}</div>
         </aside>
 
-        <main key={staff.orgId} className={`min-w-0 flex-1 px-4 ${roomy ? 'py-4' : 'py-6 sm:px-8 sm:py-8'}`}>
+        <main
+          id="main-content"
+          tabIndex={-1}
+          key={staff.orgId}
+          className={`min-w-0 flex-1 px-4 outline-none ${roomy ? 'py-4' : 'pt-6 pb-24 sm:px-8 sm:pt-8 md:pb-8'}`}
+        >
           <div className={`mx-auto ${roomy ? 'max-w-7xl' : 'max-w-5xl'}`}>
             {me.emailVerified === false && <ConfirmEmailNotice email={me.user.email} onConfirmed={() => void loadMe()} />}
             {children}
           </div>
         </main>
       </div>
+
+      {!roomy && (
+        <div className="md:hidden">
+          <BottomBar areas={shortcutsFor(groups)} pathname={pathname} moreOpen={menuOpen} onMore={() => setMenuOpen(true)} />
+        </div>
+      )}
+      {menuOpen && (
+        <Modal title="All areas" onClose={() => setMenuOpen(false)}>
+          <GroupedNav label="All areas" groups={groups} pathname={pathname} tiles />
+          <div className="mt-3 border-t border-border pt-4">{account}</div>
+        </Modal>
+      )}
+      {searching && (
+        <CommandBar destinations={destinationsFor(viewer)} orgId={staff.orgId} searchPeople={staff.can('people.read')} onClose={() => setSearching(false)} />
+      )}
     </StaffContext.Provider>
   );
 }

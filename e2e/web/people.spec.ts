@@ -24,7 +24,7 @@ test('add a lead, find them, and edit the profile', async ({ owner, gym }) => {
 
   await owner.goto('/people');
   await expect(row(owner, 'Alex Member')).toBeVisible();
-  await owner.getByLabel('Search').fill('robin');
+  await owner.getByRole('searchbox', { name: 'Search' }).fill('robin');
   await expect(row(owner, 'Alex Member')).toHaveCount(0);
   await expect(row(owner, 'Robin Regular')).toBeVisible();
 });
