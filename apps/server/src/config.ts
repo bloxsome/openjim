@@ -10,6 +10,11 @@ const Env = z.object({
   /** Comma-separated origins allowed to send cookie-authenticated writes. */
   WEB_ORIGINS: z.string().default('http://localhost:3000'),
   SESSION_TTL_DAYS: z.coerce.number().int().positive().default(30),
+  /**
+   * Who may set up a gym here. first-gym: whoever comes first, and nobody once there is a gym. open: anyone, for
+   * servers that host gyms of others. Defaults to first-gym in production and open in development.
+   */
+  REGISTRATION: z.enum(['first-gym', 'open']).optional(),
   /** Sign-in and registration attempts allowed per client address per minute. */
   AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(10),
   /**
@@ -67,6 +72,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     role: e.ROLE,
     webOrigins,
     sessionTtlDays: e.SESSION_TTL_DAYS,
+    openRegistration: e.REGISTRATION ? e.REGISTRATION === 'open' : !production,
     authRateLimitPerMinute: e.AUTH_RATE_LIMIT_PER_MINUTE,
     trustProxy: e.TRUST_PROXY === undefined ? false : /^\d+$/.test(e.TRUST_PROXY) ? Number(e.TRUST_PROXY) : e.TRUST_PROXY,
     logLevel: e.LOG_LEVEL,

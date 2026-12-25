@@ -31,6 +31,13 @@ describe('configuration', () => {
     });
   });
 
+  it('lets nobody set up a second gym in production until told to', () => {
+    const open = (env: object) => loadConfig({ DATABASE_URL, ...env }).openRegistration;
+    expect([open({}), open({ REGISTRATION: 'first-gym' })]).toEqual([true, false]);
+    expect([open({ NODE_ENV: 'production' }), open({ NODE_ENV: 'production', REGISTRATION: 'open' })]).toEqual([false, true]);
+    expect(() => open({ REGISTRATION: 'yes' })).toThrow('REGISTRATION');
+  });
+
   it('sends through nobody and allows no marketing in production until told to', () => {
     const NODE_ENV = 'production';
     expect(loadConfig({ DATABASE_URL }).systemSender).toMatchObject({ emailProvider: 'fake-email', smsProvider: 'fake-sms', allowsMarketing: true });

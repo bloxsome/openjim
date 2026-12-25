@@ -256,7 +256,7 @@ describe('password reset', () => {
     }
     const own = new OwnEmail();
     // A production server whose administrator set up no sender.
-    const bare = await startHarness({ sameDatabaseAs: h, messagingProviders: [own], env: { NODE_ENV: 'production', LOG_LEVEL: 'silent' } });
+    const bare = await startHarness({ sameDatabaseAs: h, messagingProviders: [own], env: { NODE_ENV: 'production', REGISTRATION: 'open', LOG_LEVEL: 'silent' } });
     try {
       const [gymA, gymB] = [await registerOwner(bare), await registerOwner(bare)];
       const connect = (orgId: string) => rows("insert into org_messaging_settings (org_id, email_provider, email_from) values ($1, 'own-email', 'hi@gym.example')", [orgId]);

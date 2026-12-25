@@ -12,7 +12,7 @@ Requires Docker.
 docker compose up --build
 ```
 
-Open http://localhost:3000, choose **Set up your gym**, and create an account.
+Open http://localhost:3000, choose **Set up your gym**, and create an account. Do so before others can reach the server: whoever comes first gets it, and after that nobody can set up another gym unless you set `REGISTRATION=open`.
 
 To take payments, send email and texts, or put an enquiry form on your website, follow the [setup guide](docs/setup.md).
 

@@ -9,6 +9,7 @@ import { addMemberWithAccount, registerOwner, startHarness, type Actor, type Har
 
 /** No account needed: signing in itself, and callers that prove who they are in another way. */
 const NO_SESSION = [
+  'GET /v1/auth/registration',
   'POST /v1/auth/register',
   'POST /v1/auth/login',
   // Ends whichever session there is, so there may be none.
