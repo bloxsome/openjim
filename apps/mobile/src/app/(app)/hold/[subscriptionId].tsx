@@ -1,20 +1,21 @@
-import { HOLD_REASONS, type HoldReason } from '@openjim/contracts/memberships';
+import { HOLD_REASON_KEYS, HOLD_REASONS, type HoldReason } from '@openjim/contracts/memberships';
 import { uuid } from 'expo';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { DateField } from '@/components/DateField';
+import { BookingLines } from '@/components/membership/BookingLines';
 import { Segments } from '@/components/Segments';
 import { Button, Card, Choice, Empty, ErrorNotice, Field, Loading, Muted, Screen } from '@/components/ui';
 import { toApiError, unwrap, type BillingSettings, type Subscription } from '@/lib/api';
-import { dateIn, dayIn, dayTimeIn, money, shiftDay } from '@/lib/format';
+import { dateIn, dayIn, money, shiftDay } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
 import { theme } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { useQuery } from '@/lib/useQuery';
 
-const reasons = Object.entries(HOLD_REASONS).map(([id, name]) => ({ id: id as HoldReason, name }));
+const reasons = HOLD_REASON_KEYS.map((id) => ({ id, name: HOLD_REASONS[id] }));
 /** Suggested to begin with; most people are away for about this long. */
 const USUAL_DAYS = 14;
 
@@ -116,12 +117,7 @@ function HoldForm({ sub, settings, onDone }: { sub: Subscription; settings: Bill
       {shown && shown.bookings.length > 0 ? (
         <Card>
           <Text style={styles.label}>{one ? 'You have a booking in this time' : `You have ${shown.bookings.length} bookings in this time`}</Text>
-          {shown.bookings.map((b) => (
-            <Muted key={b.id}>
-              {b.name}, {dayTimeIn(b.startsAt, b.timezone)}
-              {b.waitlisted ? ' (waitlist)' : ''}
-            </Muted>
-          ))}
+          <BookingLines bookings={shown.bookings} />
           <View accessibilityRole="radiogroup" style={styles.choices}>
             <Choice label={one ? 'Cancel it' : 'Cancel them'} selected={bookings === 'cancel'} onPress={() => setBookings('cancel')} />
             <Choice label={one ? 'Keep it' : 'Keep them'} detail="This membership pays for nothing while it is on hold" selected={bookings === 'keep'} onPress={() => setBookings('keep')} />

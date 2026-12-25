@@ -41,7 +41,7 @@ function StaffArea({ gym, userId }: { gym: StaffGym; userId: string }) {
   }, [api, orgId, refreshMe]);
 
   useEffect(() => {
-    void storage.get(LOCATION_KEY).then(setLocationId, () => undefined);
+    void storage.get(LOCATION_KEY).then(setLocationId, () => {});
     void refreshGym();
   }, [refreshGym]);
 
@@ -57,7 +57,7 @@ function StaffArea({ gym, userId }: { gym: StaffGym; userId: string }) {
       location: all.find((l) => l.id === locationId) ?? all[0],
       selectLocation: (id: string) => {
         setLocationId(id);
-        void storage.set(LOCATION_KEY, id).catch(() => undefined);
+        void storage.set(LOCATION_KEY, id).catch(() => {});
       },
       refreshGym,
     };
