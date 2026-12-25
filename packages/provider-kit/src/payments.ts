@@ -332,6 +332,13 @@ export interface PaymentProvider {
 
   charge(account: ProviderAccountRef, input: ChargeInput): Promise<ChargeResult>;
   refund(account: ProviderAccountRef, input: RefundInput): Promise<RefundResult>;
+  /**
+   * How a charge stands now, by the id that `charge` answered with. Bank debits settle days later, and a webhook that
+   * says so can get lost. Throws when the provider does not know the payment: that says nothing about the money.
+   */
+  chargeState(account: ProviderAccountRef, providerPaymentId: string): Promise<ChargeResult>;
+  /** The same for a refund, by the id that `refund` answered with. */
+  refundState(account: ProviderAccountRef, providerRefundId: string): Promise<RefundResult>;
 
   createCheckout(account: ProviderAccountRef, input: CheckoutInput): Promise<CheckoutSession>;
 

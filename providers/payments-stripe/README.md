@@ -100,6 +100,7 @@ first. Live and test mode have separate keys and separate signing secrets.
 | `detachMethod` | `POST /v1/payment_methods/:id/detach` | A method that is unknown or already detached counts as done. |
 | `charge` | `POST /v1/payment_intents` with `confirm=true` | See below. |
 | `refund` | `POST /v1/refunds` by PaymentIntent | A partial refund first reads the PaymentIntent to check the currency. Refusals from Stripe (over-refund, already refunded, unknown payment) come back as `{ status: 'failed' }`. |
+| `chargeState`, `refundState` | `GET /v1/payment_intents/:id`, `GET /v1/refunds/:id` | Asked about what is still pending after a day, in case its webhook was lost. |
 | `createCheckout` | `POST /v1/checkout/sessions`, `mode=payment` | One inline line item named "Payment"; nothing is added to the product catalog. With `saveMethod`, sets `setup_future_usage=off_session` and needs a customer. |
 | `listReaders`, `registerReader` | `GET`, `POST /v1/terminal/readers` | A new reader is put at the account's first Terminal location; which OpenJim location it stands at is kept by OpenJim. |
 | `beginInPersonPayment` | `POST /v1/payment_intents` with `card_present` | In CAD also `interac_present`. Not confirmed, and not on any reader yet. |

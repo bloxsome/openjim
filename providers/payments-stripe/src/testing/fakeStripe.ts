@@ -294,6 +294,11 @@ export class FakeStripe {
     if (path === '/v1/refunds' && method === 'GET') {
       return this.page(path, query, [...account.refunds.values()].filter((r) => !query.payment_intent || r.payment_intent === query.payment_intent));
     }
+    const [, refundId] = /^\/v1\/refunds\/([^/]+)$/.exec(path) ?? [];
+    if (refundId && method === 'GET') {
+      const refund = account.refunds.get(refundId);
+      return refund ? { status: 200, body: refund } : missing('refund', refundId);
+    }
     if (path === '/v1/refunds' && method === 'POST') return this.createRefund(account, form);
     if (path === '/v1/terminal/locations' && method === 'GET') {
       return { status: 200, body: { object: 'list', data: account.locations.slice(0, Number(query.limit ?? 10)), has_more: false, url: path } };

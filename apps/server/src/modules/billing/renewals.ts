@@ -62,6 +62,7 @@ export async function renew(deps: BillingDeps, orgId: string, subscriptionId: st
       periodStart,
       periodEnd,
       sales: [terms.sale],
+      billedFor: `renewal:${sub.id}:${periodStart.toISOString()}`,
     });
     if (!invoice) return []; // Already billed for this period.
     if (next) await markApplied(tx, sub, next.switchId, now);

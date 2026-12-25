@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or } from 'drizz
 import type { Tx } from '../../db/client.js';
 import { appointmentBookings, invoices, paymentMethods, payments, providerCustomers, subscriptions } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
+import { idFrom } from '../../lib/crypto.js';
 import { conflict } from '../../lib/errors.js';
 import type { InvoiceRow, PaymentRow } from './invoices.js';
 import { applySwitch, chargingSwitch, failSwitch, type SwitchRow } from './plan-switches.js';
@@ -24,6 +25,11 @@ import { activateSubscription, emitRenewed, endSubscription, hasEnded, isFirstIn
  * charge or cause a second one: the payment row is still 'pending' with no
  * provider reference, and `reconcile` replays the same key to learn what
  * happened. Refunds follow the same pattern.
+ *
+ * A restored backup knows nothing of the charges made after it. What the
+ * server bills by itself therefore gets an id made from what is billed, and a
+ * payment one made from its key, so that the restored server asks for the same
+ * charge again. The provider answers with the first one.
  */
 
 /**
@@ -37,6 +43,20 @@ export const RETRY_SCHEDULE_DAYS = [3, 5, 7] as const;
 export const RECONCILE_AFTER_MS = 5 * 60_000;
 
 const DAY_MS = 86_400_000;
+
+/** How old a backup may be for its charges, other than renewals, to be looked for at the provider. */
+const BACKUP_DAYS = 30;
+
+/**
+ * When a charge may first have been sent, which is before it was written down here if this database was restored since.
+ * Staff and members see for themselves what they pay for, so it only concerns charges made while nobody is there.
+ */
+function firstSentAt(payment: PaymentRow, invoice: InvoiceRow): Date {
+  if (!payment.offSession) return payment.createdAt;
+  // A renewal is due when its period starts.
+  const due = invoice.periodStart ?? new Date(payment.createdAt.getTime() - BACKUP_DAYS * DAY_MS);
+  return due < payment.createdAt ? due : payment.createdAt;
+}
 
 export const DECLINE_MESSAGES: Record<DeclineReason, string> = {
   insufficient_funds: 'The payment was declined: insufficient funds',
@@ -69,7 +89,7 @@ export const toAttempt = (payment: PaymentRow, invoice: InvoiceRow): Attempt => 
     payment.providerCustomerId && payment.providerMethodId
       ? {
           idempotencyKey: payment.idempotencyKey,
-          firstSentAt: payment.createdAt,
+          firstSentAt: firstSentAt(payment, invoice),
           customer: { providerCustomerId: payment.providerCustomerId },
           providerMethodId: payment.providerMethodId,
           amount: { amount: payment.amount, currency: payment.currency },
@@ -168,16 +188,18 @@ export async function startAttempt(
   // The invoice goes to whoever's method is charged.
   const payerId = ownerId === invoice.personId ? null : ownerId;
   await tx.update(invoices).set({ attemptCount: attempt, payerId, ...(methodChangedBy ? {} : { nextAttemptAt: null }) }).where(eq(invoices.id, invoice.id));
+  const idempotencyKey = `inv_${invoice.id}_a${attempt}`;
   const [payment] = await tx
     .insert(payments)
     .values({
       ...method,
+      id: idFrom(idempotencyKey),
       orgId: invoice.orgId,
       invoiceId: invoice.id,
       status: 'pending',
       amount: invoice.amount,
       currency: invoice.currency,
-      idempotencyKey: `inv_${invoice.id}_a${attempt}`,
+      idempotencyKey,
       offSession,
       methodChangedBy,
     })

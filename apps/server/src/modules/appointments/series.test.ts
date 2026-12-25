@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { FAKE_METHODS } from '@openjim/provider-kit';
 import { describe, expect, it } from 'vitest';
 import { addDays, localDate, localTime, zonedTimeToUtc } from '../../lib/time.js';
+import { backUp } from '../../test/backup.js';
 import { addMemberWithAccount, addStaff, harnessForFile, type Actor } from '../../test/harness.js';
 import { appointmentWorld } from '../../test/appointments.js';
 
@@ -367,6 +368,21 @@ describe('paying for each session', () => {
     ]);
     await h.runJob('appointments.pay', later(40));
     expect(await charges(person.personId)).toHaveLength(2);
+  });
+
+  it('charges a date once even if the server is restored from a backup made before that', async () => {
+    const g = await w.gym();
+    const person = await g.member();
+    await series(g, person.personId, by(await person.card())).made(weekly(8, 2));
+    const taken = () => rows("select p.provider_payment_id as id from payments p join invoices i on i.id = p.invoice_id where i.person_id = $1 and p.status = 'succeeded'", [person.personId]);
+    const restore = await backUp(h);
+    await h.runJob('appointments.pay', later(8));
+    const before = await taken();
+    expect(before).toHaveLength(1);
+    await restore();
+    expect(await taken()).toEqual([]);
+    await h.runJob('appointments.pay', later(8));
+    expect(await taken()).toEqual(before);
   });
 
   it('leaves the date booked and the price owed when the card fails or is gone, and tells the client', async () => {

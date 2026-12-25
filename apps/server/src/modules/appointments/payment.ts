@@ -66,7 +66,7 @@ export async function assertPayable(tx: Tx, type: TypeRow, personId: string, cho
   if (choice.type === 'method' && !(await usableMethod(tx, personId, choice.paymentMethodId, chosenBy))) throw badRequest('Unknown payment method');
 }
 
-const invoiceFor = async (tx: Tx, type: TypeRow, personId: string, unitAmount: number) =>
+const invoiceFor = async (tx: Tx, type: TypeRow, personId: string, unitAmount: number, billedFor?: string) =>
   (await createInvoice(tx, {
     orgId: type.orgId,
     personId,
@@ -76,6 +76,7 @@ const invoiceFor = async (tx: Tx, type: TypeRow, personId: string, unitAmount: n
     periodStart: null,
     periodEnd: null,
     sales: [{ item: { kind: 'appointment' }, description: type.name, quantity: 1, unitAmount, taxRate: await findTaxRate(tx, type.taxRateId) }],
+    ...(billedFor ? { billedFor } : {}),
   }))!;
 
 // Repeating appointments ---------------------------------------------------------
@@ -117,7 +118,7 @@ export async function payPlanned(
 
   const price = await agreedPrice(tx, booking.seriesId!);
   if (!price) return { booking };
-  const invoice = await invoiceFor(tx, type, booking.personId, price);
+  const invoice = await invoiceFor(tx, type, booking.personId, price, `appointment:${booking.id}`);
   // The method may have been removed since, or whoever it belongs to no longer pays for them. The invoice then waits.
   const attempt = booking.payWith === 'method' && booking.paymentMethodId ? await startAttempt(tx, invoice, booking.paymentMethodId, true) : undefined;
   return { booking: await pay({ invoiceId: invoice.id }), attempt };

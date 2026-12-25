@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { Tx } from '../../db/client.js';
 import { invoiceLines, invoices, payments, people, refunds, taxRates } from '../../db/schema.js';
+import { idFrom } from '../../lib/crypto.js';
 import { nameOf, payerOfChild } from '../families/relations.js';
 import { returnedByLine, saleIdOf } from '../retail/returned.js';
 import { taxOn, toPercentage, totalOf } from './tax.js';
@@ -38,6 +39,11 @@ export interface NewInvoice {
   periodStart: Date | null;
   periodEnd: Date | null;
   sales: Sale[];
+  /**
+   * Names what is being billed, for an invoice that the server writes by itself. It gives the invoice its id, so that a
+   * server restored from a backup writes the same one again and does not charge it a second time: see charging.ts.
+   */
+  billedFor?: string;
 }
 
 /** What a sale adds to an invoice. */
@@ -51,7 +57,7 @@ export function priced({ quantity, unitAmount, discount, taxRate }: Pick<Sale, '
  * database refuses an invoice whose total is not the sum of its lines. Returns
  * undefined when the subscription has already been billed for this period.
  */
-export async function createInvoice(tx: Tx, { sales, ...invoice }: NewInvoice): Promise<InvoiceRow | undefined> {
+export async function createInvoice(tx: Tx, { sales, billedFor, ...invoice }: NewInvoice): Promise<InvoiceRow | undefined> {
   const lines = sales.map((sale, index) => {
     const { item, description, quantity, unitAmount, discount, taxRate } = sale;
     return {
@@ -76,9 +82,12 @@ export async function createInvoice(tx: Tx, { sales, ...invoice }: NewInvoice): 
   });
   const sum = (pick: (line: (typeof lines)[number]) => number) => lines.reduce((total, line) => total + pick(line), 0);
   const payerId = invoice.personId && (await payerOfChild(tx, invoice.personId));
+  const ownId = billedFor === undefined ? undefined : idFrom(billedFor);
+  // Something billed once more, after the first invoice for it was called off, is a new debt.
+  const taken = ownId && (await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.id, ownId))).length > 0;
   const [row] = await tx
     .insert(invoices)
-    .values({ ...invoice, payerId, status: 'open', amount: sum((l) => l.amount), taxAmount: sum((l) => l.taxAmount) })
+    .values({ ...invoice, ...(ownId && !taken ? { id: ownId } : {}), payerId, status: 'open', amount: sum((l) => l.amount), taxAmount: sum((l) => l.taxAmount) })
     .onConflictDoNothing({ target: [invoices.subscriptionId, invoices.periodStart] })
     .returning();
   if (row) await tx.insert(invoiceLines).values(lines.map((line) => ({ ...line, invoiceId: row.id })));
