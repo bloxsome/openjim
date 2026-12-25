@@ -1,6 +1,5 @@
 import { workBetween, type Work } from '../coaching/pay.js';
-import { bucketIndex } from './range.js';
-import { column, currenciesOf, CURRENCY, metric, sum, type Figure, type ReportContext, type ReportDefinition } from './report.js';
+import { column, currenciesOf, CURRENCY, metric, overTime, sum, type Figure, type ReportContext, type ReportDefinition } from './report.js';
 
 const work = (ctx: ReportContext): Promise<Work[]> => ctx.once('work', () => workBetween(ctx.tx, ctx.orgId, { startsOn: ctx.range.from, endsOn: ctx.range.to }, ctx.now));
 
@@ -38,17 +37,13 @@ export const coachesReport: ReportDefinition = {
 
   sections: {
     async over_time(ctx) {
-      const at = bucketIndex(ctx.buckets);
       const rows = await work(ctx);
       return {
         title: 'Hours and pay over time',
         note: null,
         chart: { type: 'columns', y: ['coach_hours'] },
         columns: [column('date', 'From', 'date'), CURRENCY, ...TOTALS],
-        rows: currenciesOf(rows).flatMap((currency) => {
-          const own = Map.groupBy(rows.filter((w) => w.currency === currency), (w) => at(w.day));
-          return ctx.buckets.map((b, i) => ({ date: b.from, currency, ...totals(own.get(i) ?? []) }));
-        }),
+        rows: currenciesOf(rows).flatMap((currency) => overTime(ctx, rows.filter((w) => w.currency === currency), (own) => ({ currency, ...totals(own) }))),
       };
     },
 

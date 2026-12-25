@@ -1,7 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { SYSTEM_TEMPLATES } from '../messaging/catalogue.js';
-import { bucketIndex } from './range.js';
-import { column, isoDay, metric, query, ratio, sum, within, type ReportContext, type ReportDefinition } from './report.js';
+import { column, isoDay, metric, overTime, query, ratio, sum, within, type ReportContext, type ReportDefinition } from './report.js';
 
 interface SentMessages {
   day: string;
@@ -52,9 +51,8 @@ function outcome(rows: SentMessages[]) {
   };
 }
 
-const OUTCOME = [
-  metric('messages_sent'), metric('messages_delivered'), metric('delivery_rate'), metric('messages_bounced'), metric('messages_complained'), metric('messages_unsubscribed'),
-];
+const OUTCOME_KEYS = ['messages_sent', 'messages_delivered', 'delivery_rate', 'messages_bounced', 'messages_complained', 'messages_unsubscribed'] as const;
+const OUTCOME = OUTCOME_KEYS.map((key) => metric(key));
 
 const CHANNELS = { email: 'Email', sms: 'Text' } as const;
 
@@ -74,19 +72,17 @@ export const messagesReport: ReportDefinition = {
 
   async figures(ctx) {
     const o = outcome(await sentMessages(ctx));
-    return OUTCOME.map(({ key }) => ({ metric: key as keyof typeof o, value: o[key as keyof typeof o] }));
+    return OUTCOME_KEYS.map((key) => ({ metric: key, value: o[key] }));
   },
 
   sections: {
     async over_time(ctx) {
-      const at = bucketIndex(ctx.buckets);
-      const own = Map.groupBy(await sentMessages(ctx), (m) => at(m.day));
       return {
         title: 'Messages over time',
         note: null,
         chart: { type: 'columns', y: ['messages_sent'] },
         columns: [column('date', 'From', 'date'), ...OUTCOME],
-        rows: ctx.buckets.map((b, i) => ({ date: b.from, ...outcome(own.get(i) ?? []) })),
+        rows: overTime(ctx, await sentMessages(ctx), outcome),
       };
     },
 

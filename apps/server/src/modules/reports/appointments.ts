@@ -1,6 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bucketIndex } from './range.js';
-import { atLocations, column, metric, query, ratio, sum, type ReportContext, type ReportDefinition } from './report.js';
+import { atLocations, column, metric, overTime, query, ratio, sum, type ReportContext, type ReportDefinition } from './report.js';
 
 interface BookedPlaces {
   day: string;
@@ -42,9 +41,10 @@ function outcome(rows: BookedPlaces[]) {
   };
 }
 
-const OUTCOME = [
-  metric('appointments_booked'), metric('appointments_completed'), metric('appointments_late'), metric('appointments_missed'), metric('appointments_missed_rate'), metric('appointments_unmarked'),
-];
+const OUTCOME_KEYS = [
+  'appointments_booked', 'appointments_completed', 'appointments_late', 'appointments_missed', 'appointments_missed_rate', 'appointments_unmarked',
+] as const;
+const OUTCOME = OUTCOME_KEYS.map((key) => metric(key));
 
 const ranked = (rows: BookedPlaces[], id: (r: BookedPlaces) => string, name: (r: BookedPlaces) => string) =>
   [...Map.groupBy(rows, id).values()]
@@ -56,19 +56,17 @@ export const appointmentsReport: ReportDefinition = {
 
   async figures(ctx) {
     const o = outcome(await places(ctx));
-    return OUTCOME.map(({ key }) => ({ metric: key as keyof typeof o, value: o[key as keyof typeof o] }));
+    return OUTCOME_KEYS.map((key) => ({ metric: key, value: o[key] }));
   },
 
   sections: {
     async over_time(ctx) {
-      const at = bucketIndex(ctx.buckets);
-      const own = Map.groupBy(await places(ctx), (r) => at(r.day));
       return {
         title: 'Appointments over time',
         note: null,
         chart: { type: 'columns', y: ['appointments_booked'] },
         columns: [column('date', 'From', 'date'), ...OUTCOME],
-        rows: ctx.buckets.map((b, i) => ({ date: b.from, ...outcome(own.get(i) ?? []) })),
+        rows: overTime(ctx, await places(ctx), outcome),
       };
     },
 

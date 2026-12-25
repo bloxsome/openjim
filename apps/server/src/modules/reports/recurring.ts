@@ -4,7 +4,7 @@ import { loadHolds, loadSpans, runsOn, stintsOf, type HeldDays, type Span } from
 import { isoDay, query, type ReportContext } from './report.js';
 
 /** What a price per billing period is worth per month, in whole minor units, so that sums of memberships are exact. */
-export function perMonth(amount: number, unit: Span['intervalUnit'], count: number): number {
+function perMonth(amount: number, unit: Span['intervalUnit'], count: number): number {
   const months = { week: 12 / 52, month: 1, year: 12 }[unit] * count;
   return Math.round(amount / months);
 }
@@ -72,10 +72,12 @@ export interface RecurringChange {
 export function changesOf(spans: Span[], prices: Map<string, PriceChange[]>, holds: Map<string, HeldDays[]>): RecurringChange[] {
   const changes: RecurringChange[] = [];
   for (const own of Map.groupBy(spans, (s) => s.personId).values()) {
-    const byDay = new Map<string, number>();
+    const byDay = new Map<string, { day: string; currency: string; amount: number }>();
     const add = (day: string, currency: string, amount: number) => {
       const key = `${day} ${currency}`;
-      byDay.set(key, (byDay.get(key) ?? 0) + amount);
+      const found = byDay.get(key);
+      if (found) found.amount += amount;
+      else byDay.set(key, { day, currency, amount });
     };
     for (const span of own) {
       if (span.end !== null && span.end <= span.start) continue;
@@ -98,9 +100,8 @@ export function changesOf(spans: Span[], prices: Map<string, PriceChange[]>, hol
     const stints = stintsOf(own);
     const starts = new Map(stints.map((s) => [s.start, s.first]));
     const ends = new Set(stints.map((s) => s.end));
-    for (const [key, amount] of byDay) {
+    for (const { day, currency, amount } of byDay.values()) {
       if (amount === 0) continue;
-      const [day, currency] = key.split(' ') as [string, string];
       const first = starts.get(day);
       const kind = first !== undefined ? (first ? 'mrr_new' : 'mrr_returned') : ends.has(day) ? 'mrr_churned' : amount > 0 ? 'mrr_expansion' : 'mrr_contraction';
       changes.push({ day, currency, kind, amount });

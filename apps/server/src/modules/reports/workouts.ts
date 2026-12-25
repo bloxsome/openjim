@@ -1,6 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bucketIndex } from './range.js';
-import { column, metric, query, ratio, sum, atLocations, type ReportContext, type ReportDefinition } from './report.js';
+import { column, metric, overTime, query, ratio, sum, atLocations, type ReportContext, type ReportDefinition } from './report.js';
 
 interface WorkoutDay {
   day: string;
@@ -36,13 +35,13 @@ interface Logging {
 
 const logging = (ctx: ReportContext): Promise<Logging> =>
   ctx.once('logging', async () => {
-    const rows = await query<WorkoutDay & { day: string | null }>(
+    const rows = await query<WorkoutDay | (Omit<WorkoutDay, 'day'> & { day: null })>(
       ctx.tx,
       sql`select to_char(date, 'YYYY-MM-DD') as day, count(*)::int as visits, (count(*) filter (where logged))::int as logged
         from (${attendees(ctx)}) a group by grouping sets ((date), (person_id))`,
     );
     const people = rows.filter((r) => r.day === null);
-    return { days: rows.filter((r) => r.day !== null), came: people.length, logged: people.filter((p) => p.logged > 0).length };
+    return { days: rows.filter((r): r is WorkoutDay => r.day !== null), came: people.length, logged: people.filter((p) => p.logged > 0).length };
   });
 
 export const workoutsReport: ReportDefinition = {
@@ -62,18 +61,15 @@ export const workoutsReport: ReportDefinition = {
 
   sections: {
     async over_time(ctx) {
-      const at = bucketIndex(ctx.buckets);
-      const days = Map.groupBy((await logging(ctx)).days, (d) => at(d.day));
       return {
         title: 'Logging over time',
         note: null,
         chart: { type: 'line', y: ['logging_rate'] },
         columns: [column('date', 'From', 'date'), metric('workout_visits'), metric('workouts_logged'), metric('logging_rate')],
-        rows: ctx.buckets.map((b, i) => {
-          const own = days.get(i) ?? [];
+        rows: overTime(ctx, (await logging(ctx)).days, (own) => {
           const visits = sum(own, (d) => d.visits);
           const logged = sum(own, (d) => d.logged);
-          return { date: b.from, workout_visits: visits, workouts_logged: logged, logging_rate: ratio(logged, visits) };
+          return { workout_visits: visits, workouts_logged: logged, logging_rate: ratio(logged, visits) };
         }),
       };
     },

@@ -3,7 +3,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
 import { addDays, localDate, zonedTimeToUtc } from '../../lib/time.js';
-import { bucketsOf, previousRange, type Bucket, type DateRange } from './range.js';
+import { bucketIndex, bucketsOf, previousRange, type Bucket, type DateRange } from './range.js';
 
 export type Tile = z.infer<typeof api.ReportTile>;
 export type Section = z.infer<typeof api.ReportSection>;
@@ -81,17 +81,25 @@ export const currenciesOf = (rows: Array<{ currency: string }>): string[] => [..
 /** Null instead of a made-up number when there is nothing to divide by. */
 export const ratio = (part: number, whole: number): number | null => (whole === 0 ? null : part / whole);
 
+/** A row for each bucket of the range, worked out from what happened on its days. */
+export function overTime<T extends { day: string }>(ctx: Pick<ReportContext, 'buckets'>, days: T[], totals: (own: T[]) => Row): Row[] {
+  const at = bucketIndex(ctx.buckets);
+  const own = Map.groupBy(days, (d) => at(d.day));
+  return ctx.buckets.map((b, i) => ({ date: b.from, ...totals(own.get(i) ?? []) }));
+}
+
+const sameFigure = (a: Figure, b: Figure) => a.metric === b.metric && a.currency === b.currency;
+
 /** Tiles with the figures of the period before next to them. */
 export async function tilesOf(report: ReportDefinition, ctx: ReportContext, only?: MetricKey[]): Promise<Tile[]> {
   const pick = (figures: Figure[]) => figures.filter((f) => !only || only.includes(f.metric));
   const current = pick(await report.figures(ctx));
   const before = pick(await report.figures(contextBefore(ctx)));
-  const same = (a: Figure, b: Figure) => a.metric === b.metric && a.currency === b.currency;
   // A currency taken in the period before and no longer is still worth a line.
-  const gone = before.filter((b) => !b.now && !current.some((c) => same(b, c))).map((b) => ({ ...b, value: 0 }));
+  const gone = before.filter((b) => !b.now && !current.some((c) => sameFigure(b, c))).map((b) => ({ ...b, value: 0 }));
   return [...current, ...gone].map((figure) => {
     const { label, definition, unit, better } = METRICS[figure.metric];
-    const earlier = before.find((b) => same(b, figure));
+    const earlier = before.find((b) => sameFigure(b, figure));
     // Money in a currency that was not in use before was zero, not unknown.
     const previous = figure.now ? null : (earlier?.value ?? (figure.currency && !earlier ? 0 : null));
     return { metric: figure.metric, label, definition, unit, better: better ?? null, currency: figure.currency ?? null, value: figure.value, previous };
