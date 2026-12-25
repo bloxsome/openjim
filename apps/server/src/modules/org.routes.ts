@@ -33,6 +33,11 @@ export async function loadAssignableRole(db: Database, ctx: OrgContext, roleId: 
   return role;
 }
 
+/** Nobody may demote or take off the staff a colleague who can do more than they can, whether directly or by changing their role. */
+function assertHoldsAll(ctx: OrgContext, permissions: string[], message: string): void {
+  if (!ctx.isOwner && !permissions.every((p) => ctx.permissions.has(p))) throw forbidden(message);
+}
+
 /**
  * Withdraw the open invites of these people that they could not send any more. Whoever sends an invite is shown its
  * link, so it would let them back in with another address.
@@ -50,14 +55,15 @@ async function withdrawInvites(tx: Tx, senders: SQL): Promise<void> {
   );
 }
 
-/** Lock someone's place on the staff to change or end it. An owner's only by an owner, and never the last one's. */
+/** Lock someone's place on the staff to change or end it. Only by who can do all they can. An owner's only by an owner, and never the last one's. */
 async function lockStaffMember(tx: Tx, ctx: OrgContext, userId: string, { staysOwner = false } = {}): Promise<void> {
   const [current] = await tx
-    .select({ isOwner: roles.isOwner })
+    .select({ isOwner: roles.isOwner, permissions: roles.permissions })
     .from(orgMembers)
     .innerJoin(roles, eq(roles.id, orgMembers.roleId))
     .where(eq(orgMembers.userId, userId));
   if (!current) throw notFound('Member not found');
+  assertHoldsAll(ctx, current.permissions, 'You cannot change or remove someone who has permissions you do not hold');
   if (!current.isOwner || staysOwner) return;
   if (!ctx.isOwner) throw forbidden('Only an owner can change an owner');
   // All owner rows are locked so that two owners who do this to each other at once cannot both pass the check.
@@ -221,6 +227,7 @@ export const orgRoutes =
         schema: {
           tags: ['roles'],
           summary: 'Rename a role or change its permissions',
+          description: 'Only by someone who holds every permission the role has now, and every one it is to have.',
           params: OrgParams.extend({ roleId: z.uuid() }),
           body: api.UpdateRoleBody,
           response: { 200: api.Role, 409: api.ErrorResponse, ...errors },
@@ -235,7 +242,7 @@ export const orgRoutes =
             const [current] = await tx.select().from(roles).where(eq(roles.id, req.params.roleId)).for('update');
             if (!current) throw notFound('Role not found');
             if (current.isOwner) throw forbidden('The owner role cannot be changed');
-            // Removing permissions is always allowed; the ones kept or added must be grantable.
+            assertHoldsAll(ctx, current.permissions, 'You cannot change a role that has permissions you do not hold');
             const [role] = await tx
               .update(roles)
               .set({ name: req.body.name ?? current.name, permissions: permissions ?? current.permissions })
@@ -304,6 +311,7 @@ export const orgRoutes =
         schema: {
           tags: ['members'],
           summary: "Change a person's role",
+          description: 'Only by someone who holds every permission the person has now, and every one the new role grants.',
           params: OrgParams.extend({ userId: z.uuid() }),
           body: api.ChangeMemberRoleBody,
           response: { 200: api.OrgMember, 409: api.ErrorResponse, ...errors },
@@ -332,7 +340,7 @@ export const orgRoutes =
           tags: ['members'],
           summary: 'Take someone off the staff',
           description:
-            'They lose access to this gym at once, and invites they sent stop working. What they did stays, as do their account and their own membership. ' +
+            'Only by someone who holds every permission the person has. They lose access to this gym at once, and invites they sent stop working. What they did stays, as do their account and their own membership. ' +
             'A coach’s upcoming classes stay on the schedule, marked as needing a coach; so do their appointments, until someone moves or cancels them. Their leads have no owner.',
           params: OrgParams.extend({ userId: z.uuid() }),
           response: { 204: z.null(), 409: api.ErrorResponse, ...errors },

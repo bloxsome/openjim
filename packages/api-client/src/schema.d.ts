@@ -1254,7 +1254,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Rename a role or change its permissions */
+        /**
+         * Rename a role or change its permissions
+         * @description Only by someone who holds every permission the role has now, and every one it is to have.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -1425,7 +1428,7 @@ export interface paths {
         post?: never;
         /**
          * Take someone off the staff
-         * @description They lose access to this gym at once, and invites they sent stop working. What they did stays, as do their account and their own membership. A coach’s upcoming classes stay on the schedule, marked as needing a coach; so do their appointments, until someone moves or cancels them. Their leads have no owner.
+         * @description Only by someone who holds every permission the person has. They lose access to this gym at once, and invites they sent stop working. What they did stays, as do their account and their own membership. A coach’s upcoming classes stay on the schedule, marked as needing a coach; so do their appointments, until someone moves or cancels them. Their leads have no owner.
          */
         delete: {
             parameters: {
@@ -1494,7 +1497,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Change a person's role */
+        /**
+         * Change a person's role
+         * @description Only by someone who holds every permission the person has now, and every one the new role grants.
+         */
         patch: {
             parameters: {
                 query?: never;
