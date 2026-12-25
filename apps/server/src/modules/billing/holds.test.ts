@@ -294,7 +294,7 @@ describe('appointments during a hold', () => {
   /** Someone with sessions included in their membership: one tomorrow, too late to cancel at no cost, one in good time, and one after the hold. */
   async function booked() {
     const w = appointmentWorld(h);
-    const g = await w.gym({ priceAmount: null, cancelCutoffHours: 48, lateCancelFeeAmount: 1500, lateCancelForfeits: true });
+    const g = await w.gym({ priceAmount: null, cancelCutoffMinutes: 48 * 60, lateCancelFeeAmount: 1500, lateCancelForfeits: true });
     await w.ok(g.owner, 'PATCH', '/billing-settings', { memberHolds: 'start' });
     const member = await g.member();
     const id = await g.sell(member.personId, null, [g.pt.id], { classCredits: 8 });
