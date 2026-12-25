@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, expectNoSidewaysScroll, test } from '../support/test.ts';
 import { expectSent } from '../support/outbox.ts';
 import { newEmail } from '../support/gym.ts';
-import { clockTime, inDays, inMinutes, nextTime, wallClock, ZONE } from '../support/time.ts';
+import { clockTime, dayAt, inDays, inMinutes, nextTime, wallClock, ZONE } from '../support/time.ts';
 import { dialog, item } from '../support/web.ts';
 
 /** Where the calendar shows a time, in a column that starts at seven. */
@@ -67,7 +67,7 @@ test('staff draw an appointment on a coach’s week, beside the classes, and dra
   await gym.addPerson('Alex', 'Client');
   const day = wallClock(inDays(7)).date;
   const later = wallClock(inDays(8)).date;
-  await gym.addClass(locationId, 'Noon class', new Date(Math.floor(inDays(7).getTime() / 3_600_000) * 3_600_000), 8, kim.userId);
+  await gym.addClass(locationId, 'Noon class', dayAt(7, '12:00'), 8, kim.userId);
 
   await owner.goto('/appointments');
   await owner.getByRole('button', { name: 'Next week' }).click();
@@ -198,8 +198,7 @@ test('appointments with a coach who has left are listed until they are moved to 
   await gym.addCoach('Lee Coach', locationId);
   const type = await gym.addAppointmentType();
   const alex = await gym.addPerson('Alex', 'Client');
-  const startsAt = new Date(Math.floor(inDays(3).getTime() / 86_400_000) * 86_400_000 + 17 * 3_600_000);
-  await gym.bookAppointment({ personId: alex.id, typeId: type.id, coachUserId: kim.userId, locationId, startsAt });
+  await gym.bookAppointment({ personId: alex.id, typeId: type.id, coachUserId: kim.userId, locationId, startsAt: dayAt(3, '10:00') });
   await gym.removeStaff(kim.userId);
 
   await owner.goto('/appointments');
