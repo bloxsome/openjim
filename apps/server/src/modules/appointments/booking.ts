@@ -46,6 +46,8 @@ const alreadyIn = () => new HttpError(409, 'already_booked', 'Already booked int
 
 /** Members change their own bookings only. */
 export type Actor = { kind: 'client'; personId: string; userId: string | null } | { kind: 'staff'; userId: string };
+/** Whoever moves a booking, with what staff may set aside. */
+export type Mover = Actor & BookedBy;
 const personOf = (actor: Actor) => (actor.kind === 'client' ? actor.personId : undefined);
 
 export async function liveBooking(tx: Tx, appointmentId: string, personId: string): Promise<BookingRow | undefined> {
@@ -116,7 +118,7 @@ export async function bookAppointment(tx: Tx, input: NewBooking, now: Date): Pro
   if (shared && shared.seatsLeft <= 0) throw slotTaken();
   // Joining others keeps the notice and horizon that apply to clients.
   if (!shared || input.by.kind === 'client') await assertFree(tx, type, place, input.by, { now });
-  const { paidBy, attempt } = await payFor(tx, type, input.personId, input.payment, place, now, input.chosenBy);
+  const { paidBy, attempt } = await payFor(tx, type, input, now);
   const appointment = shared?.appointment ?? (await insertAppointment(tx, type, place));
 
   const [booking] = await tx
@@ -175,11 +177,11 @@ export const samePlace = (a: Place, b: Place) => a.startsAt.getTime() === b.star
  * expired by then) is its credit returned and another one taken, all in this
  * transaction, so no credit is lost or held twice. Members can do this until the cutoff.
  */
-export async function rescheduleBooking(tx: Tx, bookingId: string, place: Place, actor: Actor, by: BookedBy, now: Date): Promise<void> {
-  const { appointment, booking, type } = await lockBooking(tx, bookingId, personOf(actor), [place.coachUserId]);
+export async function rescheduleBooking(tx: Tx, bookingId: string, place: Place, by: Mover, now: Date): Promise<void> {
+  const { appointment, booking, type } = await lockBooking(tx, bookingId, personOf(by), [place.coachUserId]);
   assertChangeable(booking);
   if (samePlace(appointment, place)) return;
-  if (actor.kind === 'client' && now > cutoffOf(type, appointment.startsAt)) {
+  if (by.kind === 'client' && now > cutoffOf(type, appointment.startsAt)) {
     throw new HttpError(409, 'too_late', 'It is too late to move this appointment online. Cancel it, or ask the gym');
   }
   const alone = !(await othersIn(tx, appointment.id, booking.id)).length;
@@ -193,12 +195,12 @@ export async function rescheduleBooking(tx: Tx, bookingId: string, place: Place,
     const visit = visitOf({ typeId: type.id, ...place });
     if (!(await stillPays(tx, booking.personId, { subscriptionId: booking.subscriptionId, creditHeld: booking.creditHeld }, visit))) {
       await giveBack(tx, booking);
-      const { paidBy } = await payFor(tx, type, booking.personId, { type: 'plan' }, place, now);
+      const { paidBy } = await payFor(tx, type, { personId: booking.personId, payment: { type: 'plan' }, ...place }, now);
       await tx.update(appointmentBookings).set({ subscriptionId: paidBy.subscriptionId, creditHeld: paidBy.creditHeld }).where(eq(appointmentBookings.id, booking.id));
     }
   }
 
-  await putElsewhere(tx, { appointment, booking, type }, place, { alone, into: shared?.appointment, byUserId: actor.userId });
+  await putElsewhere(tx, { appointment, booking, type }, place, { alone, into: shared?.appointment, byUserId: by.userId });
 }
 
 export interface LockedBooking {
@@ -221,10 +223,10 @@ export async function putElsewhere(
     await tx.update(appointmentBookings).set({ appointmentId: target.id }).where(eq(appointmentBookings.id, booking.id));
     await removeIfEmpty(tx, appointment.id);
   }
-  await emitMoved(tx, appointment, target, booking, byUserId, seriesId);
+  await emitMoved(tx, { from: appointment, to: target }, booking, { byUserId, seriesId });
 }
 
-const emitMoved = (tx: Tx, from: AppointmentRow, to: AppointmentRow, booking: BookingRow, byUserId: string | null, seriesId?: string) =>
+const emitMoved = (tx: Tx, { from, to }: { from: AppointmentRow; to: AppointmentRow }, booking: BookingRow, { byUserId, seriesId }: { byUserId: string | null; seriesId?: string | undefined }) =>
   emit(tx, booking.orgId, 'appointment.rescheduled', {
     bookingId: booking.id,
     appointmentId: to.id,
@@ -238,10 +240,19 @@ const emitMoved = (tx: Tx, from: AppointmentRow, to: AppointmentRow, booking: Bo
   });
 
 /** Staff move a whole appointment, with everyone in it. */
-export async function moveAppointment(tx: Tx, appointmentId: string, place: Place, byUserId: string, override: boolean, now: Date): Promise<void> {
+export async function moveAppointment(tx: Tx, appointmentId: string, place: Place, { byUserId, override }: { byUserId: string; override: boolean }, now: Date): Promise<void> {
   const appointment = await lockAppointment(tx, appointmentId, [place.coachUserId]);
   if (appointment.status === 'canceled') throw conflict('This appointment has been canceled');
   if (samePlace(appointment, place)) return;
+  const bookings = await lockChangeable(tx, appointmentId);
+  const type = asBooked(await getType(tx, appointment.typeId), appointment);
+  await assertFree(tx, type, place, { kind: 'staff', override }, { now, moving: appointment.id });
+  const moved = await relocate(tx, appointment, place);
+  for (const booking of bookings) await emitMoved(tx, { from: appointment, to: moved }, booking, { byUserId });
+}
+
+/** Lock everyone's place in an appointment, refusing if one of them cannot be changed now. */
+async function lockChangeable(tx: Tx, appointmentId: string): Promise<BookingRow[]> {
   const bookings = await tx
     .select()
     .from(appointmentBookings)
@@ -249,10 +260,7 @@ export async function moveAppointment(tx: Tx, appointmentId: string, place: Plac
     .orderBy(appointmentBookings.id)
     .for('update');
   for (const booking of bookings) assertChangeable(booking);
-  const type = asBooked(await getType(tx, appointment.typeId), appointment);
-  await assertFree(tx, type, place, { kind: 'staff', override }, { now, moving: appointment.id });
-  const moved = await relocate(tx, appointment, place);
-  for (const booking of bookings) await emitMoved(tx, appointment, moved, booking, byUserId);
+  return bookings;
 }
 
 /**
@@ -265,16 +273,14 @@ export async function cancelBooking(tx: Tx, bookingId: string, actor: Actor, opt
   if (booking.status === 'canceled') return {};
   assertChangeable(booking);
   if (actor.kind === 'client' && appointment.startsAt <= now) throw new HttpError(409, 'session_started', 'This appointment has already started');
-  return cancelLocked(tx, { appointment, booking, type }, actor.userId, opts.applyPolicy && now > cutoffOf(type, appointment.startsAt), now);
+  return cancelLocked(tx, { appointment, booking, type }, { byUserId: actor.userId, late: opts.applyPolicy && now > cutoffOf(type, appointment.startsAt) }, now);
 }
 
 export async function cancelLocked(
   tx: Tx,
   { appointment, booking: found, type }: LockedBooking,
-  byUserId: string | null,
-  late: boolean,
+  { byUserId, late, seriesId }: { byUserId: string | null; late: boolean; seriesId?: string },
   now: Date,
-  seriesId?: string,
 ): Promise<AfterCommit> {
   const lost = late && type.lateCancelForfeits;
   const { booking, attempt } = lost ? await payPlanned(tx, type, appointment, found, { now, settle: true }) : { booking: found };
@@ -306,15 +312,9 @@ export async function cancelAppointment(tx: Tx, appointmentId: string, byUserId:
   const appointment = await lockAppointment(tx, appointmentId);
   if (appointment.status === 'canceled') return {};
   const type = await getType(tx, appointment.typeId);
-  const bookings = await tx
-    .select()
-    .from(appointmentBookings)
-    .where(and(eq(appointmentBookings.appointmentId, appointmentId), ne(appointmentBookings.status, 'canceled')))
-    .orderBy(appointmentBookings.id)
-    .for('update');
-  for (const booking of bookings) assertChangeable(booking);
+  const bookings = await lockChangeable(tx, appointmentId);
   const refundOf: string[] = [];
-  for (const booking of bookings) refundOf.push(...((await cancelLocked(tx, { appointment, booking, type }, byUserId, false, now)).refundOf ?? []));
+  for (const booking of bookings) refundOf.push(...((await cancelLocked(tx, { appointment, booking, type }, { byUserId, late: false }, now)).refundOf ?? []));
   return { refundOf };
 }
 

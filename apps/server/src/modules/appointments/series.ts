@@ -37,7 +37,7 @@ const MAX_DAYS_AHEAD = 366;
 const TOO_MANY = `A repeating appointment can go on for a year at most, with up to ${api.MAX_SERIES_DATES} dates`;
 
 /** The dates of a repetition: the same weekday every so many weeks. */
-export function repetition({ startsOn, time, everyWeeks, end }: Extract<z.infer<typeof api.PreviewSeriesBody>['when'], { startsOn: string }>): LocalTime[] {
+function repetition({ startsOn, time, everyWeeks, end }: Extract<z.infer<typeof api.PreviewSeriesBody>['when'], { startsOn: string }>): LocalTime[] {
   if ('until' in end && end.until < startsOn) throw badRequest('Choose a last date after the first one');
   const count = 'times' in end ? end.times : Math.floor(daysBetween(startsOn, end.until) / (7 * everyWeeks)) + 1;
   if (count > api.MAX_SERIES_DATES) throw badRequest(TOO_MANY);
@@ -74,11 +74,13 @@ interface Looked extends Wanted {
 }
 
 type Where = Omit<Place, 'startsAt'>;
+/** With the person the dates are for. */
+type Whose = Where & { personId: string };
 
 const staying = ({ moving, startsAt }: Wanted, where: Where) => moving !== undefined && samePlace(moving.appointment, { ...where, startsAt });
 
 /** Look at each date, soonest first, as it stands now. */
-async function look(tx: Tx, where: Where, personId: string, type: TypeRow, dates: Array<LocalTime & { moving?: Moving }>, now: Date): Promise<{ zone: string; found: Looked[] }> {
+async function look(tx: Tx, where: Whose, type: TypeRow, dates: Array<LocalTime & { moving?: Moving }>, now: Date): Promise<{ zone: string; found: Looked[] }> {
   const { timezone: zone } = await assertLocation(tx, where.locationId);
   if (dates.some((d) => daysBetween(localDate(now, zone), d.date) > MAX_DAYS_AHEAD)) throw badRequest(TOO_MANY);
   const wanted: Wanted[] = dates
@@ -97,7 +99,7 @@ async function look(tx: Tx, where: Where, personId: string, type: TypeRow, dates
     if (!staying(x, where)) {
       const shared = type.capacity > 1 ? await findShared(tx, type, { ...where, startsAt: x.startsAt }) : undefined;
       if (shared && !leaving.has(shared.appointment.id)) {
-        const own = await liveBooking(tx, shared.appointment.id, personId);
+        const own = await liveBooking(tx, shared.appointment.id, where.personId);
         const leaves = own !== undefined && moving.some((m) => m.booking.id === own.id);
         if (own && !leaves) problems.push({ message: 'Already booked into this appointment', canAccept: false });
         else if (shared.seatsLeft + Number(leaves) <= 0) problems.push({ message: 'This appointment is full', canAccept: false });
@@ -114,8 +116,8 @@ async function look(tx: Tx, where: Where, personId: string, type: TypeRow, dates
 }
 
 /** Add what would pay for each date with a plan. A plan that has yet to renew is no problem; one that will not reach is. */
-async function lookAtPlans(tx: Tx, where: Where, personId: string, found: Looked[], lock: boolean): Promise<void> {
-  const ahead = await outlook(tx, personId, found.map((f) => visitOf({ typeId: f.type.id, startsAt: f.startsAt, locationId: where.locationId })), lock);
+async function lookAtPlans(tx: Tx, where: Whose, found: Looked[], lock: boolean): Promise<void> {
+  const ahead = await outlook(tx, where.personId, found.map((f) => visitOf({ typeId: f.type.id, startsAt: f.startsAt, locationId: where.locationId })), lock);
   for (const [i, f] of found.entries()) {
     const o = (f.outlook = ahead[i]!);
     if ('problem' in o) f.problems.push({ message: o.problem, canAccept: true });
@@ -142,13 +144,14 @@ const acceptedBy =
   (f: Looked): string[] =>
     dates.find((d) => d.date === f.date && d.time === f.time)?.accept ?? [];
 
-const shown = (f: Looked, zone: string) => ({
+const shown = (f: Looked, zone: string, payment: string | null) => ({
   date: f.date,
   time: f.time,
   startsAt: f.startsAt.toISOString(),
   endsAt: timesOf(f.type, f.startsAt).endsAt.toISOString(),
   note: clockNote(f.startsAt, f.time, zone),
   problems: f.problems,
+  payment,
 });
 
 // Booking --------------------------------------------------------------------------
@@ -167,32 +170,32 @@ async function bookable(tx: Tx, input: SeriesFor): Promise<TypeRow> {
   return type;
 }
 
-function paymentWords(payment: PaymentChoice, { type, startsAt, outlook: o }: Looked, now: Date, zone: string): string | null {
-  if (payment.type === 'plan') {
+function paymentWords(choice: PaymentChoice, { type, startsAt, outlook: o }: Looked, now: Date, zone: string): string | null {
+  if (choice.type === 'plan') {
     if (!o || 'problem' in o) return null;
     if ('renewing' in o) return `${o.renewing}, once it has renewed`;
     return o.entitlement.usesCredit ? `One credit from ${o.entitlement.planName}` : `Covered by ${o.entitlement.planName}`;
   }
-  if (payment.type === 'free' || type.priceAmount === 0) return 'Free';
-  if (payment.type === 'manual') return 'Already paid';
-  if (payment.type === 'later') return 'To be paid at the gym';
+  if (choice.type === 'free' || type.priceAmount === 0) return 'Free';
+  if (choice.type === 'manual') return 'Already paid';
+  if (choice.type === 'later') return 'To be paid at the gym';
   const at = chargeAt(type, startsAt);
   return at <= now ? 'Charged now' : `Charged on ${formatDay(at, zone)}`;
 }
 
 export async function previewSeries(tx: Tx, { when, ...input }: SeriesFor & { when: z.infer<typeof api.PreviewSeriesBody>['when'] }, now: Date) {
   const type = await bookable(tx, input);
-  const { zone, found } = await look(tx, input, input.personId, type, 'dates' in when ? when.dates : repetition(when), now);
-  if (input.payment.type === 'plan') await lookAtPlans(tx, input, input.personId, found, false);
-  return found.map((f) => ({ ...shown(f, zone), payment: paymentWords(input.payment, f, now, zone) }));
+  const { zone, found } = await look(tx, input, type, 'dates' in when ? when.dates : repetition(when), now);
+  if (input.payment.type === 'plan') await lookAtPlans(tx, input, found, false);
+  return found.map((f) => shown(f, zone, paymentWords(input.payment, f, now, zone)));
 }
 
 /** What pays for one of the dates, or how it will be paid. */
-async function payment(tx: Tx, input: SeriesFor, { type, startsAt, outlook: o }: Looked, now: Date): Promise<PaidBy & Pick<BookingRow, 'payWith'>> {
+async function paidByFor(tx: Tx, input: SeriesFor, { type, startsAt, outlook: o }: Looked, now: Date): Promise<PaidBy & Pick<BookingRow, 'payWith'>> {
   const choice = input.payment;
   if (choice.type === 'plan') return o && 'entitlement' in o ? { ...UNPAID, ...(await spendEntitlement(tx, o.entitlement)), payWith: null } : { ...UNPAID, payWith: 'plan' };
   if (choice.type === 'free' || choice.type === 'manual' || type.priceAmount === 0) {
-    return { ...(await payFor(tx, type, input.personId, choice, { startsAt, locationId: input.locationId }, now)).paidBy, payWith: null };
+    return { ...(await payFor(tx, type, { personId: input.personId, payment: choice, startsAt, locationId: input.locationId }, now)).paidBy, payWith: null };
   }
   return { ...UNPAID, paymentMethodId: choice.type === 'method' ? choice.paymentMethodId : null, payWith: choice.type };
 }
@@ -225,8 +228,8 @@ export async function bookSeries(tx: Tx, input: NewSeries, now: Date): Promise<s
   const meanwhile = await repeatedSeries(tx, input);
   if (meanwhile) return meanwhile;
 
-  const { zone, found } = await look(tx, input, input.personId, type, input.dates, now);
-  if (input.payment.type === 'plan') await lookAtPlans(tx, input, input.personId, found, true);
+  const { zone, found } = await look(tx, input, type, input.dates, now);
+  if (input.payment.type === 'plan') await lookAtPlans(tx, input, found, true);
   assertAgreed(found, acceptedBy(input.dates), zone);
 
   const { orgId } = type;
@@ -241,7 +244,7 @@ export async function bookSeries(tx: Tx, input: NewSeries, now: Date): Promise<s
   const seriesId = series!.id;
   const bookingIds: string[] = [];
   for (const f of found) {
-    const paidBy = await payment(tx, input, f, now);
+    const paidBy = await paidByFor(tx, input, f, now);
     const appointment = f.into ?? (await insertAppointment(tx, type, { coachUserId: input.coachUserId, locationId: input.locationId, startsAt: f.startsAt }));
     const [booking] = await tx.insert(appointmentBookings).values({ orgId, appointmentId: appointment.id, personId, requestId: randomUUID(), bookedByUserId: byUserId, seriesId, ...paidBy }).returning();
     await emitBooked(tx, appointment, booking!, seriesId);
@@ -271,22 +274,20 @@ export async function payWhatIsDue(deps: BillingDeps, orgId: string, seriesId: s
 
 type Which = { scope: z.infer<typeof api.SeriesScope> } | { bookingIds: string[] };
 
-/** Those of the series of a booking that are still to come, soonest first. */
-async function remaining(tx: Tx, bookingId: string, which: Which, now: Date) {
-  const [anchor] = await tx
+const placed = (tx: Tx) =>
+  tx
     .select({ booking: appointmentBookings, appointment: appointments, zone: locations.timezone })
     .from(appointmentBookings)
     .innerJoin(appointments, eq(appointments.id, appointmentBookings.appointmentId))
-    .innerJoin(locations, eq(locations.id, appointments.locationId))
-    .where(eq(appointmentBookings.id, bookingId));
+    .innerJoin(locations, eq(locations.id, appointments.locationId));
+
+/** Those of the series of a booking that are still to come, soonest first. */
+async function remaining(tx: Tx, bookingId: string, which: Which, now: Date) {
+  const [anchor] = await placed(tx).where(eq(appointmentBookings.id, bookingId));
   if (!anchor) throw notFound('Appointment not found');
   const { seriesId } = anchor.booking;
   if (!seriesId) throw conflict('This appointment does not repeat');
-  const rows = await tx
-    .select({ booking: appointmentBookings, appointment: appointments, zone: locations.timezone })
-    .from(appointmentBookings)
-    .innerJoin(appointments, eq(appointments.id, appointmentBookings.appointmentId))
-    .innerJoin(locations, eq(locations.id, appointments.locationId))
+  const rows = await placed(tx)
     .where(
       and(
         eq(appointmentBookings.seriesId, seriesId),
@@ -323,13 +324,21 @@ const withOthers = async (tx: Tx, { booking, appointment }: Pick<Moving, 'bookin
   alone: !(await othersIn(tx, appointment.id, booking.id)).length,
 });
 
-/** Whoever asks must be allowed to change the appointments of each of these coaches. */
-type MayChange = (coachUserId: string) => void;
+export interface Asking {
+  userId: string;
+  /** Refuses unless whoever asks is allowed to change the appointments of this coach. */
+  mayChange: (coachUserId: string) => void;
+}
 
-export async function previewSeriesMove(tx: Tx, bookingId: string, { when, ...where }: z.infer<typeof api.PreviewSeriesMoveBody>, mayChange: MayChange, now: Date) {
-  const { anchor, rows } = await remaining(tx, bookingId, 'scope' in when ? when : { bookingIds: when.dates.map((d) => d.bookingId) }, now);
+function assertMayChange({ mayChange }: Asking, { anchor, rows }: Awaited<ReturnType<typeof remaining>>): void {
   mayChange(anchor.appointment.coachUserId);
   for (const r of rows) mayChange(r.appointment.coachUserId);
+}
+
+export async function previewSeriesMove(tx: Tx, bookingId: string, { when, ...where }: z.infer<typeof api.PreviewSeriesMoveBody>, asking: Asking, now: Date) {
+  const found = await remaining(tx, bookingId, 'scope' in when ? when : { bookingIds: when.dates.map((d) => d.bookingId) }, now);
+  assertMayChange(asking, found);
+  const { anchor, rows } = found;
   if (!rows.length) return [];
   const dates: Array<LocalTime & { moving: Moving }> = [];
   for (const { booking, appointment, zone } of rows) {
@@ -337,18 +346,19 @@ export async function previewSeriesMove(tx: Tx, bookingId: string, { when, ...wh
     const to = 'scope' in when ? { date: addDays(when.date, daysBetween(localDate(anchor.appointment.startsAt, anchor.zone), localDate(appointment.startsAt, zone))), time: when.time } : when.dates.find((d) => d.bookingId === booking.id)!;
     dates.push({ date: to.date, time: to.time, moving: await withOthers(tx, { booking, appointment }) });
   }
-  const { zone, found } = await look(tx, where, anchor.booking.personId, await getType(tx, anchor.appointment.typeId), dates, now);
-  return found.map((f) => ({ ...shown(f, zone), payment: null, bookingId: f.moving!.booking.id, from: f.moving!.appointment.startsAt.toISOString() }));
+  const looked = await look(tx, { ...where, personId: anchor.booking.personId }, await getType(tx, anchor.appointment.typeId), dates, now);
+  return looked.found.map((f) => ({ ...shown(f, looked.zone, null), bookingId: f.moving!.booking.id, from: f.moving!.appointment.startsAt.toISOString() }));
 }
 
 /**
  * Move several of a series at once, or none. What paid for them goes on paying, as when staff move one, and what is to be
  * paid later follows their new time.
  */
-export async function moveSeries(tx: Tx, bookingId: string, { dates, ...where }: z.infer<typeof api.MoveSeriesBody>, byUserId: string, mayChange: MayChange, now: Date): Promise<string> {
-  const { anchor, seriesId, rows } = await lockRemaining(tx, bookingId, { bookingIds: dates.map((d) => d.bookingId) }, now, [where.coachUserId]);
-  mayChange(anchor.appointment.coachUserId);
-  for (const r of rows) mayChange(r.appointment.coachUserId);
+export async function moveSeries(tx: Tx, bookingId: string, { dates, ...where }: z.infer<typeof api.MoveSeriesBody>, asking: Asking, now: Date): Promise<string> {
+  const locked = await lockRemaining(tx, bookingId, { bookingIds: dates.map((d) => d.bookingId) }, now, [where.coachUserId]);
+  assertMayChange(asking, locked);
+  const { anchor, seriesId, rows } = locked;
+  const byUserId = asking.userId;
   const byBooking = new Map(dates.map((d) => [d.bookingId, d]));
   if (rows.length !== byBooking.size) throw conflict('One of these appointments has been canceled or has started since you looked. Look at them again');
   const type = await getType(tx, anchor.appointment.typeId);
@@ -358,7 +368,7 @@ export async function moveSeries(tx: Tx, bookingId: string, { dates, ...where }:
     moving.push({ date, time, moving: await withOthers(tx, row) });
   }
   const { personId, orgId } = anchor.booking;
-  const { zone, found } = await look(tx, where, personId, type, moving, now);
+  const { zone, found } = await look(tx, { ...where, personId }, type, moving, now);
   assertAgreed(found, (f) => byBooking.get(f.moving!.booking.id)!.accept, zone);
 
   const changed = found.filter((f) => !staying(f, where));
@@ -388,26 +398,27 @@ export async function moveSeries(tx: Tx, bookingId: string, { dates, ...where }:
   return seriesId;
 }
 
+const byPlan = (b: BookingRow) => b.subscriptionId !== null || b.payWith === 'plan';
+
 /** Cancel several of a series, each as if it were canceled by itself. Those that are over or canceled stay as they are. */
 export async function cancelSeries(
   tx: Tx,
   bookingId: string,
   { scope, applyPolicy }: z.infer<typeof api.CancelSeriesBody>,
-  byUserId: string,
-  mayChange: MayChange,
+  asking: Asking,
   now: Date,
 ): Promise<AfterCommit & { seriesId: string }> {
-  const { anchor, seriesId, rows } = await lockRemaining(tx, bookingId, { scope }, now);
-  mayChange(anchor.appointment.coachUserId);
-  for (const r of rows) mayChange(r.appointment.coachUserId);
+  const locked = await lockRemaining(tx, bookingId, { scope }, now);
+  assertMayChange(asking, locked);
+  const { anchor, seriesId, rows } = locked;
+  const byUserId = asking.userId;
   if (!rows.length) return { seriesId };
   const type = await getType(tx, anchor.appointment.typeId);
   const after: Required<Pick<AfterCommit, 'attempts'>> & { refundOf: string[] } = { attempts: [], refundOf: [] };
   // Memberships are locked before invoices.
-  const byPlan = (b: BookingRow) => b.subscriptionId !== null || b.payWith === 'plan';
   for (const { booking, appointment } of [...rows.filter((r) => byPlan(r.booking)), ...rows.filter((r) => !byPlan(r.booking))]) {
     const late = applyPolicy && now > cutoffOf(type, appointment.startsAt);
-    const { attempts = [], refundOf = [] } = await cancelLocked(tx, { appointment, booking, type }, byUserId, late, now, seriesId);
+    const { attempts = [], refundOf = [] } = await cancelLocked(tx, { appointment, booking, type }, { byUserId, late, seriesId }, now);
     after.attempts.push(...attempts);
     after.refundOf.push(...refundOf);
   }

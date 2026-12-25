@@ -2,7 +2,7 @@ import type { DomainEvent, EventPayload, EventType } from '@openjim/contracts';
 import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 import type { Config } from '../../config.js';
 import type { Tx } from '../../db/client.js';
-import { appointmentBookings, appointments, appointmentTypes, coachProfiles, invoices, locations, orgMembers, people, users } from '../../db/schema.js';
+import { appointmentBookings, appointments, invoices, orgMembers, people, users } from '../../db/schema.js';
 import type { EventSubscriber, SubscriberDeps } from '../../events/subscribers.js';
 import { formatAmount, formatClock, formatDay } from '../../lib/format.js';
 import { findTaxRate } from '../billing/invoices.js';
@@ -10,28 +10,14 @@ import { totalOf } from '../billing/tax.js';
 import { nameOf } from '../families/relations.js';
 import { agreedPrice, chargeLeadMinutes, paymentsOf, type AppointmentRow, type BookingRow, type PaymentView } from './payment.js';
 import { duration, termsOf } from './types.js';
+import { bookingRows } from './views.js';
 
 type Handlers = { [T in EventType]?: (event: DomainEvent, payload: EventPayload<T>) => Promise<void> };
 type Zone = { name: string; timezone: string };
 
 const when = (at: Date, { timezone }: Zone) => `${formatDay(at, timezone)} at ${formatClock(at, timezone)}`;
 
-const loadAll = (tx: Tx, bookingIds: string[]) =>
-  tx
-    .select({
-      booking: appointmentBookings,
-      appointment: appointments,
-      type: appointmentTypes,
-      coach: coachProfiles.name,
-      location: { name: locations.name, timezone: locations.timezone },
-    })
-    .from(appointmentBookings)
-    .innerJoin(appointments, eq(appointments.id, appointmentBookings.appointmentId))
-    .innerJoin(appointmentTypes, eq(appointmentTypes.id, appointments.typeId))
-    .innerJoin(coachProfiles, and(eq(coachProfiles.orgId, appointments.orgId), eq(coachProfiles.userId, appointments.coachUserId)))
-    .innerJoin(locations, eq(locations.id, appointments.locationId))
-    .where(inArray(appointmentBookings.id, bookingIds))
-    .orderBy(asc(appointments.startsAt));
+const loadAll = (tx: Tx, bookingIds: string[]) => bookingRows(tx, inArray(appointmentBookings.id, bookingIds)).orderBy(asc(appointments.startsAt));
 type Loaded = Awaited<ReturnType<typeof loadAll>>[number];
 const load = async (tx: Tx, bookingId: string): Promise<Loaded | undefined> => (await loadAll(tx, [bookingId]))[0];
 
@@ -46,7 +32,7 @@ export async function appointmentData(tx: Tx, config: Config, bookingId: string)
       date: formatDay(a.startsAt, location.timezone),
       time: formatClock(a.startsAt, location.timezone),
       location: location.name,
-      coach: `With ${coach}`,
+      coach: `With ${coach.name}`,
     },
     link: { url: `${config.publicWebUrl}${booking.guestToken ? `/booking/${booking.guestToken}` : '/member/appointments'}` },
   };
@@ -114,17 +100,36 @@ async function forEach(tx: Tx, rows: Loaded[], sentence: (tx: Tx, row: Loaded, p
 
 const dateList = (dates: Array<{ at: Date; location: Zone }>) => dates.map(({ at, location }) => `- ${when(at, location)}`).join('\n');
 
-/**
- * Confirmations and changes, to the client and to the coach. Each is sent only
- * while its news is still true: whoever was moved since hears about that instead.
- */
-export function appointmentMessages({ db, config, messenger }: SubscriberDeps): EventSubscriber {
+// Whoever has left the staff hears no more about its clients.
+const staffMember = async (tx: Tx, userId: string) =>
+  (await tx.select({ email: users.email, name: users.name }).from(orgMembers).innerJoin(users, eq(users.id, orgMembers.userId)).where(eq(orgMembers.userId, userId)))[0];
+
+const clientsOf = async (tx: Tx, appointmentId: string, only?: Partial<Pick<BookingRow, 'canceledAt'>>) =>
+  (
+    await tx
+      .select({ firstName: people.firstName, lastName: people.lastName })
+      .from(appointmentBookings)
+      .innerJoin(people, eq(people.id, appointmentBookings.personId))
+      .where(
+        and(eq(appointmentBookings.appointmentId, appointmentId), only?.canceledAt ? eq(appointmentBookings.canceledAt, only.canceledAt) : ne(appointmentBookings.status, 'canceled')),
+      )
+      .orderBy(asc(appointmentBookings.createdAt))
+  ).map(nameOf);
+
+const nameById = async (tx: Tx, personId: string) => {
+  const [person] = await tx.select({ firstName: people.firstName, lastName: people.lastName }).from(people).where(eq(people.id, personId));
+  return nameOf(person!);
+};
+
+const isAhead = (a: AppointmentRow, p: { coachUserId: string; startsAt: string }) =>
+  a.startsAt.getTime() > Date.now() && a.startsAt.toISOString() === p.startsAt && a.coachUserId === p.coachUserId;
+
+const ownDates = (rows: Loaded[]) => rows.map((row) => ({ coachUserId: row.appointment.coachUserId, at: row.appointment.startsAt, row }));
+
+/** How the client and the coaches are written to. */
+function senders({ config, messenger }: Pick<SubscriberDeps, 'config' | 'messenger'>) {
   const toClient = (tx: Tx, event: DomainEvent, template: string, booking: BookingRow, data: Parameters<typeof messenger.enqueue>[2]['data']) =>
     messenger.enqueue(tx, event.orgId, { template: { key: template }, personId: booking.personId, key: `${template}:${booking.id}:${event.id}`, ...(data ? { data } : {}) });
-
-  // Whoever has left the staff hears no more about its clients.
-  const staffMember = async (tx: Tx, userId: string) =>
-    (await tx.select({ email: users.email, name: users.name }).from(orgMembers).innerJoin(users, eq(users.id, orgMembers.userId)).where(eq(orgMembers.userId, userId)))[0];
 
   /** Tell each coach about their dates of a series, unless it was their own doing. */
   async function toCoachesOfSeries(
@@ -156,7 +161,7 @@ export function appointmentMessages({ db, config, messenger }: SubscriberDeps): 
         type: rows[0]!.type.name,
         dates: dateList(rows.map((r) => ({ at: r.appointment.startsAt, location: r.location }))),
         location: rows[0]!.location.name,
-        coach: `With ${rows[0]!.coach}`,
+        coach: `With ${rows[0]!.coach.name}`,
         ...more,
       },
       link: { url: `${config.publicWebUrl}/member/appointments` },
@@ -191,36 +196,28 @@ export function appointmentMessages({ db, config, messenger }: SubscriberDeps): 
     });
   }
 
-  const clientsOf = async (tx: Tx, appointmentId: string, only?: Partial<Pick<BookingRow, 'canceledAt'>>) =>
-    (
-      await tx
-        .select({ firstName: people.firstName, lastName: people.lastName })
-        .from(appointmentBookings)
-        .innerJoin(people, eq(people.id, appointmentBookings.personId))
-        .where(
-          and(
-            eq(appointmentBookings.appointmentId, appointmentId),
-            only?.canceledAt ? eq(appointmentBookings.canceledAt, only.canceledAt) : ne(appointmentBookings.status, 'canceled'),
-          ),
-        )
-        .orderBy(asc(appointmentBookings.createdAt))
-    ).map(nameOf);
+  return { toClient, toClientOfSeries, toCoach, toCoachesOfSeries };
+}
 
-  const nameById = async (tx: Tx, personId: string) => {
-    const [person] = await tx.select({ firstName: people.firstName, lastName: people.lastName }).from(people).where(eq(people.id, personId));
-    return nameOf(person!);
-  };
+/**
+ * Confirmations and changes, to the client and to the coach. Each is sent only
+ * while its news is still true: whoever was moved since hears about that instead.
+ */
+export function appointmentMessages({ db, config, messenger }: SubscriberDeps): EventSubscriber {
+  const { toClient, toClientOfSeries, toCoach, toCoachesOfSeries } = senders({ config, messenger });
 
-  /** The booking as it is, if it is still ahead and at the time and with the coach the event speaks of. */
-  async function current(tx: Tx, p: { bookingId: string; coachUserId: string; startsAt: string }) {
-    const row = await load(tx, p.bookingId);
-    if (!row || row.booking.status !== 'booked' || !isAhead(row.appointment, p)) return undefined;
-    return appointmentData(tx, config, p.bookingId);
-  }
-  const isAhead = (a: AppointmentRow, p: { coachUserId: string; startsAt: string }) =>
-    a.startsAt.getTime() > Date.now() && a.startsAt.toISOString() === p.startsAt && a.coachUserId === p.coachUserId;
-
-  const ownDates = (rows: Loaded[]) => rows.map((row) => ({ coachUserId: row.appointment.coachUserId, at: row.appointment.startsAt, row }));
+  /** Tell about a booking of its own, if it is still ahead and at the time and with the coach the event speaks of. */
+  const whileCurrent = (
+    event: DomainEvent,
+    p: { bookingId: string; coachUserId: string; startsAt: string; seriesId?: string | undefined },
+    tell: (tx: Tx, now: Awaited<ReturnType<typeof appointmentData>>) => Promise<void>,
+  ) =>
+    db.withOrg(event.orgId, async (tx) => {
+      // Each date of a series that is booked or moved with others is part of the message about them.
+      if (p.seriesId) return;
+      const row = await load(tx, p.bookingId);
+      if (row?.booking.status === 'booked' && isAhead(row.appointment, p)) await tell(tx, await appointmentData(tx, config, p.bookingId));
+    });
 
   const handlers: Handlers = {
     'appointment_series.booked': (event, p) =>
@@ -255,23 +252,14 @@ export function appointmentMessages({ db, config, messenger }: SubscriberDeps): 
         await toCoachesOfSeries(tx, event, 'coach.series_canceled', p, ownDates(rows));
       }),
 
-    // Each date of a series that is booked, moved or canceled with others is part of the message about them.
     'appointment.booked': (event, p) =>
-      db.withOrg(event.orgId, async (tx) => {
-        if (p.seriesId) return;
-        const now = await current(tx, p);
-        if (!now) return;
-        const { row, fields, link } = now;
+      whileCurrent(event, p, async (tx, { row, fields, link }) => {
         await toClient(tx, event, 'appointment.confirmed', row.booking, { appointment: { ...fields, payment: await howPaid(tx, row, await paymentOf(tx, row.booking)), terms: termsOf(row.type, row.booking.guestToken !== null) }, link });
         await toCoach(tx, event, 'coach.appointment_booked', { userId: p.coachUserId, byUserId: p.byUserId }, { row, clients: [await nameById(tx, p.personId)] });
       }),
 
     'appointment.rescheduled': (event, p) =>
-      db.withOrg(event.orgId, async (tx) => {
-        if (p.seriesId) return;
-        const now = await current(tx, p);
-        if (!now) return;
-        const { row, fields, link } = now;
+      whileCurrent(event, p, async (tx, { row, fields, link }) => {
         await toClient(tx, event, 'appointment.rescheduled', row.booking, { appointment: fields, link });
         const clients = await clientsOf(tx, p.appointmentId);
         const { byUserId } = p;
@@ -285,6 +273,7 @@ export function appointmentMessages({ db, config, messenger }: SubscriberDeps): 
 
     'appointment.canceled': (event, p) =>
       db.withOrg(event.orgId, async (tx) => {
+        // As a date of a series that is canceled with others, it is part of the message about them.
         if (p.seriesId) return;
         const { row, fields, link } = await appointmentData(tx, config, p.bookingId);
         if (row.booking.status !== 'canceled' || !isAhead(row.appointment, p)) return;

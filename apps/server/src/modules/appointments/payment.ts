@@ -31,21 +31,22 @@ export type PaidBy = Pick<BookingRow, 'subscriptionId' | 'creditHeld' | 'invoice
 
 export const UNPAID: PaidBy = { subscriptionId: null, creditHeld: false, invoiceId: null, paymentMethodId: null, awaitingPayment: false };
 
-/** Write down what pays for a booking, in its transaction. A charge is then made with the attempt returned, once that has committed. */
-export async function payFor(
-  tx: Tx,
-  type: TypeRow,
-  personId: string,
-  choice: PaymentChoice | undefined,
-  at: { startsAt: Date; locationId: string },
-  now: Date,
+/** A place for someone at a time, and how they chose to pay for it. */
+export interface Sale {
+  personId: string;
+  startsAt: Date;
+  locationId: string;
+  payment?: PaymentChoice | undefined;
   /** The member who is booking; see usableMethod. */
-  chosenBy?: string,
-): Promise<{ paidBy: PaidBy; attempt?: Attempt }> {
+  chosenBy?: string;
+}
+
+/** Write down what pays for a booking, in its transaction. A charge is then made with the attempt returned, once that has committed. */
+export async function payFor(tx: Tx, type: TypeRow, { personId, payment: choice, chosenBy, startsAt, locationId }: Sale, now: Date): Promise<{ paidBy: PaidBy; attempt?: Attempt }> {
   if (choice?.type === 'free' || (type.priceAmount === 0 && choice?.type !== 'plan')) return { paidBy: UNPAID };
   if (!choice) throw new HttpError(400, 'payment_required', 'Choose how to pay for this appointment');
   if (choice.type === 'plan') {
-    const { entitlement, uncovered } = await coverFor(tx, personId, { kind: 'appointment', appointmentTypeId: type.id, at: at.startsAt, locationId: at.locationId });
+    const { entitlement, uncovered } = await coverFor(tx, personId, visitOf({ typeId: type.id, startsAt, locationId }));
     if (uncovered) throw refusals.notCovered(uncovered);
     return { paidBy: { ...UNPAID, ...(await spendEntitlement(tx, entitlement)) } };
   }
@@ -317,7 +318,7 @@ export interface AfterCommit {
 /** Move the money a change has caused. What fails or is cut off here is picked up by the job. */
 export async function moveMoney(deps: BillingDeps, orgId: string, { attempts = [], refundOf = [] }: AfterCommit, now: Date): Promise<void> {
   for (const attempt of attempts) if (attempt) await collect(deps, attempt, now);
-  for (const id of refundOf) await refund(deps, orgId, id).catch(() => undefined);
+  for (const id of refundOf) await refund(deps, orgId, id).catch(() => {});
 }
 
 // As shown -------------------------------------------------------------------------
