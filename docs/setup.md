@@ -41,3 +41,10 @@ To use a form of your own instead, call the API from a listed website or from yo
 2. `POST /v1/public/orgs/<gym>/enquiries` with the token, `firstName`, `lastName`, `email`, and optionally `phone`, `message`, `marketingOptIn`, `source`, `medium` and `campaign`. A token works once, from three seconds after it was issued and for a day.
 
 Set `marketingOptIn` only when the person ticked a box that says so.
+
+## Hosting gyms of others
+
+In production, only the first gym can be set up on a server. `REGISTRATION=open` lets anyone set one up, and so write to anyone at your cost and in your name:
+
+- Each gym can send 200 emails and 200 texts in 24 hours through the server's sender. `SYSTEM_SENDER_DAILY_LIMIT` changes that. What is over the limit is not sent.
+- A limit does not stop someone who sets up many gyms. `SYSTEM_SENDER_DAILY_LIMIT=0` does: then the server only sends password resets and email confirmations, and each gym connects an account of its own.

@@ -32,6 +32,20 @@ describe('configuration', () => {
     });
   });
 
+  it('lets nobody set up a second gym in production until told to', () => {
+    const open = (env: object) => loadConfig({ DATABASE_URL, ...env }).openRegistration;
+    expect([open({}), open({ REGISTRATION: 'first-gym' })]).toEqual([true, false]);
+    expect([open({ NODE_ENV: 'production' }), open({ NODE_ENV: 'production', REGISTRATION: 'open' })]).toEqual([false, true]);
+    expect(() => open({ REGISTRATION: 'yes' })).toThrow('REGISTRATION');
+  });
+
+  it('limits what each gym sends through the server where anyone can set one up', () => {
+    const limit = (env: object) => loadConfig({ DATABASE_URL, NODE_ENV: 'production', ...env }).systemSender.dailyLimit;
+    expect([limit({}), limit({ REGISTRATION: 'open' }), limit({ NODE_ENV: 'development' })]).toEqual([null, 200, null]);
+    expect([limit({ SYSTEM_SENDER_DAILY_LIMIT: '50' }), limit({ REGISTRATION: 'open', SYSTEM_SENDER_DAILY_LIMIT: '0' })]).toEqual([50, 0]);
+    expect(() => limit({ SYSTEM_SENDER_DAILY_LIMIT: '-1' })).toThrow('SYSTEM_SENDER_DAILY_LIMIT');
+  });
+
   it('sends through nobody and allows no marketing in production until told to', () => {
     const NODE_ENV = 'production';
     expect(loadConfig({ DATABASE_URL }).systemSender).toMatchObject({ emailProvider: 'fake-email', smsProvider: 'fake-sms', allowsMarketing: true });

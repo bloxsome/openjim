@@ -31,6 +31,7 @@ services:
       ROLE: all
       # The web app is the only one that talks to the API. One more for each proxy you put in front of it.
       TRUST_PROXY: ${TRUST_PROXY:-1}
+      REGISTRATION: ${REGISTRATION:-}
       SECRETS_KEY: ${SECRETS_KEY:-}
       PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:4000}
       SYSTEM_EMAIL_PROVIDER: ${SYSTEM_EMAIL_PROVIDER:-}
@@ -42,6 +43,7 @@ services:
       TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
       TWILIO_SENDER: ${TWILIO_SENDER:-}
       SYSTEM_SENDER_ALLOWS_MARKETING: ${SYSTEM_SENDER_ALLOWS_MARKETING:-}
+      SYSTEM_SENDER_DAILY_LIMIT: ${SYSTEM_SENDER_DAILY_LIMIT:-}
       PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-}
       SOURCE_URL: ${SOURCE_URL:-}
     ports:

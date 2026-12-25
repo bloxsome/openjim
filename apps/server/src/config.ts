@@ -11,6 +11,11 @@ const Settings = z.object({
   /** Comma-separated origins allowed to send cookie-authenticated writes. */
   WEB_ORIGINS: z.string().default('http://localhost:3000'),
   SESSION_TTL_DAYS: z.coerce.number().int().positive().default(30),
+  /**
+   * Who may set up a gym here. first-gym: whoever comes first, and nobody once there is a gym. open: anyone, for
+   * servers that host gyms of others. Defaults to first-gym in production and open in development.
+   */
+  REGISTRATION: z.enum(['first-gym', 'open']).optional(),
   /** Sign-in and registration attempts allowed per client address per minute. */
   AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(10),
   /**
@@ -47,6 +52,11 @@ const Settings = z.object({
    * default in production: one gym's spam complaints would hurt every gym's mail.
    */
   SYSTEM_SENDER_ALLOWS_MARKETING: z.enum(['true', 'false']).optional(),
+  /**
+   * How many emails, and how many texts, each gym may send through the installation's sender in 24 hours. 0: none, a gym
+   * needs its own account. Messages about accounts do not count. Defaults to 200 in production when anyone can set up a gym.
+   */
+  SYSTEM_SENDER_DAILY_LIMIT: z.coerce.number().int().nonnegative().optional(),
 });
 type Setting = keyof z.infer<typeof Settings>;
 
@@ -86,6 +96,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   const e = parsed.data;
   const webOrigins = listOf(e.WEB_ORIGINS);
   const production = e.NODE_ENV === 'production';
+  const openRegistration = e.REGISTRATION ? e.REGISTRATION === 'open' : !production;
   return {
     env: e.NODE_ENV ?? 'development',
     databaseUrl: e.DATABASE_URL,
@@ -94,6 +105,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     role: e.ROLE,
     webOrigins,
     sessionTtlDays: e.SESSION_TTL_DAYS,
+    openRegistration,
     authRateLimitPerMinute: e.AUTH_RATE_LIMIT_PER_MINUTE,
     trustProxy: e.TRUST_PROXY === undefined ? false : /^\d+$/.test(e.TRUST_PROXY) ? Number(e.TRUST_PROXY) : e.TRUST_PROXY,
     logLevel: e.LOG_LEVEL,
@@ -108,6 +120,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       resend: { apiKey: e.RESEND_API_KEY, webhookSecret: e.RESEND_WEBHOOK_SECRET } as Record<string, string | undefined>,
       twilio: { accountSid: e.TWILIO_ACCOUNT_SID, authToken: e.TWILIO_AUTH_TOKEN, sender: e.TWILIO_SENDER } as Record<string, string | undefined>,
       allowsMarketing: e.SYSTEM_SENDER_ALLOWS_MARKETING ? e.SYSTEM_SENDER_ALLOWS_MARKETING === 'true' : !production,
+      dailyLimit: e.SYSTEM_SENDER_DAILY_LIMIT ?? (production && openRegistration ? 200 : null),
     },
     appReturnSchemes: e.APP_RETURN_SCHEMES.split(',').map((o) => o.trim().toLowerCase()).filter(Boolean),
   };

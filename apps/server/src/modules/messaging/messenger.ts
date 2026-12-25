@@ -8,7 +8,7 @@ import {
   type SmsEvent,
   type SmsProvider,
 } from '@openjim/provider-kit';
-import { and, asc, desc, eq, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import type { Config } from '../../config.js';
 import type { Database, Db, Tx } from '../../db/client.js';
 import {
@@ -82,6 +82,7 @@ export const SKIP = {
   manual: 'Blocked by staff',
   noProvider: 'No provider is set up for this channel',
   noMarketing: 'Marketing needs the gym to connect its own account for this channel',
+  dailyLimit: 'The gym has reached what it may send through this server in 24 hours. Connect its own account to send more',
   shared: 'Shares this address with someone else who gets the message',
   onlyLink: 'Has no account, and the message only links to the member page',
   child: 'A child in a family. Guardians get messages of their own',
@@ -136,6 +137,8 @@ export function createMessenger(deps: MessengerDeps) {
   function senderFor(channel: Channel, org: OrgContext): Sender<EmailProvider | SmsProvider> | undefined {
     const { settings } = org;
     const own = channel === 'email' ? settings.emailProvider : settings.smsProvider;
+    // A gym that may send nothing through the server is as good as without a sender.
+    if (!own && system.dailyLimit === 0) return undefined;
     const id = own ?? (channel === 'email' ? system.emailProvider : system.smsProvider);
     const provider = id ? (channel === 'email' ? messaging.email(id) : messaging.sms(id)) : undefined;
     const from = own ? settings.emailFrom : system.emailFrom;
@@ -523,6 +526,40 @@ export function createMessenger(deps: MessengerDeps) {
     return undefined;
   }
 
+  /**
+   * Note on the message which account it goes out through, which is what counts it for the gym's daily limit on the server's
+   * own. False when the gym has used that up. One at a time for each gym, so that two workers cannot both take the last place.
+   */
+  async function takePlace(m: MessageRow, providerId: string, account: MessagingAccountRef, now: Date): Promise<boolean> {
+    const set = { provider: providerId, senderOrgId: account.orgId };
+    const { orgId } = m;
+    const limit = system.dailyLimit;
+    if (limit === null || orgId === null || account.orgId !== null) {
+      await db.system.update(messages).set(set).where(eq(messages.id, m.id));
+      return true;
+    }
+    return db.system.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`daily-limit:${orgId}`}, 0))`);
+      const sent = await tx
+        .select({ id: messages.id })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.orgId, orgId),
+            eq(messages.channel, m.channel),
+            ne(messages.id, m.id),
+            isNull(messages.senderOrgId),
+            isNotNull(messages.provider),
+            gt(messages.claimedAt, new Date(now.getTime() - 24 * 3_600_000)),
+          ),
+        )
+        .limit(limit);
+      if (sent.length >= limit) return false;
+      await tx.update(messages).set(set).where(eq(messages.id, m.id));
+      return true;
+    });
+  }
+
   async function deliverOne(m: MessageRow, now: Date): Promise<void> {
     let sender: Sender<EmailProvider | SmsProvider> | undefined;
     if (m.orgId === null) {
@@ -549,7 +586,7 @@ export function createMessenger(deps: MessengerDeps) {
 
     const { provider, account } = sender;
     // Written first: a delivery report can arrive before the provider's own answer does.
-    await db.system.update(messages).set({ provider: provider.id, senderOrgId: account.orgId }).where(eq(messages.id, m.id));
+    if (!(await takePlace(m, provider.id, account, now))) return finish(m, { status: 'skipped', detail: SKIP.dailyLimit }, now);
     let result: SendResult;
     try {
       result =

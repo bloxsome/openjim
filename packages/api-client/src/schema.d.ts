@@ -4,6 +4,44 @@
  */
 
 export interface paths {
+    "/v1/auth/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a new gym can be set up on this server */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            open: boolean;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/register": {
         parameters: {
             query?: never;
@@ -13,7 +51,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create an account and its first organization */
+        /**
+         * Create an account and its first organization
+         * @description Refused once there is a gym, unless the server is open for registration.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -83,6 +124,20 @@ export interface paths {
                                 personId: string;
                                 timezone: string;
                             }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                            };
                         };
                     };
                 };

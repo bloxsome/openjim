@@ -26,6 +26,16 @@ async function inviteStaff(page: Page, name: string, email: string, role: string
   return link;
 }
 
+test('the way to set up a gym is only shown where the server allows it', async ({ page }) => {
+  const link = page.getByRole('link', { name: 'Set up your gym' });
+  await page.goto('/login');
+  await expect(link).toBeVisible();
+  await page.route('**/v1/auth/registration', (route) => route.fulfill({ json: { open: false } }));
+  await page.reload();
+  await expect(link).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+});
+
 test('a new gym owner registers, confirms their email and signs out', async ({ page, context }) => {
   const gymName = unique('Iron Temple');
   const email = newEmail('olive');
