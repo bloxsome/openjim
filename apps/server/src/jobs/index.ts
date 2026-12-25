@@ -5,6 +5,7 @@ import type { Messenger } from '../modules/messaging/messenger.js';
 import { appointmentJobs } from './appointments.js';
 import { automationJobs } from './automations.js';
 import { billingJobs } from './billing.js';
+import { cleanupJobs } from './cleanup.js';
 import { coachingJobs } from './coaching.js';
 import { commerceJobs } from './commerce.js';
 import { messageJobs } from './messages.js';
@@ -33,4 +34,4 @@ export interface ScheduledJob {
   run(deps: JobDeps, now: Date): Promise<void>;
 }
 
-export const scheduledJobs: ScheduledJob[] = [...billingJobs, ...scheduleJobs, ...coachingJobs, ...appointmentJobs, ...messageJobs, ...automationJobs, ...workoutJobs, ...reportJobs, ...commerceJobs];
+export const scheduledJobs: ScheduledJob[] = [...billingJobs, ...scheduleJobs, ...coachingJobs, ...appointmentJobs, ...messageJobs, ...automationJobs, ...workoutJobs, ...reportJobs, ...commerceJobs, ...cleanupJobs];

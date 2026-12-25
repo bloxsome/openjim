@@ -349,7 +349,7 @@ A subscriber keeps grants in step from the membership, document and `checkin_cre
 Planned, not built:
 
 - Signed documents rendered to PDF and hashed.
-- An audit log for billing, role and membership changes. Until then, the events in `outbox_events` say what changed and when, and mostly not who did it.
+- An audit log for billing, role and membership changes. Until then, the events in `outbox_events` say what changed and when, and mostly not who did it. They are kept for a year.
 - Personal-data export and deletion per member.
 
 ## 10. Build order
