@@ -3,7 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { AppointmentTypesCard } from '@/components/appointment-types';
-import { appointmentWhen, AppointmentDialog, BookDialog, MoveForm, useAppointmentSetup, type BookingStart } from '@/components/appointments';
+import { BookDialog, type BookingStart } from '@/components/appointment-booking';
+import { appointmentWhen, AppointmentDialog, MoveForm, useAppointmentSetup } from '@/components/appointments';
 import { DayGrid, type GridColumn, type GridEntry } from '@/components/day-grid';
 import { api, type Appointment, type ClassSession, type Coach, type Location } from '@/lib/api';
 import { addDays, dayKey, formatCalendarDate, fullName, todayIn, weekStart, WEEKDAYS_SHORT, zonedToInstant } from '@/lib/format';

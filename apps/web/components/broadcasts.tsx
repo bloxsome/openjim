@@ -7,6 +7,7 @@ import { api, errorMessage, failure, newRequestId, type Audience, type AudienceF
 import { useDebounced, useLoad, useUnsavedWarning } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { Badge, Card, ErrorNote, Field, Form, LoadError, Loading, Modal, Notice, Select, type Tone } from '@/app/ui';
+import { oneOf } from './choice';
 import { ConditionFields, conditionsBody, people, Reasons, type PeopleConditions } from './audience';
 import { LivePreview, sharedFields, type Channel } from './messages';
 import { MessageFields } from './template-editor';
@@ -137,7 +138,7 @@ export function BroadcastComposer() {
                     label="Send by"
                     value={channel}
                     onChange={(event) => {
-                      setChannel(event.target.value as Channel);
+                      setChannel(oneOf(['email', 'sms'], event.target.value) ?? channel);
                       setTemplateId('');
                     }}
                   >

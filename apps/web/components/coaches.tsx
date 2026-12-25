@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage, failure, newRequestId, type ApiResult, type ClassCoach, type ClassSession, type CoachCandidate } from '@/lib/api';
+import { text } from '@/lib/format';
 import { useDebounced, useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { Badge, Checkbox, ErrorNote, Form, Modal, Notice, Select, Textarea } from '@/app/ui';
@@ -50,9 +51,11 @@ const forAssistant = (c: CoachCandidate) => c.issues.filter((i) => i.kind !== 'n
 
 /** Coaches given in a form by CoachFields. */
 export const chosenCoaches = (form: FormData) => {
-  const coachUserId = (form.get('coachUserId') as string) || null;
+  const coachUserId = text(form, 'coachUserId') ?? null;
   return { coachUserId, assistantUserIds: form.getAll('assistantUserIds').map(String).filter((id) => id !== coachUserId) };
 };
+
+const NOBODY: ClassCoach[] = [];
 
 type Question = { key: string; ask: () => Promise<ApiResult<CoachCandidate[]>> };
 
@@ -63,7 +66,7 @@ type Question = { key: string; ask: () => Promise<ApiResult<CoachCandidate[]>> }
  */
 export function CoachFields({
   question,
-  current = [],
+  current = NOBODY,
   confirm = false,
 }: {
   question: (form: FormData) => Question | null;

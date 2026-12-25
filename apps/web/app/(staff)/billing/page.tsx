@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api, type Invoice } from '@/lib/api';
-import { InvoiceActions, InvoicePerson, InvoiceStatus } from '@/components/billing';
+import { InvoicePerson, InvoiceStatus } from '@/components/billing';
+import { InvoiceActions } from '@/components/invoice-actions';
 import { HoldsCard } from '@/components/memberships';
 import { usePersonNames } from '@/components/people';
 import { formatDate, formatMoney } from '@/lib/format';

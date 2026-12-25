@@ -9,7 +9,7 @@ import { Card } from '@/app/ui';
 export async function endSession(): Promise<string | undefined> {
   const result = await api.POST('/v1/auth/logout').catch(() => undefined);
   // 401: it had already ended.
-  if (result?.response.ok || result?.response.status === 401) return undefined;
+  if (result?.response.ok || result?.response.status === 401) return;
   return 'Could not reach the server to sign you out. You are still signed in on this computer.';
 }
 

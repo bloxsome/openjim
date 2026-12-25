@@ -1,19 +1,20 @@
 'use client';
 
-import { CANCEL_REASONS, type CancelReason } from '@openjim/contracts/reports';
+import { CANCEL_REASON_KEYS, CANCEL_REASONS, type CancelReason } from '@openjim/contracts/reports';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { api, failure, type ApiResult, type Invoice, type InvoiceDetail, type Payment, type PaymentMethod, type Subscription } from '@/lib/api';
-import { formatDateTime, formatMoney, minorToInput, moneyHint, parseMoney, taxLabel, text } from '@/lib/format';
-import { useLoad, useRequestId, type Loaded } from '@/lib/hooks';
+import { formatMoney, taxLabel } from '@/lib/format';
+import { type Loaded } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, ErrorNote, Field, Form, Loading, Modal, Notice, Select, Table, Td, Th, type Tone } from '@/app/ui';
+import { ActionButton, Badge, ErrorNote, Form, Notice, Select, Table, Td, Th, type Tone } from '@/app/ui';
+import { oneOf } from './choice';
 import { SquareCardForm } from './square-card';
 
 // Test payment methods -------------------------------------------------------
 
 /** The method ids the development-only `fake` provider understands. */
-export const TEST_METHODS = [
+const TEST_METHODS = [
   { id: 'pm_fake_ok', label: 'Test card: always succeeds' },
   { id: 'pm_fake_decline', label: 'Test card: always declined' },
   { id: 'pm_fake_insufficient_funds', label: 'Test card: insufficient funds' },
@@ -95,6 +96,108 @@ export function hostedFormUrl(value: string | undefined): URL | undefined {
   }
 }
 
+type Returned = { tone: 'info' | 'success'; text: string } | { error: string } | 'syncing' | undefined;
+
+/** What came of a provider-hosted form the person has just come back from, once the provider has been asked for their methods. */
+function useSetupReturn(sync: () => Promise<ApiResult<PaymentMethod[]>>, onSynced: (methods: PaymentMethod[]) => void, methods: PaymentMethod[] | undefined): Returned {
+  const [returned, setReturned] = useState<Returned>();
+  const latest = useRef({ sync, onSynced, methods });
+  latest.current = { sync, onSynced, methods };
+
+  // Back from a provider-hosted form: the address carries how it ended.
+  useEffect(() => {
+    const outcome = takeSetupResult();
+    if (!outcome) return;
+    if (outcome === 'canceled') {
+      setReturned({ tone: 'info', text: 'Adding a payment method was canceled. Nothing was saved.' });
+      return;
+    }
+    setReturned('syncing');
+    let before: string[] | undefined;
+    try {
+      const stored = window.sessionStorage.getItem(SETUP_BEFORE_KEY);
+      window.sessionStorage.removeItem(SETUP_BEFORE_KEY);
+      if (stored) before = JSON.parse(stored) as string[];
+    } catch {
+      // No snapshot: fall back to what the list shows now.
+    }
+    latest.current
+      .sync()
+      .then((result) => {
+        const message = failure(result, 'Could not check with the payment provider for the new payment method');
+        if (message) return setReturned({ error: message });
+        const known = new Set(before ?? (latest.current.methods ?? []).map((m) => m.id));
+        const now = result.data ?? [];
+        const grew = now.some((m) => !known.has(m.id));
+        setReturned(grew ? { tone: 'success', text: 'Payment method saved.' } : { tone: 'info', text: 'No new payment method was saved.' });
+        latest.current.onSynced(now);
+      })
+      .catch(() => setReturned({ error: 'Could not reach the server to check for the new payment method. Reload the page to try again.' }));
+  }, []);
+  return returned;
+}
+
+function SetupOutcome({ returned }: { returned: Returned }) {
+  if (!returned) return null;
+  if (returned === 'syncing') {
+    return (
+      <p role="status" className="text-sm text-muted">
+        Checking with the payment provider…
+      </p>
+    );
+  }
+  if ('error' in returned) return <ErrorNote>{returned.error}</ErrorNote>;
+  return (
+    <div role="status">
+      <Notice tone={returned.tone}>{returned.text}</Notice>
+    </div>
+  );
+}
+
+/** The development-only `fake` provider has no form of its own: pick which test method to save. */
+function TestMethodForm({
+  setup,
+  attach,
+  onSaved,
+  onAdded,
+}: {
+  setup: (body: { kind: SetupKind }) => Promise<ApiResult<SetupResult>>;
+  attach: (entered: { providerMethodId: string }) => Promise<ApiResult<PaymentMethod>>;
+  /** Called with nothing when a save starts, then with the label of what was saved. */
+  onSaved: (label?: string) => void;
+  onAdded: () => void;
+}) {
+  return (
+    <Form
+      submit="Save test payment method"
+      className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"
+      inline
+      onSubmit={async (form) => {
+        onSaved();
+        const id = String(form.get('providerMethodId'));
+        const started = await setup({ kind: 'card' });
+        const startError = failure(started, 'Could not start saving a payment method');
+        if (startError) return startError;
+        const attached = await attach({ providerMethodId: id });
+        const attachError = failure(attached, 'Could not save the payment method');
+        if (attachError) return attachError;
+        const label = TEST_METHODS.find((m) => m.id === id)?.label ?? id;
+        if (attached.data) rememberTestLabel(attached.data.id, label);
+        onSaved(label);
+        onAdded();
+      }}
+    >
+      <Select label="Test payment method" name="providerMethodId" defaultValue={TEST_METHODS[0].id}>
+        {TEST_METHODS.map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.label}
+          </option>
+        ))}
+      </Select>
+    </Form>
+  );
+}
+
 /** Members save their own. They cannot read which provider the gym uses, so the form asks the API. */
 export function AddMyPaymentMethod({ orgId, methods, onAdded }: { orgId: string; methods: Loaded<PaymentMethod[]>; onAdded: () => void }) {
   const params = { path: { orgId } };
@@ -149,56 +252,9 @@ export function AddPaymentMethod({
 }) {
   const [discovered, setDiscovered] = useState<string>();
   const [saved, setSaved] = useState<string>();
-  const [returned, setReturned] = useState<{ tone: 'info' | 'success'; text: string } | { error: string } | 'syncing'>();
+  const returned = useSetupReturn(sync, onSynced, methods);
   const [square, setSquare] = useState<Record<string, string>>();
   const resolved = provider ?? discovered;
-
-  const latest = useRef({ sync, onSynced, methods });
-  latest.current = { sync, onSynced, methods };
-
-  // Back from a provider-hosted form: the address carries how it ended.
-  useEffect(() => {
-    const outcome = takeSetupResult();
-    if (!outcome) return;
-    if (outcome === 'canceled') {
-      setReturned({ tone: 'info', text: 'Adding a payment method was canceled. Nothing was saved.' });
-      return;
-    }
-    setReturned('syncing');
-    let before: string[] | undefined;
-    try {
-      const stored = window.sessionStorage.getItem(SETUP_BEFORE_KEY);
-      window.sessionStorage.removeItem(SETUP_BEFORE_KEY);
-      if (stored) before = JSON.parse(stored) as string[];
-    } catch {
-      // No snapshot: fall back to what the list shows now.
-    }
-    latest.current
-      .sync()
-      .then((result) => {
-        const message = failure(result, 'Could not check with the payment provider for the new payment method');
-        if (message) return setReturned({ error: message });
-        const known = new Set(before ?? (latest.current.methods ?? []).map((m) => m.id));
-        const now = result.data ?? [];
-        const grew = now.some((m) => !known.has(m.id));
-        setReturned(grew ? { tone: 'success', text: 'Payment method saved.' } : { tone: 'info', text: 'No new payment method was saved.' });
-        latest.current.onSynced(now);
-      })
-      .catch(() => setReturned({ error: 'Could not reach the server to check for the new payment method. Reload the page to try again.' }));
-  }, []);
-
-  const outcome =
-    returned === 'syncing' ? (
-      <p role="status" className="text-sm text-muted">
-        Checking with the payment provider…
-      </p>
-    ) : returned && 'error' in returned ? (
-      <ErrorNote>{returned.error}</ErrorNote>
-    ) : returned ? (
-      <div role="status">
-        <Notice tone={returned.tone}>{returned.text}</Notice>
-      </div>
-    ) : null;
 
   /** Ask the API how to add a method, then follow its answer. */
   async function start(kind: SetupKind): Promise<string | undefined> {
@@ -207,7 +263,7 @@ export function AddPaymentMethod({
     const message = failure(result, 'Could not start saving a payment method');
     if (message) return message;
     const answer = result.data;
-    if (answer?.data?.url !== undefined) {
+    if (answer?.data.url !== undefined) {
       const url = hostedFormUrl(answer.data.url);
       if (!url) return 'The payment provider returned an address this app will not open (only secure https pages are allowed). Nothing was saved.';
       try {
@@ -254,7 +310,6 @@ export function AddPaymentMethod({
           setSquare(undefined);
           if (attached.data) setSaved(methodLabel(attached.data));
           onAdded();
-          return undefined;
         }}
       />
     );
@@ -263,7 +318,7 @@ export function AddPaymentMethod({
   if (resolved !== 'fake') {
     return (
       <div className="space-y-3">
-        {outcome}
+        <SetupOutcome returned={returned} />
         <div className="flex flex-wrap items-start gap-2">
           <ActionButton small={false} busy={resolved && resolved !== 'square' ? 'Opening the secure form…' : 'Checking…'} onAction={() => start('card')}>
             {resolved ? 'Add card' : 'Add a payment method'}
@@ -286,37 +341,11 @@ export function AddPaymentMethod({
 
   return (
     <div className="space-y-3">
-      {outcome}
+      <SetupOutcome returned={returned} />
       <Notice tone="warning">
         <strong>Test payment method.</strong> This gym uses the development-only fake provider. No real card is involved and no money moves.
       </Notice>
-      <Form
-        submit="Save test payment method"
-        className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"
-        inline
-        onSubmit={async (form) => {
-          setSaved(undefined);
-          const id = String(form.get('providerMethodId'));
-          const started = await setup({ kind: 'card' });
-          const startError = failure(started, 'Could not start saving a payment method');
-          if (startError) return startError;
-          const attached = await attach({ providerMethodId: id });
-          const attachError = failure(attached, 'Could not save the payment method');
-          if (attachError) return attachError;
-          const label = TEST_METHODS.find((m) => m.id === id)?.label ?? id;
-          if (attached.data) rememberTestLabel(attached.data.id, label);
-          setSaved(label);
-          onAdded();
-        }}
-      >
-        <Select label="Test payment method" name="providerMethodId" defaultValue={TEST_METHODS[0].id}>
-          {TEST_METHODS.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </Select>
-      </Form>
+      <TestMethodForm setup={setup} attach={attach} onSaved={setSaved} onAdded={onAdded} />
       {savedNote}
     </div>
   );
@@ -364,7 +393,7 @@ export function PaymentStatus({ payment }: { payment: Payment }) {
   );
 }
 
-export const providerName = (provider: string) =>
+const providerName = (provider: string) =>
   provider === 'manual' ? 'Outside OpenJim' : provider === 'fake' ? 'Fake provider (test)' : provider.charAt(0).toUpperCase() + provider.slice(1);
 
 const TENDERS = { cash: 'Cash', terminal: 'Card terminal', reader: 'Card reader' };
@@ -385,85 +414,6 @@ export function InvoicePerson({ personId, names }: { personId: string | null; na
 export function subscriptionCredits(sub: Subscription): string {
   if (sub.creditsRemaining === null) return 'Unlimited';
   return `${sub.creditsRemaining} left`;
-}
-
-// Staff invoice actions ------------------------------------------------------
-
-function RefundForm({ orgId, payment, onDone }: { orgId: string; payment: Payment; onDone: () => void }) {
-  const { timezone } = useStaff();
-  const refundable = payment.amount - payment.refundedAmount;
-  const request = useRequestId();
-  return (
-    <Form
-      submit="Refund"
-      busy="Refunding…"
-      variant="danger"
-      onSubmit={async (form) => {
-        const amount = parseMoney(String(form.get('amount') ?? ''), payment.currency);
-        if (amount === null || amount <= 0) return `Enter an amount greater than zero. ${moneyHint(payment.currency)}.`;
-        if (amount > refundable) return `At most ${formatMoney(refundable, payment.currency)} of this payment can still be refunded.`;
-        const reason = text(form, 'reason');
-        const result = await api.POST('/v1/orgs/{orgId}/payments/{paymentId}/refund', {
-          params: { path: { orgId, paymentId: payment.id } },
-          body: { requestId: request.idFor(), amount, ...(reason ? { reason } : {}) },
-        });
-        request.settle(result);
-        const message = failure(result, 'Could not refund the payment');
-        if (message) return message;
-        onDone();
-      }}
-    >
-      <p className="text-sm text-muted">
-        {paidThrough(payment)} payment of {formatMoney(payment.amount, payment.currency)} on {formatDateTime(payment.createdAt, timezone)}.{' '}
-        {payment.refundedAmount > 0 && `${formatMoney(payment.refundedAmount, payment.currency)} already refunded. `}
-        {payment.provider === 'manual' && 'This money was taken outside OpenJim, so the refund is only recorded here: hand the money back yourself.'}
-      </p>
-      <Field
-        label={`Amount to refund (${payment.currency})`}
-        name="amount"
-        inputMode="decimal"
-        required
-        defaultValue={minorToInput(refundable, payment.currency)}
-        hint={`Up to ${formatMoney(refundable, payment.currency)}`}
-      />
-      <Field label="Reason (optional)" name="reason" maxLength={200} />
-    </Form>
-  );
-}
-
-function RefundDialog({ orgId, invoiceId, onClose, onChanged }: { orgId: string; invoiceId: string; onClose: () => void; onChanged: () => void }) {
-  const detail = useLoad<InvoiceDetail>(
-    () => api.GET('/v1/orgs/{orgId}/invoices/{invoiceId}', { params: { path: { orgId, invoiceId } } }),
-    [orgId, invoiceId],
-  );
-  const refundable = detail.data?.payments.filter((p) => p.status === 'succeeded' && p.refundedAmount < p.amount) ?? [];
-  return (
-    <Modal title="Refund" onClose={onClose}>
-      {detail.error && <ErrorNote>{detail.error}</ErrorNote>}
-      {!detail.data && !detail.error && <Loading />}
-      {detail.data && refundable.length === 0 && (
-        <div className="space-y-4">
-          <p className="text-sm">There is no completed payment left to refund on this invoice.</p>
-          <Button variant="secondary" onClick={onClose}>
-            Close
-          </Button>
-        </div>
-      )}
-      <div className="space-y-6">
-        {refundable.map((payment) => (
-          <RefundForm
-            key={payment.id}
-            orgId={orgId}
-            payment={payment}
-            onDone={() => {
-              onChanged();
-              onClose();
-            }}
-          />
-        ))}
-      </div>
-    </Modal>
-  );
 }
 
 /** What was sold, the tax in it and the total: the same on the staff and the member side. */
@@ -549,7 +499,7 @@ export function CancelMembershipButton({
   const body = (
     <div className="space-y-4">
       <p>{confirm.body}</p>
-      <Select label="Reason (optional)" value={reason ?? ''} onChange={(e) => setReason((e.target.value || undefined) as CancelReason | undefined)}>
+      <Select label="Reason (optional)" value={reason ?? ''} onChange={(e) => setReason(oneOf(CANCEL_REASON_KEYS, e.target.value))}>
         <option value="">Not given</option>
         {Object.entries(CANCEL_REASONS).map(([key, label]) => (
           <option key={key} value={key}>
@@ -560,74 +510,4 @@ export function CancelMembershipButton({
     </div>
   );
   return <ActionButton {...props} confirm={{ ...confirm, body }} onAction={() => onCancel(reason)} />;
-}
-
-/** Mark paid, retry and refund: the same actions on the person page, the invoice list and the invoice page. */
-export function InvoiceActions({ orgId, invoice, canManage, onChanged }: { orgId: string; invoice: Invoice | InvoiceDetail; canManage: boolean; onChanged: () => void }) {
-  const [dialog, setDialog] = useState<'paid' | 'refund'>();
-  const refundable = (invoice.status === 'paid' && invoice.amount > 0) || invoice.unexpectedAmount > 0;
-  // Render nothing at all when there is nothing to do, so the table cell stays empty.
-  if (!canManage || (invoice.status !== 'open' && !refundable)) return null;
-  const path = { orgId, invoiceId: invoice.id };
-  return (
-    <span className="inline-flex flex-wrap items-start gap-2">
-      {invoice.status === 'open' && (
-        <>
-          <Button small variant="secondary" onClick={() => setDialog('paid')}>
-            Mark paid
-          </Button>
-          {(invoice.subscriptionId || invoice.collectOnRenewal) && (
-            <ActionButton
-              busy="Charging…"
-              onAction={async () => {
-                const result = await api.POST('/v1/orgs/{orgId}/invoices/{invoiceId}/retry', { params: { path } });
-                const message = failure(result, 'Could not retry the charge');
-                if (message) return message;
-                onChanged();
-                const after = result.data;
-                if (after && after.status === 'open') {
-                  const last = [...after.payments].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-                  if (last?.status === 'pending') return undefined;
-                  return `The charge did not go through${last?.failureReason ? `: ${last.failureReason.replaceAll('_', ' ')}` : ''}.`;
-                }
-              }}
-            >
-              Retry charge
-            </ActionButton>
-          )}
-        </>
-      )}
-      {refundable && (
-        <Button small variant="danger" onClick={() => setDialog('refund')}>
-          Refund
-        </Button>
-      )}
-      {dialog === 'paid' && (
-        <Modal title="Mark invoice paid" onClose={() => setDialog(undefined)}>
-          <Form
-            submit="Mark paid"
-            onCancel={() => setDialog(undefined)}
-            onSubmit={async (form) => {
-              const note = text(form, 'note');
-              const result = await api.POST('/v1/orgs/{orgId}/invoices/{invoiceId}/mark-paid', {
-                params: { path },
-                body: note ? { note } : {},
-              });
-              const message = failure(result, 'Could not mark the invoice paid');
-              if (message) return message;
-              setDialog(undefined);
-              onChanged();
-            }}
-          >
-            <p className="text-sm">
-              Record that {formatMoney(invoice.amount, invoice.currency)} for “{invoice.description}” was paid outside OpenJim (cash or bank transfer). No card
-              is charged.
-            </p>
-            <Field label="Note (optional)" name="note" maxLength={200} placeholder="e.g. cash at front desk" />
-          </Form>
-        </Modal>
-      )}
-      {dialog === 'refund' && <RefundDialog orgId={orgId} invoiceId={invoice.id} onClose={() => setDialog(undefined)} onChanged={onChanged} />}
-    </span>
-  );
 }
