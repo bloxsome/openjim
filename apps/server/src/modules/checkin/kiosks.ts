@@ -32,9 +32,10 @@ export const toKiosk = (k: KioskRow) => ({
 /** 40 random bits that work once, for a quarter of an hour, on an endpoint limited per address. */
 function newPairingCode(now: Date) {
   const code = toBase32(randomBytes(5));
+  const pairingExpiresAt = new Date(now.getTime() + PAIRING_MINUTES * 60_000);
   return {
-    shown: { pairingCode: `${code.slice(0, 4)}-${code.slice(4)}`, pairingExpiresAt: new Date(now.getTime() + PAIRING_MINUTES * 60_000).toISOString() },
-    stored: { pairingCodeHash: hashToken(code), pairingExpiresAt: new Date(now.getTime() + PAIRING_MINUTES * 60_000) },
+    shown: { pairingCode: `${code.slice(0, 4)}-${code.slice(4)}`, pairingExpiresAt: pairingExpiresAt.toISOString() },
+    stored: { pairingCodeHash: hashToken(code), pairingExpiresAt },
   };
 }
 
@@ -97,18 +98,18 @@ export function createKioskAuth(db: Database, config: Config) {
   async function pair(typed: string, reply: FastifyReply): Promise<KioskRow> {
     const { token, tokenHash } = newSessionToken();
     const now = new Date();
-    const row = await db.system.transaction(async (tx) => {
-      const [row] = await tx
+    const kiosk = await db.system.transaction(async (tx) => {
+      const [paired] = await tx
         .update(kiosks)
         .set({ tokenHash, pairingCodeHash: null, pairingExpiresAt: null, lastSeenAt: now })
         .where(and(eq(kiosks.pairingCodeHash, hashToken(typedCode(typed))), gt(kiosks.pairingExpiresAt, now), isNull(kiosks.revokedAt)))
         .returning();
-      if (row) await emit(tx, row.orgId, 'kiosk.paired', { kioskId: row.id, locationId: row.locationId });
-      return row;
+      if (paired) await emit(tx, paired.orgId, 'kiosk.paired', { kioskId: paired.id, locationId: paired.locationId });
+      return paired;
     });
-    if (!row) throw new HttpError(404, 'pairing_code_wrong', 'This code is wrong or has expired. Make a new one in Settings, under Kiosks');
+    if (!kiosk) throw new HttpError(404, 'pairing_code_wrong', 'This code is wrong or has expired. Make a new one in Settings, under Kiosks');
     setCookie(reply, token);
-    return row;
+    return kiosk;
   }
 
   /** The kiosk making this request, or 401. A kiosk's token opens nothing but the routes that ask for it here. */

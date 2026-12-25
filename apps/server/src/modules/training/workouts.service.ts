@@ -21,15 +21,15 @@ import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { isForeignKeyViolation, isUniqueViolation } from '../../lib/pg.js';
 import { addDays, daysBetween, localDate, zonedTimeToUtc } from '../../lib/time.js';
 
-export type WorkoutRow = typeof workouts.$inferSelect;
+type WorkoutRow = typeof workouts.$inferSelect;
 export type ProgramRow = typeof programs.$inferSelect;
-export type WorkoutPart = z.infer<typeof api.WorkoutPart>;
+type WorkoutPart = z.infer<typeof api.WorkoutPart>;
 type PublicWorkout = z.infer<typeof api.PublicWorkout>;
 type StaffWorkout = z.infer<typeof api.Workout>;
 type SaveBody = z.infer<typeof api.SaveWorkoutBody>;
 type PartInput = z.infer<typeof api.WorkoutPartInput>;
 
-export const MAX_RANGE_DAYS = 62;
+const MAX_RANGE_DAYS = 62;
 
 /** "Thu, Dec 24", for messages about a calendar date. */
 const dayName = (date: string) =>
@@ -51,8 +51,8 @@ export async function gymTimezone(tx: Tx): Promise<string> {
 
 export async function programTimezones(tx: Tx): Promise<(program: Pick<ProgramRow, 'locationId'>) => string> {
   const rows = await tx.select({ id: locations.id, timezone: locations.timezone }).from(locations).orderBy(asc(locations.createdAt));
-  const zones = new Map(rows.map((l) => [l.id, l.timezone]));
-  return ({ locationId }) => (locationId && zones.get(locationId)) || (rows[0]?.timezone ?? 'UTC');
+  const zones = new Map<string | null, string>(rows.map((l) => [l.id, l.timezone]));
+  return ({ locationId }) => zones.get(locationId) ?? rows[0]?.timezone ?? 'UTC';
 }
 
 export async function getProgram(tx: Tx, programId: string): Promise<ProgramRow> {
@@ -242,19 +242,19 @@ const partColumns = (part: PartInput, position: number) => ({
   prescription: part.prescription,
 });
 
+/** Results point at the part, its scoring and its levels, so the database refuses what would orphan them. */
+async function keepingResults(change: PromiseLike<unknown>, refusal: string): Promise<void> {
+  try {
+    await change;
+  } catch (err) {
+    throw isForeignKeyViolation(err) ? conflict(refusal) : err;
+  }
+}
+
 async function writeParts(tx: Tx, workout: WorkoutRow, parts: PartInput[]): Promise<void> {
   const current = await tx.select({ id: workoutParts.id, title: workoutParts.title }).from(workoutParts).where(eq(workoutParts.workoutId, workout.id));
   const kept = new Set(parts.flatMap((p) => p.id ?? []));
   if ([...kept].some((id) => !current.some((c) => c.id === id))) throw badRequest('Unknown workout part');
-
-  /** Results point at the part, its scoring and its levels, so the database refuses what would orphan them. */
-  const keepingResults = async (change: PromiseLike<unknown>, refusal: string) => {
-    try {
-      await change;
-    } catch (err) {
-      throw isForeignKeyViolation(err) ? conflict(refusal) : err;
-    }
-  };
 
   for (const part of current) {
     if (!kept.has(part.id)) {
@@ -283,7 +283,7 @@ async function writeParts(tx: Tx, workout: WorkoutRow, parts: PartInput[]): Prom
     if (part.levels.length) {
       await tx
         .insert(workoutPartLevels)
-        .values(part.levels.map((l) => ({ orgId: workout.orgId, partId, ...l })))
+        .values(part.levels.map(({ levelId, description }) => ({ orgId: workout.orgId, partId, levelId, description })))
         .onConflictDoUpdate({ target: [workoutPartLevels.partId, workoutPartLevels.levelId], set: { description: sql`excluded.description` } });
     }
   }
