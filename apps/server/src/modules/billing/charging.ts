@@ -1,5 +1,5 @@
 import type { ChargeInput, ChargeResult, DeclineReason } from '@openjim/provider-kit';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import type { Tx } from '../../db/client.js';
 import { appointmentBookings, invoices, paymentMethods, payments, providerCustomers, subscriptions } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
@@ -45,6 +45,7 @@ export const DECLINE_MESSAGES: Record<DeclineReason, string> = {
   authentication_required: 'The payment method needs to be confirmed by its owner',
   invalid_method: 'The payment method can no longer be used',
   canceled: 'The payment was canceled',
+  amount_refused: 'The payment provider does not accept this amount for this payment method. Nothing was charged. Pay another way',
   unknown: 'The payment failed',
 };
 
@@ -115,14 +116,31 @@ export async function interruptedAttempt(tx: Tx, invoice: InvoiceRow): Promise<A
   return payment && toAttempt(payment, invoice);
 }
 
+/** Whether a charge of this invoice was accepted and its money is still on its way. */
+export async function isSettling(tx: Tx, invoiceId: string): Promise<boolean> {
+  const [payment] = await tx
+    .select({ id: payments.id })
+    .from(payments)
+    .where(and(eq(payments.invoiceId, invoiceId), eq(payments.status, 'pending'), isNotNull(payments.providerPaymentId)))
+    .limit(1);
+  return payment !== undefined;
+}
+
 /**
  * Step 1 of a charge: count the attempt and store its payment row. Call with
  * the invoice locked and open, inside the caller's transaction. If an earlier
  * attempt was interrupted before its outcome was recorded, that attempt is
  * returned again, with the method it was made with, so its idempotency key is
- * replayed instead of charging anew.
+ * replayed instead of charging anew. `methodChangedBy` marks a charge made
+ * because the method changed: it leaves the next scheduled one where it is.
  */
-export async function startAttempt(tx: Tx, invoice: InvoiceRow, paymentMethodId: string, offSession: boolean): Promise<Attempt> {
+export async function startAttempt(
+  tx: Tx,
+  invoice: InvoiceRow,
+  paymentMethodId: string,
+  offSession: boolean,
+  methodChangedBy: PaymentRow['methodChangedBy'] = null,
+): Promise<Attempt> {
   const interrupted = await interruptedAttempt(tx, invoice);
   if (interrupted) return interrupted;
 
@@ -136,7 +154,7 @@ export async function startAttempt(tx: Tx, invoice: InvoiceRow, paymentMethodId:
   const attempt = invoice.attemptCount + 1;
   // The invoice goes to whoever's method is charged.
   const payerId = ownerId === invoice.personId ? null : ownerId;
-  await tx.update(invoices).set({ attemptCount: attempt, nextAttemptAt: null, payerId }).where(eq(invoices.id, invoice.id));
+  await tx.update(invoices).set({ attemptCount: attempt, payerId, ...(methodChangedBy ? {} : { nextAttemptAt: null }) }).where(eq(invoices.id, invoice.id));
   const [payment] = await tx
     .insert(payments)
     .values({
@@ -148,6 +166,7 @@ export async function startAttempt(tx: Tx, invoice: InvoiceRow, paymentMethodId:
       currency: invoice.currency,
       idempotencyKey: `inv_${invoice.id}_a${attempt}`,
       offSession,
+      methodChangedBy,
     })
     .returning();
   return toAttempt(payment!, invoice);
@@ -177,14 +196,18 @@ export async function collect(deps: BillingDeps, attempt: Attempt, now: Date): P
 /**
  * Record the outcome of a charge, from the provider's direct answer ('charge')
  * or from its webhook. Safe to call any number of times with the same outcome:
- * only a payment that is still pending changes anything.
+ * only a payment that is still pending changes anything. The exception is money
+ * that arrives from a card reader after its payment was called failed. It was
+ * taken, so it is recorded.
  */
 export async function applyPaymentOutcome(tx: Tx, paymentId: string, outcome: ChargeResult, now: Date, via: 'charge' | 'webhook'): Promise<void> {
   const [peek] = await tx.select({ invoiceId: payments.invoiceId }).from(payments).where(eq(payments.id, paymentId));
   if (!peek) return;
   const locked = await lockInvoice(tx, peek.invoiceId);
   const [payment] = await tx.select().from(payments).where(eq(payments.id, paymentId)).for('update');
-  if (!locked || !payment || payment.status !== 'pending') return;
+  if (!locked || !payment) return;
+  const lateFromReader = payment.status === 'failed' && payment.tender === 'reader' && outcome.status === 'succeeded';
+  if (payment.status !== 'pending' && !lateFromReader) return;
   // The provider's first word on this payment; a webhook may bring it before the direct answer is recorded.
   const firstReport = payment.providerPaymentId === null;
   if (via === 'charge' && !firstReport) return;
@@ -205,13 +228,16 @@ export async function applyPaymentOutcome(tx: Tx, paymentId: string, outcome: Ch
       await announceFailure(tx, invoice, outcome.reason, false, now);
       await tx.update(invoices).set({ status: 'void', nextAttemptAt: null }).where(eq(invoices.id, invoice.id));
       await failSwitch(tx, switching.id);
+    } else if (payment.methodChangedBy) {
+      // Somebody tried another card. The schedule goes on as if they had not.
+      await emitFailure(tx, invoice, outcome.reason, invoice.nextAttemptAt !== null);
     } else if (sub) await failInvoice(tx, invoice, sub, outcome.reason, now);
     // At a card reader the buyer waits for the outcome. A bank debit that is accepted lets them walk out with the goods.
     else await failSaleInvoice(tx, invoice, outcome.reason, invoice.attemptCount > 1 || (!firstReport && payment.tender !== 'reader'), now);
     return;
   }
 
-  await tx.update(payments).set({ status: outcome.status, providerPaymentId: outcome.providerPaymentId }).where(eq(payments.id, payment.id));
+  await tx.update(payments).set({ status: outcome.status, providerPaymentId: outcome.providerPaymentId, failureReason: null }).where(eq(payments.id, payment.id));
   if (!open) {
     if (outcome.status === 'succeeded') {
       const { id: invoiceId, orgId, personId } = invoice;
@@ -266,17 +292,23 @@ async function failInvoice(tx: Tx, invoice: InvoiceRow, sub: SubscriptionRow, re
   if (!hasEnded(sub)) await endSubscription(tx, sub, 'canceled', 'payment_failed', now);
 }
 
+const emitFailure = (tx: Tx, invoice: InvoiceRow, reason: string, willRetry: boolean) =>
+  emit(tx, invoice.orgId, 'invoice.payment_failed', { invoiceId: invoice.id, personId: invoice.personId, reason, attempt: invoice.attemptCount, willRetry });
+
+/** The charges of an invoice that count on the retry schedule: all but those made because the method changed. */
+async function scheduledAttempts(tx: Tx, invoice: InvoiceRow): Promise<number> {
+  const [others] = await tx
+    .select({ n: count() })
+    .from(payments)
+    .where(and(eq(payments.invoiceId, invoice.id), isNotNull(payments.methodChangedBy)));
+  return invoice.attemptCount - others!.n;
+}
+
 /** Say that a charge failed and, when it is one to try again, put the next attempt on the schedule. */
 async function announceFailure(tx: Tx, invoice: InvoiceRow, reason: string, canRetry: boolean, now: Date): Promise<boolean> {
-  const delayDays = canRetry ? RETRY_SCHEDULE_DAYS[invoice.attemptCount - 1] : undefined;
+  const delayDays = canRetry ? RETRY_SCHEDULE_DAYS[(await scheduledAttempts(tx, invoice)) - 1] : undefined;
   const willRetry = delayDays !== undefined;
-  await emit(tx, invoice.orgId, 'invoice.payment_failed', {
-    invoiceId: invoice.id,
-    personId: invoice.personId,
-    reason,
-    attempt: invoice.attemptCount,
-    willRetry,
-  });
+  await emitFailure(tx, invoice, reason, willRetry);
   if (willRetry) {
     await tx
       .update(invoices)

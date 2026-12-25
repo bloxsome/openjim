@@ -110,6 +110,37 @@ describe('changing someone’s role', () => {
   });
 });
 
+describe('a colleague who can do more', () => {
+  it('cannot be demoted, taken off the staff or have their role cut down by someone who can do less', async () => {
+    const owner = await registerOwner(h);
+    const role = async (name: string, permissions: string[]) => (await call(owner, 'POST', '/roles', { name, permissions })).json().id as string;
+    await role('Lead', ['member.read', 'member.manage', 'role.manage', 'attendance.manage']);
+    const treasurer = await role('Treasurer', ['member.read', 'billing.manage']);
+    const helper = await role('Helper', ['member.read', 'attendance.manage']);
+    const [lena, tom, holly] = [await addStaff(h, owner, 'Lead'), await addStaff(h, owner, 'Treasurer'), await addStaff(h, owner, 'Helper')];
+    const answer = async (method: 'PATCH' | 'DELETE', path: string, payload?: object) => {
+      const res = await call(lena, method, path, payload);
+      return [res.statusCode, res.body ? res.json().error?.message : undefined];
+    };
+
+    const person = 'You cannot change or remove someone who has permissions you do not hold';
+    expect(await answer('PATCH', `/members/${tom.userId}`, { roleId: helper })).toEqual([403, person]);
+    expect(await answer('DELETE', `/members/${tom.userId}`)).toEqual([403, person]);
+    for (const change of [{ permissions: [] }, { permissions: ['member.read'] }, { name: 'Nobody' }]) {
+      expect(await answer('PATCH', `/roles/${treasurer}`, change)).toEqual([403, 'You cannot change a role that has permissions you do not hold']);
+    }
+    expect((await rolesOf(owner)).Treasurer!.permissions).toEqual(['member.read', 'billing.manage']);
+
+    // Whoever can do no more than they can is theirs to manage: an equal, someone with less, and themselves.
+    const equal = await addStaff(h, owner, 'Lead');
+    expect(await answer('PATCH', `/roles/${helper}`, { permissions: ['member.read'] })).toEqual([200, undefined]);
+    expect(await answer('PATCH', `/members/${equal.userId}`, { roleId: helper })).toEqual([200, undefined]);
+    expect(await answer('DELETE', `/members/${holly.userId}`)).toEqual([204, undefined]);
+    expect(await answer('PATCH', `/members/${lena.userId}`, { roleId: helper })).toEqual([200, undefined]);
+    expect((await call(owner, 'DELETE', `/members/${tom.userId}`)).statusCode).toBe(204);
+  });
+});
+
 describe('taking someone off the staff', () => {
   const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString();
 

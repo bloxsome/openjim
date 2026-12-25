@@ -43,6 +43,9 @@ export interface FakeMethodInput {
   details?: Record<string, unknown>;
 }
 
+/** The least and the most Stripe charges in US dollars. The least is about as much in other currencies, so one number does here. */
+const CHARGE_LIMITS = { least: 50, most: 99_999_999 };
+
 type Json = Record<string, unknown>;
 
 interface StoredMethod {
@@ -376,6 +379,8 @@ export class FakeStripe {
     const amount = Number(form.amount);
     if (!Number.isInteger(amount) || amount <= 0) return invalid('Invalid positive integer', { param: 'amount' });
     if (!form.currency || form.currency !== form.currency.toLowerCase()) return invalid('Invalid currency', { param: 'currency' });
+    if (amount < CHARGE_LIMITS.least) return invalid('Amount must be at least $0.50 usd', { code: 'amount_too_small', param: 'amount' });
+    if (amount > CHARGE_LIMITS.most) return invalid('Amount must be no more than $999,999.99', { code: 'amount_too_large', param: 'amount' });
     if (form['allowed_payment_method_types[0]'] === 'card_present') {
       if (form.customer && !account.customers.has(form.customer)) return missing('customer', form.customer);
       const id = this.nextId('pi');

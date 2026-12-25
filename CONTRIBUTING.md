@@ -2,7 +2,7 @@
 
 ## Set up
 
-You need Node.js 22+, pnpm 10 and PostgreSQL 16. The [README](README.md#develop) shows how to install, build and start the API, the web app and the mobile app. In development, payments, email and texts go to fake providers; http://localhost:4000/v1/dev/outbox shows what would have been sent.
+You need Node.js 22.13+, pnpm 10 and PostgreSQL 16. The [README](README.md#develop) shows how to install, build and start the API, the web app and the mobile app. In development, payments, email and texts go to fake providers; http://localhost:4000/v1/dev/outbox shows what would have been sent.
 
 The tests write to databases of their own. With the bundled PostgreSQL (`pnpm db:up`), create them once:
 
@@ -13,6 +13,25 @@ export TEST_DATABASE_URL=postgres://openjim:openjim-dev-password@localhost:5432/
 ```
 
 The database user must be allowed to create databases, because every test file gets a temporary one of its own.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `apps/server` | Fastify API and background worker (one image, `ROLE=api`, `worker` or `all`) |
+| `apps/web` | Next.js web app |
+| `apps/mobile` | Expo (React Native) app for iOS and Android |
+| `packages/contracts` | Permission catalogue, domain event catalogue, API schemas (Zod) |
+| `packages/api-client` | Typed client generated from the server's OpenAPI document |
+| `packages/provider-kit` | Payment, outside till, email and SMS provider interfaces, fake providers, and the contract tests every adapter must pass |
+| `packages/checkin-code` | The members' rotating check-in code (made and verified by the same code), and drawing and reading QR codes |
+| `packages/training` | Workout rules shared by the server and both apps: units, scoring and ranking, rep maxes, chart data |
+| `packages/ui` | Design tokens shared by web and mobile |
+| `providers/payments-stripe` | Stripe adapter |
+| `providers/payments-square` | Square adapter (cards; products and stock of Square's register) |
+| `providers/email-resend` | Resend adapter (email) |
+| `providers/sms-twilio` | Twilio adapter (SMS) |
+| `e2e` | Browser tests of the web app and the mobile app's web build |
 
 ## Check your change
 
@@ -42,7 +61,7 @@ The browser tests need Chromium once: `pnpm --filter @openjim/e2e exec playwrigh
 - A change and the events about it are written in one transaction.
 - Subscribers and jobs must survive running twice, late, and at the same time. One gym or person that fails must not hold up the others.
 - A request that creates money, bookings or messages carries a `requestId` made by the client, and sending it again changes nothing.
-- Locks are taken in one order: a family before its people, and people before their memberships.
+- Locks are taken in one order: a family before its people, and people before their memberships; a recurring class before its dates, and a class before its coaches and the memberships of the people in it. Several memberships are locked in the order of their ids, and several classes by when they start.
 - Money is an integer in the currency's minor unit.
 - Times are `timestamptz`. People see them in the location's time zone, also on the days clocks change.
 

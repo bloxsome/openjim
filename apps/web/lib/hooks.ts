@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { errorMessage, newRequestId, type ApiResult } from './api';
+import { errorCode, errorMessage, newRequestId, type ApiResult } from './api';
 
 export interface Loaded<T> {
   data: T | undefined;
@@ -12,16 +12,27 @@ export interface Loaded<T> {
   set: (data: T) => void;
 }
 
+const sameDeps = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((dep, i) => Object.is(dep, b[i]));
+
+/** Whether an answer only says that it did not work this time. Any other refusal is about what was asked for: it is gone, or not theirs to see. */
+const passing = (status: number) => status >= 500 || status === 408 || status === 429;
+
 /**
  * Run an API read when the component mounts and whenever `deps` change.
  * Pass null to skip (e.g. while the org is not known yet). `reload` runs it
  * again and keeps showing the previous data until the new answer arrives.
+ *
+ * When the server cannot be reached or fails, data already there for the same `deps` stays, next to an error that says it may
+ * be old: a page must not lose what someone is in the middle of. So a page tests `data` before `error`, and shows both.
+ * Data for other `deps` goes, or it would stand under the name of another person or place.
  */
 export function useLoad<T>(fetcher: (() => Promise<ApiResult<T>>) | null, deps: readonly unknown[]): Loaded<T> {
-  const [state, setState] = useState<{ data?: T; error?: string; loading: boolean }>({ loading: true });
+  const [state, setState] = useState<{ data?: T; dataDeps?: readonly unknown[]; error?: string; loading: boolean }>({ loading: true });
   const [tick, setTick] = useState(0);
   const latest = useRef(fetcher);
   latest.current = fetcher;
+  const latestDeps = useRef(deps);
+  latestDeps.current = deps;
   const enabled = fetcher !== null;
   // Raised by `set`, so that an older read arriving afterwards does not overwrite the newer value.
   const epoch = useRef(0);
@@ -32,6 +43,10 @@ export function useLoad<T>(fetcher: (() => Promise<ApiResult<T>>) | null, deps: 
     let cancelled = false;
     const started = epoch.current;
     const stale = () => cancelled || started !== epoch.current;
+    const failed = (error: string) =>
+      setState((s) =>
+        s.dataDeps && sameDeps(s.dataDeps, deps) ? { ...s, error: `${error} What you see may be out of date.`, loading: false } : { error, loading: false },
+      );
     setState((s) => ({ ...s, loading: true }));
     run()
       .then((result) => {
@@ -40,11 +55,13 @@ export function useLoad<T>(fetcher: (() => Promise<ApiResult<T>>) | null, deps: 
           window.location.assign('/login');
           return;
         }
-        if (!result.response.ok) setState({ error: errorMessage(result.error, 'Could not load this'), loading: false });
-        else setState({ data: result.data as T, loading: false });
+        if (result.response.ok) return setState({ data: result.data as T, dataDeps: deps, loading: false });
+        const error = errorMessage(result.error, 'Could not load this');
+        if (passing(result.response.status)) failed(error);
+        else setState({ error, loading: false });
       })
       .catch(() => {
-        if (!stale()) setState({ error: 'Could not reach the server. Check your connection and try again.', loading: false });
+        if (!stale()) failed('Could not reach the server. Check your connection and try again.');
       });
     return () => {
       cancelled = true;
@@ -55,7 +72,7 @@ export function useLoad<T>(fetcher: (() => Promise<ApiResult<T>>) | null, deps: 
   const reload = useCallback(() => setTick((t) => t + 1), []);
   const set = useCallback((data: T) => {
     epoch.current += 1;
-    setState({ data, loading: false });
+    setState({ data, dataDeps: latestDeps.current, loading: false });
   }, []);
   return { data: state.data, error: state.error, loading: state.loading, reload, set };
 }
@@ -160,6 +177,10 @@ export function useUnsavedWarning(dirty: boolean, question: string) {
  * The request id of a command that must not be done twice. `idFor(what)` keeps giving the same id until `settle` hears a
  * definite answer or `what` changes: when an answer is lost, or the server could not tell how it went, sending again asks
  * about the same command instead of starting another.
+ *
+ * Leave `what` out of a form that can be corrected between two tries: the server compares the content, and answers
+ * `already_sent` when an earlier try with other content went through. The id stays then too, so that pressing the button
+ * once more cannot do it a second time. Whoever wants that closes the form, looks, and starts again.
  */
 export function useRequestId() {
   const held = useRef<{ what: string; id: string }>(undefined);
@@ -168,7 +189,7 @@ export function useRequestId() {
     return held.current.id;
   }, []);
   const settle = useCallback((result: ApiResult) => {
-    if (result.response.status < 500) held.current = undefined;
+    if (result.response.status < 500 && errorCode(result.error) !== 'already_sent') held.current = undefined;
   }, []);
   return { idFor, settle };
 }

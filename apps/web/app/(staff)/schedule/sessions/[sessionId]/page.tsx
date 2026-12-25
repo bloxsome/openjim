@@ -11,7 +11,7 @@ import { ResultGrid, useTrainingSettings, WorkoutStatus } from '@/components/wor
 import { formatCalendarDate, dayKey, formatTime, fullName, todayIn, zoneNote } from '@/lib/format';
 import { useDebounced, useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, Checkbox, Details, EmptyState, ErrorNote, Field, LinkButton, Loading, Notice, PageHeader, Table, Td, Th } from '../../../../ui';
+import { ActionButton, Badge, Button, Card, Checkbox, Details, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, Notice, PageHeader, Table, Td, Th } from '../../../../ui';
 
 export default function SessionPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
@@ -30,7 +30,7 @@ export default function SessionPage() {
     roster.reload();
   };
 
-  if (session.error) {
+  if (!session.data && session.error) {
     return (
       <>
         <PageHeader title="Class" actions={<LinkButton href="/schedule">Back to schedule</LinkButton>} />
@@ -86,6 +86,7 @@ export default function SessionPage() {
       />
 
       <div className="space-y-6">
+        <LoadError error={session.error} onRetry={session.reload} />
         <Card>
           <Details
             items={[

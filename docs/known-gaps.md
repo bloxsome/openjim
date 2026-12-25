@@ -1,0 +1,15 @@
+# Known gaps
+
+- **Stripe is untested against real Stripe.** The adapter's requests and response handling are checked against the SDK's types and an in-memory model. Run the [test-mode checklist](../providers/payments-stripe/README.md) with a Stripe test account before taking real payments.
+- **Square has not been run against Square itself**, not even its sandbox. Run the [sandbox checklist](../providers/payments-square/README.md#manual-sandbox-checklist) first. Members cannot type a card into the mobile app with Square: the app opens the web app for it. Bank debits and card readers are not built. Sales at Square's register change the stock but are not recorded as sales or linked with members, and taxes and categories are not synced.
+- **Resend and Twilio are untested against the real services.** Run the checklists in [providers/email-resend](../providers/email-resend/README.md) and [providers/sms-twilio](../providers/sms-twilio/README.md) before relying on them.
+- **Messaging is outbound only.** Replies to texts are recorded as events but there is no inbox. No push notifications yet. A confirmed email address is not required for anything yet.
+- The kiosk needs a connection: it says so and recovers by itself, but does not queue check-ins. Bar codes on cards are read by camera only in browsers with a built-in detector; elsewhere the camera reads QR codes, and a scanner reads both.
+- **Workouts.** One-off sessions show no workout, because only recurring classes belong to a program.
+- **Leads.** A free trial cannot ask for a card. The form asks for name, email, phone and a message; gyms cannot add questions of their own.
+- **Shop.** Browsers without a built-in detector, Safari on the iPad among them, read QR codes by camera but not the bar codes on products: connect a scanner there. No online store, purchase orders, cash drawer or receipt printer. Card readers work through Stripe Terminal in theory only, like the rest of the Stripe adapter; tap to pay on a phone is not built.
+- The mobile app has only been run as a web build, not on a device or simulator. Scanning on iOS and Android goes through the phone's own code reader (`expo-camera`), which the web build does not use, so that part has not been run at all.
+- **Staff in the mobile app.** Asking for cover and taking someone off a roster are on the web only.
+- Memberships sold before billing followed the gym's time zone keep renewing by UTC dates. One tax rate per plan: no stacked taxes, exemptions or tax by member address. Discounts exist at the till only.
+- Only staff book repeating appointments, for a year at most, and by weeks: there is no "first Monday of the month". Members cancel and move their dates one at a time. How many credits a membership will bring when it renews is not worked out in advance. Appointments booked from the public link are paid at the gym, and carry no fee for canceling late or not coming, because anyone can type someone else's address there.
+- Travel time between locations is not considered when a coach has classes at two of them. Coach photos are addresses of pictures kept elsewhere; there are no uploads.

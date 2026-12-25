@@ -5,9 +5,9 @@ import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
 import { appointments, appointmentTypes, classSessions, coachProfiles, coachTimeOff, coverRequests, locations } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
-import { badRequest, conflict, notFound } from '../../lib/errors.js';
+import { alreadySent, badRequest, conflict, notFound } from '../../lib/errors.js';
 import { addDays, localDate } from '../../lib/time.js';
-import { isCoachOf } from '../schedule.service.js';
+import { isCoachOf, lockSessions } from '../schedule.service.js';
 import { orgTimezone } from '../timezone.js';
 import { lockCoaches } from './assignments.js';
 import { leaveInterval } from './availability.js';
@@ -130,22 +130,23 @@ export async function requestTimeOff(
   const forSomeoneElse = userId !== by.userId;
   // Nobody books an appointment while the time is being taken off.
   if (forSomeoneElse) await lockCoaches(tx, [userId]);
+  const asked = { userId, startsOn: body.startsOn, endsOn: body.endsOn, startTime: body.startTime, endTime: body.endTime, reason: body.reason || null };
   const [row] = await tx
     .insert(coachTimeOff)
     .values({
       orgId,
-      userId,
-      startsOn: body.startsOn,
-      endsOn: body.endsOn,
-      startTime: body.startTime,
-      endTime: body.endTime,
-      reason: body.reason || null,
+      ...asked,
       requestId: body.requestId,
       ...(forSomeoneElse ? { status: 'approved' as const, decidedBy: by.userId, decidedAt: now } : {}),
     })
     .onConflictDoNothing({ target: [coachTimeOff.orgId, coachTimeOff.requestId] })
     .returning();
-  if (!row) return (await tx.select({ id: coachTimeOff.id }).from(coachTimeOff).where(eq(coachTimeOff.requestId, body.requestId)))[0]!.id;
+  if (!row) {
+    // What was asked for never changes afterwards, only what became of it.
+    const [earlier] = await tx.select().from(coachTimeOff).where(eq(coachTimeOff.requestId, body.requestId));
+    if (Object.entries(asked).some(([key, value]) => earlier![key as keyof typeof asked] !== value)) throw alreadySent();
+    return earlier!.id;
+  }
   if (forSomeoneElse) await emit(tx, orgId, 'time_off.decided', { timeOffId: row.id, userId, approved: true });
   else await emit(tx, orgId, 'time_off.requested', { timeOffId: row.id, userId });
   return row.id;
@@ -164,14 +165,19 @@ export async function decideTimeOff(tx: Tx, id: string, body: z.infer<typeof api
     if (row.status === status) return;
     throw conflict(row.status === 'canceled' ? 'This request was withdrawn' : `This request has already been ${row.status}`);
   }
+  // Classes before their coach, as whoever changes the coaches of a class does.
+  const toCover = async () => (body.approve && body.askForCover ? affectedClasses(tx, row, now) : []);
+  const locked = await lockSessions(tx, (await toCover()).map((c) => c.sessionId));
   if (body.approve) await lockCoaches(tx, [row.userId]);
+  // Nobody gives them another class from here on, but someone may have while the locks were taken.
+  const classes = await toCover();
+  if (classes.some((c) => !locked.includes(c.sessionId))) throw conflict('Their classes have just been changed. Look at the request again, then approve it');
   await tx
     .update(coachTimeOff)
     .set({ status, decisionNote: body.note || null, decidedBy: byUserId, decidedAt: now })
     .where(eq(coachTimeOff.id, id));
   await emit(tx, row.orgId, 'time_off.decided', { timeOffId: id, userId: row.userId, approved: body.approve });
-  if (!body.approve || !body.askForCover) return;
-  for (const c of await affectedClasses(tx, row, now)) {
+  for (const c of classes) {
     if (!c.coverRequested) await requestCover(tx, { sessionId: c.sessionId, userId: row.userId, requestedBy: byUserId, requestId: randomUUID() }, now);
   }
 }

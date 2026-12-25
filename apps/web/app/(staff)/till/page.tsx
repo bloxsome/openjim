@@ -37,13 +37,13 @@ export default function TillPage() {
       <Counter
         key={location.id}
         location={location}
-        chooser={locations.data.length > 1 && <LocationSelect locations={locations.data} value={location.id} onChange={choose} />}
+        chooser={(blocked) => locations.data!.length > 1 && <LocationSelect locations={locations.data!} value={location.id} disabled={blocked} onChange={choose} />}
       />
     </>
   );
 }
 
-function Counter({ location, chooser }: { location: Location; chooser: ReactNode }) {
+function Counter({ location, chooser }: { location: Location; chooser: (blocked: boolean) => ReactNode }) {
   const { orgId, can } = useStaff();
   const till = useLoad<Till>(() => api.GET('/v1/orgs/{orgId}/till', { params: { path: { orgId }, query: { locationId: location.id } } }), [orgId, location.id]);
   const [lines, setLines] = useState<Line[]>([]);
@@ -53,7 +53,7 @@ function Counter({ location, chooser }: { location: Location; chooser: ReactNode
   const [q, setQ] = useState('');
   const [category, setCategory] = useState<string>();
   const [scanProblem, setScanProblem] = useState<string>();
-  /** A payment is being taken, or it is not known how one went: what it is for must not change. */
+  /** A payment is being taken, or it is not known how one went: what it is for, and where, must not change. */
   const [locked, setLocked] = useState(false);
 
   function clear() {
@@ -124,13 +124,13 @@ function Counter({ location, chooser }: { location: Location; chooser: ReactNode
           >
             <Field label="Find a product or a member" type="search" value={q} maxLength={100} autoComplete="off" onChange={(event) => setQ(event.target.value)} />
           </form>
-          {chooser}
+          {chooser(blocked)}
         </div>
         <ScanBar active={!blocked} onCode={(code) => void scanned(code)}>
           A connected scanner works at any time: products, and members’ check-in codes.
         </ScanBar>
         <ErrorNote>{scanProblem}</ErrorNote>
-        <ErrorNote>{till.error}</ErrorNote>
+        <LoadError error={till.error} onRetry={till.reload} />
         {search.length >= 2 && (
           <Customers
             q={search}
@@ -309,7 +309,7 @@ function Cart({
     [orgId, key],
   );
   const quote = lines.length ? quoted.data?.quote : undefined;
-  const current = quoted.data?.key === key && !quoted.loading;
+  const current = quoted.data?.key === key && !quoted.loading && !quoted.error;
   const enough = quote?.lines.every((l) => l.onlyLeft === null) ?? false;
 
   async function sell(payment: Payment) {
