@@ -222,28 +222,30 @@ function WeekView({ locations, refresh }: { locations: Location[]; refresh: numb
       </div>
 
       {/* The shape of the week at a glance; each day leads to its classes below. */}
-      <nav aria-label="Days of this week" className="mb-5 grid grid-cols-7 overflow-hidden rounded-control border border-border text-center">
+      <nav aria-label="Days of this week" className="mb-5 grid grid-cols-7 overflow-hidden rounded-md border border-border text-center">
         {days.map((day, index) => {
           const count = shown(day).filter((s) => s.status !== 'canceled').length;
           const isToday = day === today;
-          const label = `${WEEKDAYS[(index + 1) % 7]} ${Number(day.slice(8))}, ${count === 1 ? '1 class' : `${count} classes`}${isToday ? ', today' : ''}`;
           const inside = (
             <>
-              <span className={`block text-xs ${isToday ? 'font-semibold text-text' : 'text-muted'}`}>{WEEKDAYS_SHORT[(index + 1) % 7]}</span>
-              <span className={`font-display tabular block text-lg leading-tight ${day < today && !isToday ? 'text-muted' : ''}`}>{Number(day.slice(8))}</span>
-              <span className="tabular block text-xs text-muted">{!sessions.data ? ' ' : count === 0 ? '–' : count}</span>
+              <span className={`block text-xs ${isToday ? 'font-semibold text-text' : 'text-muted'}`}>{WEEKDAYS_SHORT[(index + 1) % 7]}</span>{' '}
+              <span className={`font-display tabular-nums block text-lg leading-tight ${day < today && !isToday ? 'text-muted' : ''}`}>{Number(day.slice(8))}</span>{' '}
+              <span className="tabular-nums block text-xs text-muted">
+                {!sessions.data ? ' ' : count > 0 ? count : <span aria-hidden>–</span>}
+                {sessions.data && <span className="sr-only">{count === 0 ? 'no classes' : count === 1 ? ' class' : ' classes'}</span>}
+              </span>
             </>
           );
-          const box = `relative block px-1 py-2 ${index > 0 ? 'border-l border-border' : ''} ${isToday ? 'bg-accent/15' : ''}`;
+          const box = `relative block px-1 py-2 ${index > 0 ? 'border-l border-border' : ''} ${isToday ? 'bg-brand-soft' : ''}`;
           return count > 0 ? (
-            <a key={day} href={`#day-${day}`} aria-label={label} aria-current={isToday ? 'date' : undefined} className={`${box} transition-colors hover:bg-sunken/70 focus-visible:-outline-offset-2`}>
+            <a key={day} href={`#day-${day}`} aria-current={isToday ? 'date' : undefined} className={`${box} transition-colors hover:bg-sunken/70 focus-visible:-outline-offset-2`}>
               {inside}
-              {isToday && <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-accent" />}
+              {isToday && <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-brand" />}
             </a>
           ) : (
-            <span key={day} aria-label={label} className={box}>
+            <span key={day} className={box}>
               {inside}
-              {isToday && <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-accent" />}
+              {isToday && <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-brand" />}
             </span>
           );
         })}
@@ -306,7 +308,7 @@ function WeekView({ locations, refresh }: { locations: Location[]; refresh: numb
                             <span className="text-xs text-muted">{zoneNote(s.startsAt, zone)}</span>
                           </Td>
                           <Td>
-                            <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${canceled ? 'line-through' : phase === 'over' ? '' : 'text-brand'}`}>
+                            <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${canceled ? 'line-through' : phase === 'over' ? '' : 'text-brand-ink'}`}>
                               {s.name}
                             </Link>{' '}
                             {canceled && <Badge tone="bad">Canceled</Badge>}
@@ -474,7 +476,7 @@ function SeriesEditForm({ series, onCancel, onDone }: { series: ClassSeries; onC
         hint="Untick to deactivate: the class stops appearing on the schedule."
       />
       {(pausing || shortening) && (
-        <div className="space-y-2 rounded-control border border-warning/35 bg-warning/10 p-3 text-warning">
+        <div className="space-y-2 rounded-md border border-warning/35 bg-warning-soft p-3 text-warning">
           <p className="text-sm">
             {pausing
               ? 'Deactivating cancels every upcoming session of this class.'

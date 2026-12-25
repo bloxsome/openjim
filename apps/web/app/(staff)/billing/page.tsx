@@ -118,7 +118,7 @@ export default function BillingPage() {
             {rows.map((invoice) => (
               <tr key={invoice.id}>
                 <Td>
-                  <Link href={`/billing/${invoice.id}`} className="font-medium text-brand underline">
+                  <Link href={`/billing/${invoice.id}`} className="font-medium text-brand-ink underline">
                     {invoice.description}
                   </Link>
                   <span className="block text-xs text-muted">{formatDate(invoice.createdAt, timezone)}</span>
@@ -127,7 +127,7 @@ export default function BillingPage() {
                   <InvoicePerson personId={invoice.personId} names={names} />
                   {invoice.payer && invoice.payer.personId !== invoice.personId && <span className="block text-xs text-muted">Paid by {invoice.payer.name}</span>}
                 </Td>
-                <Td className="tabular whitespace-nowrap sm:text-right">{formatMoney(invoice.amount, invoice.currency)}</Td>
+                <Td className="tabular-nums whitespace-nowrap sm:text-right">{formatMoney(invoice.amount, invoice.currency)}</Td>
                 <Td>
                   <InvoiceStatus invoice={invoice} />
                   {invoice.status === 'open' && invoice.attemptCount > 0 && (

@@ -8,7 +8,7 @@ export { Failure as ErrorBoundary } from '@/components/Failure';
 export default function RootLayout() {
   return (
     <SessionProvider>
-      <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
+      <StatusBar style="dark" />
       <Stack
         screenOptions={{
           ...headerOptions,

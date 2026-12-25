@@ -58,7 +58,7 @@ export default function CheckInPage() {
         ))}
         <div className="flex flex-wrap gap-3">
           <LinkButton href="/member">My member page</LinkButton>
-          <a href={`${process.env.OPENJIM_APP_SCHEME}://check-in-code${code ? `?code=${encodeURIComponent(code)}` : ''}`} className="inline-flex min-h-10 items-center px-2 font-semibold text-brand underline coarse:min-h-11">
+          <a href={`${process.env.OPENJIM_APP_SCHEME}://check-in-code${code ? `?code=${encodeURIComponent(code)}` : ''}`} className="inline-flex min-h-10 items-center px-2 font-semibold text-brand-ink underline coarse:min-h-11">
             Open in the app
           </a>
         </div>
@@ -111,7 +111,7 @@ function OpenBookings({ gym, child, gymCode }: { gym: MemberOf; child?: MyFamily
       {rules && rules.appCheckin !== 'off' && loaded && open.length === 0 && (
         <p className="text-sm text-muted">
           {next ? `${next.name}: ${opensAtLabel(next, rules)}.` : `${child ? `${child.firstName} has` : 'You have'} no booking that is open for check-in now.`}{' '}
-          <Link href="/member" className="font-semibold text-brand underline">
+          <Link href="/member" className="font-semibold text-brand-ink underline">
             Book a class
           </Link>
         </p>
@@ -122,7 +122,7 @@ function OpenBookings({ gym, child, gymCode }: { gym: MemberOf; child?: MyFamily
             <li key={b.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <span className="min-w-0">
                 <span className="text-base font-semibold">{b.name}</span>
-                <span className="tabular block text-sm text-muted">{formatDayTime(b.startsAt, b.timezone)}</span>
+                <span className="tabular-nums block text-sm text-muted">{formatDayTime(b.startsAt, b.timezone)}</span>
               </span>
               {b.checkedIn ? (
                 <span className="oj-rise inline-flex items-center gap-1.5 font-semibold text-success">

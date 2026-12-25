@@ -31,7 +31,7 @@ function ReportTabs() {
             href={`/reports/${key}${query && `?${query}`}`}
             aria-current={current ? 'page' : undefined}
             className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors -outline-offset-2 coarse:py-3 ${
-              current ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-text'
+              current ? 'border-brand-ink text-brand-ink' : 'border-transparent text-muted hover:text-text'
             }`}
           >
             {REPORTS[key].title}

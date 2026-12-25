@@ -118,7 +118,7 @@ export default function JoinPage() {
             />
           ) : (
             <p className="text-sm">
-              <button type="button" onClick={() => (setOpenedCode(true), setAskCode(true))} className="font-semibold text-brand underline coarse:py-2">
+              <button type="button" onClick={() => (setOpenedCode(true), setAskCode(true))} className="font-semibold text-brand-ink underline coarse:py-2">
                 I have an invite code
               </button>
             </p>

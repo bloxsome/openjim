@@ -323,7 +323,7 @@ function Affected({ timeOff: t, link = false }: { timeOff: TimeOff; link?: boole
           <ul className="mt-1 max-h-40 space-y-0.5 overflow-y-auto">
             {t.appointments.map((a) => (
               <li key={a.appointmentId}>
-                <a href={`/appointments?open=${a.appointmentId}`} className="text-brand underline">
+                <a href={`/appointments?open=${a.appointmentId}`} className="text-brand-ink underline">
                   {a.name}
                 </a>
                 , {formatDayTime(a.startsAt, a.timezone)}
@@ -346,7 +346,7 @@ function AffectedClasses({ timeOff: t, link }: { timeOff: TimeOff; link: boolean
         {t.classes.map((c) => (
           <li key={c.sessionId}>
             {link ? (
-              <a href={`/schedule/sessions/${c.sessionId}`} className="text-brand underline">
+              <a href={`/schedule/sessions/${c.sessionId}`} className="text-brand-ink underline">
                 {c.name}
               </a>
             ) : (

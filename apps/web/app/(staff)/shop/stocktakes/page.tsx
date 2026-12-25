@@ -45,7 +45,7 @@ export default function StocktakesPage() {
             {stocktakes.data.map((s) => (
               <tr key={s.id}>
                 <Td>
-                  <Link href={`/shop/stocktakes/${s.id}`} className="font-medium text-brand underline">
+                  <Link href={`/shop/stocktakes/${s.id}`} className="font-medium text-brand-ink underline">
                     {formatDateTime(s.createdAt, timezone)}
                   </Link>
                 </Td>

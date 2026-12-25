@@ -63,7 +63,7 @@ export function UpcomingAppointments({ appointments, types, onChanged }: { appoi
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                 <span className="min-w-0">
                   <span className="font-semibold">{a.type.name}</span> with {a.coach.name} <BookingStatus booking={a} /> {a.checkedIn && <Badge tone="info">Checked in</Badge>}
-                  <span className="tabular block">{appointmentWhen(a)}</span>
+                  <span className="tabular-nums block">{appointmentWhen(a)}</span>
                   <span className="block text-muted">
                     {a.location.name} · {paymentWords(a.payment, a.location.timezone)}
                     {a.series && ` · ${repeats(a.series)}`}
@@ -176,7 +176,7 @@ export function BookAppointment({ types, onBooked }: { types: Loaded<MyAppointme
       {!types.data && !types.error && <Loading />}
       {types.data?.length === 0 && <p className="text-sm text-muted">This gym has no appointments to book online. Ask at the front desk.</p>}
       {booked && (
-        <p role="status" className="oj-rise mb-4 flex items-start gap-2 rounded-control border border-success/35 bg-success/10 px-3 py-2 text-sm font-medium text-success">
+        <p role="status" className="oj-rise mb-4 flex items-start gap-2 rounded-md border border-success/35 bg-success-soft px-3 py-2 text-sm font-medium text-success">
           Booked: {booked.type.name} with {booked.coach.name}, {appointmentWhen(booked)}.
         </p>
       )}
@@ -192,7 +192,7 @@ export function BookAppointment({ types, onBooked }: { types: Loaded<MyAppointme
                   setSlot(undefined);
                   setBooked(undefined);
                 }}
-                className={`flex h-full w-full flex-col items-start rounded-control border p-3 text-left text-sm transition-colors ${t.id === type?.id ? 'border-brand bg-brand/8 ring-1 ring-brand' : 'border-border-strong hover:border-muted hover:bg-sunken/60'}`}
+                className={`flex h-full w-full flex-col items-start rounded-md border p-3 text-left text-sm transition-colors ${t.id === type?.id ? 'border-brand-ink bg-brand-soft ring-1 ring-brand-ink' : 'border-border-strong hover:border-muted hover:bg-sunken/60'}`}
               >
                 <span className="block font-semibold">{t.name}</span>
                 <span className="block text-muted">
@@ -248,7 +248,7 @@ export function BookAppointment({ types, onBooked }: { types: Loaded<MyAppointme
           {type.totalAmount === null && !covered ? (
             <p className="text-sm">
               {type.uncovered}{' '}
-              <Link href="/member#buy-a-plan" className="text-brand underline">
+              <Link href="/member#buy-a-plan" className="text-brand-ink underline">
                 See plans
               </Link>
             </p>

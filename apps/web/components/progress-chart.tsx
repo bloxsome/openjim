@@ -50,7 +50,7 @@ export function ProgressChart({ chart, title }: { chart: Chart; title: string })
         aria-label={description}
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- see above
         tabIndex={0}
-        className="relative touch-pan-y rounded-control outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand"
+        className="relative touch-pan-y rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand-ink"
         style={{ height: HEIGHT }}
         onPointerMove={(event) => setActive(nearest(event.clientX))}
         onPointerDown={(event) => setActive(nearest(event.clientX))}
@@ -80,9 +80,9 @@ export function ProgressChart({ chart, title }: { chart: Chart; title: string })
               </text>
             ))}
             {active !== undefined && <line x1={x(Math.min(active, last))} x2={x(Math.min(active, last))} y1={TOP} y2={HEIGHT - BOTTOM} className="stroke-muted" />}
-            <polyline points={points.map((p, i) => `${x(i)},${y(p.value)}`).join(' ')} fill="none" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" className="stroke-brand" />
+            <polyline points={points.map((p, i) => `${x(i)},${y(p.value)}`).join(' ')} fill="none" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" className="stroke-brand-ink" />
             {points.map((p, i) => (
-              <circle key={i} cx={x(i)} cy={y(p.value)} r={i === active ? 6 : 4.5} strokeWidth={2} className="fill-brand stroke-surface" />
+              <circle key={i} cx={x(i)} cy={y(p.value)} r={i === active ? 6 : 4.5} strokeWidth={2} className="fill-brand-ink stroke-surface" />
             ))}
             {active === undefined && (
               <text x={x(last)} y={y(points[last]!.value) + (falling ? 20 : -12)} textAnchor={points.length === 1 ? 'middle' : 'end'} className="fill-text text-xs font-semibold">
@@ -93,7 +93,7 @@ export function ProgressChart({ chart, title }: { chart: Chart; title: string })
         )}
         {shown && width > 0 && (
           <div
-            className="pointer-events-none absolute top-0 rounded-control border border-border bg-surface px-2.5 py-1.5 text-xs whitespace-nowrap shadow-pop"
+            className="pointer-events-none absolute top-0 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs whitespace-nowrap shadow-lg"
             style={x(Math.min(active!, last)) > width / 2 ? { right: width - x(Math.min(active!, last)) + 10 } : { left: x(Math.min(active!, last)) + 10 }}
           >
             <span className="font-semibold">{shown.label}</span> <span className="text-muted">{formatCalendarDate(shown.on)}</span>

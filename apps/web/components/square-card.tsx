@@ -107,7 +107,7 @@ export function SquareCardForm({
   }
 
   return (
-    <div role="group" aria-label="Add card" className="max-w-md space-y-3 rounded-control border border-border p-3">
+    <div role="group" aria-label="Add card" className="max-w-md space-y-3 rounded-md border border-border p-3">
       {isSandbox(applicationId) && (
         <Notice tone="warning">
           <strong>Test mode.</strong> This gym is connected to Square’s sandbox. Use one of Square’s test cards; no money moves.

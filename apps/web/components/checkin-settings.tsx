@@ -242,7 +242,7 @@ function Kiosks({ locations }: { locations: Location[] }) {
               </li>
               <li>Enter this code:</li>
             </ol>
-            <p data-testid="pairing-code" className="rounded-control border border-border bg-background py-4 text-center font-mono text-3xl font-semibold tracking-widest select-all">
+            <p data-testid="pairing-code" className="rounded-md border border-border bg-background py-4 text-center font-mono text-3xl font-semibold tracking-widest select-all">
               {pairing.pairingCode}
             </p>
             <p className="text-muted">

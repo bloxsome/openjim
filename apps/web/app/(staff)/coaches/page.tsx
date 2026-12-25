@@ -67,7 +67,7 @@ function CoachTable({ coaches }: { coaches: Coach[] }) {
               <Avatar name={c.name} size="sm" />
               <span>
                 {can('coach.manage') || can('payroll.read') ? (
-                  <Link href={`/coaches/${c.userId}`} className="font-medium text-brand underline">
+                  <Link href={`/coaches/${c.userId}`} className="font-medium text-brand-ink underline">
                     {c.name}
                   </Link>
                 ) : (

@@ -53,7 +53,7 @@ export default function PublicBookingPage() {
                     setTypeId(t.id);
                     setSlot(undefined);
                   }}
-                  className={`w-full rounded-control border p-3 text-left text-sm transition-colors ${t.id === type?.id ? 'border-brand bg-brand/8 ring-1 ring-brand' : 'border-border-strong hover:border-muted hover:bg-sunken/60'}`}
+                  className={`w-full rounded-md border p-3 text-left text-sm transition-colors ${t.id === type?.id ? 'border-brand-ink bg-brand-soft ring-1 ring-brand-ink' : 'border-border-strong hover:border-muted hover:bg-sunken/60'}`}
                 >
                   <TypeSummary type={t} />
                 </button>

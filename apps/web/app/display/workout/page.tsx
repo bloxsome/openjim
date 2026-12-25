@@ -6,7 +6,6 @@ import { PartView } from '@/components/training';
 import { api, type Leaderboard, type WorkoutDisplay } from '@/lib/api';
 import { formatCalendarDate } from '@/lib/format';
 import { useLoad, usePoll } from '@/lib/hooks';
-import { DARK_THEME } from '@/components/fixed-theme';
 import { LinkButton } from '../../ui';
 
 const REFRESH_MS = 20_000;
@@ -37,7 +36,7 @@ export default function WorkoutDisplayPage() {
 
   return (
     // Dark whatever the device says: it is read across a lit room, and a white screen glares.
-    <main style={DARK_THEME} className="min-h-dvh p-4 text-lg sm:p-8 lg:p-12">
+    <main data-theme="dark" className="min-h-dvh bg-background p-4 text-lg sm:p-8 lg:p-12">
       <header className="mb-8 flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b border-border pb-6">
         <div className="min-w-0">
           <p className="text-xl text-muted">{[shown && formatCalendarDate(shown.today), workout?.program.name].filter(Boolean).join(', ')}</p>
@@ -94,10 +93,10 @@ function Board({ orgId, partId, title }: { orgId: string; partId: string; title:
       <ol className="divide-y divide-border text-xl sm:text-2xl">
         {entries.slice(0, SHOWN).map((e) => (
           <li key={e.resultId} className="flex items-baseline gap-4 py-2.5">
-            <span className="font-display tabular w-8 shrink-0 text-right text-muted">{e.rank}</span>
+            <span className="font-display tabular-nums w-8 shrink-0 text-right text-muted">{e.rank}</span>
             <span className="min-w-0 flex-1 break-words">{e.name}</span>
             {e.level && <span className="text-base text-muted">{e.level.name}</span>}
-            <span className="font-display tabular shrink-0">{formatScore(e.score)}</span>
+            <span className="font-display tabular-nums shrink-0">{formatScore(e.score)}</span>
           </li>
         ))}
       </ol>

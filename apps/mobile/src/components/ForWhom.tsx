@@ -25,10 +25,10 @@ export function ForWhom({ canSwitch = false }: { canSwitch?: boolean }) {
 
 const { color, radius, space, type } = theme;
 const styles = StyleSheet.create({
-  button: { minHeight: 36, justifyContent: 'center', marginRight: space.md, paddingHorizontal: space.md, borderWidth: 1, borderColor: color.brand, borderRadius: radius.md },
+  button: { minHeight: 36, justifyContent: 'center', marginRight: space.md, paddingHorizontal: space.md, borderWidth: 1, borderColor: color.brandInk, borderRadius: radius.md },
   child: { backgroundColor: color.brand },
   pressed: { opacity: 0.7 },
-  name: { ...type.small, fontWeight: '700', color: color.brand },
+  name: { ...type.small, fontWeight: '700', color: color.brandInk },
   childName: { color: color.brandText },
   plain: { marginRight: space.lg },
 });

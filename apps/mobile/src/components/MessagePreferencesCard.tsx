@@ -39,7 +39,7 @@ export function MessagePreferencesCard({ query, orgId }: { query: Query<MessageP
   return (
     <Card>
       <ErrorNotice error={query.error} />
-      {!data && query.loading ? <ActivityIndicator accessibilityLabel="Loading your message settings…" color={theme.color.brand} /> : null}
+      {!data && query.loading ? <ActivityIndicator accessibilityLabel="Loading your message settings…" color={theme.color.brandInk} /> : null}
       {data
         ? SWITCHES.map(({ key, label, hint }) => (
             <SwitchRow

@@ -55,7 +55,7 @@ function Fact({
           </>
         )}
         <div className="mt-auto pt-3">
-          <button type="button" onClick={onOpen} className="rounded-control text-sm font-semibold text-brand hover:underline coarse:min-h-11">
+          <button type="button" onClick={onOpen} className="rounded-md text-sm font-semibold text-brand-ink hover:underline coarse:min-h-11">
             {open}
           </button>
         </div>
@@ -176,7 +176,7 @@ export function PersonOverview({
         </div>
       )}
 
-      <dl className={`grid gap-px overflow-hidden rounded-card border border-border bg-border grid-cols-2 ${facts === 4 ? 'lg:grid-cols-4' : ''}`}>
+      <dl className={`grid gap-px overflow-hidden rounded-xl border border-border bg-border grid-cols-2 ${facts === 4 ? 'lg:grid-cols-4' : ''}`}>
         {billing && (
           <Fact
             label="Membership"

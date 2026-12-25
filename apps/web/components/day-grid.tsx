@@ -28,10 +28,10 @@ const HOUR_PX = 52;
 const STEP = 15;
 
 const tones: Record<GridEntry['tone'], string> = {
-  appointment: 'border-brand bg-[color-mix(in_srgb,var(--oj-brand)_14%,var(--oj-surface))] hover:bg-[color-mix(in_srgb,var(--oj-brand)_22%,var(--oj-surface))]',
+  appointment: 'border-brand-ink bg-brand-soft hover:bg-[color-mix(in_srgb,var(--oj-brand)_22%,var(--oj-surface))]',
   class: 'border-border-strong bg-[color-mix(in_srgb,var(--oj-text)_7%,var(--oj-surface))] text-muted hover:text-text',
-  done: 'border-success bg-[color-mix(in_srgb,var(--oj-success)_14%,var(--oj-surface))] hover:bg-[color-mix(in_srgb,var(--oj-success)_22%,var(--oj-surface))]',
-  problem: 'border-danger bg-[color-mix(in_srgb,var(--oj-danger)_14%,var(--oj-surface))] hover:bg-[color-mix(in_srgb,var(--oj-danger)_22%,var(--oj-surface))]',
+  done: 'border-success bg-success-soft hover:bg-[color-mix(in_srgb,var(--oj-success)_22%,var(--oj-surface))]',
+  problem: 'border-danger bg-danger-soft hover:bg-[color-mix(in_srgb,var(--oj-danger)_22%,var(--oj-surface))]',
 };
 
 /** What the colors of the entries stand for, in the order of the list above. */
@@ -190,7 +190,7 @@ export function DayGrid({
           <div className="h-12" />
           <div className="relative" style={{ height: hours.length * HOUR_PX }}>
             {hours.map((h) => (
-              <span key={h} className="tabular absolute right-2 -translate-y-1/2 text-xs whitespace-nowrap text-muted" style={{ top: (h - first) * HOUR_PX }}>
+              <span key={h} className="tabular-nums absolute right-2 -translate-y-1/2 text-xs whitespace-nowrap text-muted" style={{ top: (h - first) * HOUR_PX }}>
                 {h === first ? '' : formatLocalTime(`${h}:00`).replace(':00', '')}
               </span>
             ))}
@@ -203,7 +203,7 @@ export function DayGrid({
             <section key={column.key} aria-label={column.label} className="min-w-0 flex-1 border-l border-border">
               <h3
                 className={`flex h-12 flex-col justify-center border-b px-1 text-center text-sm leading-tight font-semibold ${
-                  column.today && marksToday ? 'border-b-2 border-accent' : 'border-border-strong'
+                  column.today && marksToday ? 'border-b-2 border-brand-ink' : 'border-border-strong'
                 }`}
               >
                 <span className="truncate">{column.label}</span>
@@ -216,7 +216,7 @@ export function DayGrid({
                   else refs.current.delete(column.key);
                 }}
                 data-testid={`grid-${column.key}`}
-                className={`relative ${onCreate ? 'cursor-pointer' : ''} ${column.today && marksToday ? 'bg-accent/[0.06]' : ''}`}
+                className={`relative ${onCreate ? 'cursor-pointer' : ''} ${column.today && marksToday ? 'bg-brand-soft' : ''}`}
                 style={{
                   height: hours.length * HOUR_PX,
                   backgroundImage: 'linear-gradient(to bottom, var(--oj-border) 1px, transparent 1px)',
@@ -247,7 +247,7 @@ export function DayGrid({
                       style={{ top: px(from) + 1, height: Math.max(px(to) - px(from) - 2, 18), left: `calc(${(lane / of) * 100}% + 2px)`, width: `calc(${100 / of}% - 4px)` }}
                     >
                       <span className="block truncate font-semibold">{entry.title}</span>
-                      <span className="tabular block truncate opacity-80">
+                      <span className="tabular-nums block truncate opacity-80">
                         {formatTime(entry.startsAt, timezone)}
                         {entry.detail && ` · ${entry.detail}`}
                       </span>
@@ -255,14 +255,14 @@ export function DayGrid({
                   );
                 })}
                 {column.today && nowShown !== undefined && (
-                  <div aria-hidden className="pointer-events-none absolute inset-x-0 z-[5] h-0.5 -translate-y-1/2 bg-accent" style={{ top: px(nowShown) }}>
-                    <span className="absolute top-1/2 -left-1 h-2 w-2 -translate-y-1/2 rounded-full bg-accent" />
+                  <div aria-hidden className="pointer-events-none absolute inset-x-0 z-[5] h-0.5 -translate-y-1/2 bg-brand" style={{ top: px(nowShown) }}>
+                    <span className="absolute top-1/2 -left-1 h-2 w-2 -translate-y-1/2 rounded-full bg-brand" />
                   </div>
                 )}
                 {ghost?.column === column.key && (
                   <div
                     aria-hidden
-                    className="pointer-events-none absolute inset-x-0.5 z-10 rounded border-2 border-dashed border-brand bg-brand/10 px-1.5 text-xs font-semibold text-brand"
+                    className="pointer-events-none absolute inset-x-0.5 z-10 rounded border-2 border-dashed border-brand-ink bg-brand-soft px-1.5 text-xs font-semibold text-brand-ink"
                     style={{ top: px(ghost.from), height: Math.max(px(ghost.to) - px(ghost.from), 16) }}
                   >
                     {formatLocalTime(clock(ghost.from))}

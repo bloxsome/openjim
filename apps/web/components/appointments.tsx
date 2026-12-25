@@ -96,7 +96,7 @@ function PersonField({ value, onChange }: { value: Person | undefined; onChange:
   const people = useLoad<Person[]>(enabled ? () => api.GET('/v1/orgs/{orgId}/people', { params: { path: { orgId }, query: { q: search, limit: 6 } } }) : null, [orgId, search]);
   if (value) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-background px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm">
         <span>
           For <span className="font-medium">{fullName(value)}</span>
         </span>
@@ -112,7 +112,7 @@ function PersonField({ value, onChange }: { value: Person | undefined; onChange:
       {enabled && <ErrorNote>{people.error}</ErrorNote>}
       {enabled && people.data?.length === 0 && <p className="mt-2 text-sm text-muted">Nobody matches “{search}”. Add them under People first.</p>}
       {enabled && !!people.data?.length && (
-        <ul aria-label="Search results" className="mt-2 divide-y divide-border rounded-control border border-border">
+        <ul aria-label="Search results" className="mt-2 divide-y divide-border rounded-md border border-border">
           {people.data.map((p) => (
             <li key={p.id}>
               <button type="button" onClick={() => onChange(p)} className="flex w-full flex-wrap justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-background">
@@ -565,7 +565,7 @@ function ClientLine({ client: c, zone }: { client: AppointmentClient; zone: stri
     <div>
       <p>
         {can('people.read') ? (
-          <Link href={`/people/${c.person.id}?tab=appointments`} className="font-medium text-brand underline">
+          <Link href={`/people/${c.person.id}?tab=appointments`} className="font-medium text-brand-ink underline">
             {fullName(c.person)}
           </Link>
         ) : (

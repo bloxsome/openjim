@@ -90,7 +90,7 @@ export default function MemberHome() {
     if (unsigned.length > 0) setHadUnsigned(true);
   }, [unsigned.length]);
   const waivers = (documents.error || !!documents.data?.length) && (
-    <Section title="Waivers" className={hadUnsigned ? `rounded-card border bg-surface ${unsigned.length > 0 ? 'border-warning/45' : 'border-border'}` : ''}>
+    <Section title="Waivers" className={hadUnsigned ? `rounded-xl border bg-surface ${unsigned.length > 0 ? 'border-warning/45' : 'border-border'}` : ''}>
       <ErrorNote>{documents.error}</ErrorNote>
       {documents.data && documents.data.length > 0 && unsigned.length === 0 && (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
@@ -133,7 +133,7 @@ export default function MemberHome() {
                       <span className="text-base font-semibold">{r.session.name}</span>{' '}
                       {r.status === 'booked' ? <Badge tone="good">Booked</Badge> : <Badge tone="warn">Waitlist #{r.waitlistPosition}</Badge>}{' '}
                       {r.checkedIn && <Badge tone="info">Checked in</Badge>}
-                      <span className="tabular block">{formatDayTime(r.session.startsAt, r.session.timezone)}</span>
+                      <span className="tabular-nums block">{formatDayTime(r.session.startsAt, r.session.timezone)}</span>
                       {rules && opensToday(own, rules, now) && <span className="block text-muted">{opensAtLabel(own, rules)}</span>}
                       <With coaches={r.session.coaches} profiles={coaches.data} />
                     </span>
@@ -178,7 +178,7 @@ export default function MemberHome() {
                 {child ? `${child.firstName} has` : 'You have'} no active membership or class pack.{' '}
                 {mayPay ? (
                   <>
-                    <a href="#buy-a-plan" className="text-brand underline">
+                    <a href="#buy-a-plan" className="text-brand-ink underline">
                       Buy a plan
                     </a>{' '}
                     below to book classes.
@@ -257,7 +257,7 @@ export default function MemberHome() {
                         </h3>
                       )}
                       <div className="grid grid-cols-[4.25rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 text-sm sm:grid-cols-[5rem_minmax(0,1fr)_auto] sm:px-6">
-                        <span className="tabular pt-px font-semibold">
+                        <span className="tabular-nums pt-px font-semibold">
                           {said === undefined ? (
                             whole
                           ) : (
@@ -280,7 +280,7 @@ export default function MemberHome() {
                             <span className="mt-1 block">
                               {s.access.refusal.message}{' '}
                               {s.access.refusal.plans.length > 0 && (
-                                <a href="#buy-a-plan" className="text-brand underline">
+                                <a href="#buy-a-plan" className="text-brand-ink underline">
                                   See plans
                                 </a>
                               )}
@@ -335,7 +335,7 @@ export default function MemberHome() {
                           <span className="font-semibold">{plan.name}</span>
                           <span className="block text-xs text-muted">{planHint(plan)}</span>
                         </span>
-                        <span className="tabular font-semibold">{formatMoney(plan.totalAmount, plan.currency)}</span>
+                        <span className="tabular-nums font-semibold">{formatMoney(plan.totalAmount, plan.currency)}</span>
                       </li>
                     ))}
                   </ul>
@@ -385,7 +385,7 @@ export default function MemberHome() {
                 {invoices.data.map((invoice) => (
                   <li key={invoice.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                     <span className="min-w-0">
-                      <button type="button" onClick={() => setOpenInvoice(invoice)} className="text-left font-semibold text-brand underline coarse:py-1.5">
+                      <button type="button" onClick={() => setOpenInvoice(invoice)} className="text-left font-semibold text-brand-ink underline coarse:py-1.5">
                         {invoice.description}
                       </button>
                       <span className="block text-xs text-muted">
@@ -393,7 +393,7 @@ export default function MemberHome() {
                         {forWhom(invoice, child?.personId ?? gym.personId)}
                       </span>
                     </span>
-                    <span className="tabular flex items-center gap-2">
+                    <span className="tabular-nums flex items-center gap-2">
                       {formatMoney(invoice.amount, invoice.currency)} <InvoiceStatus invoice={invoice} />
                     </span>
                   </li>
@@ -416,7 +416,7 @@ export default function MemberHome() {
   );
 }
 
-const PANEL = 'rounded-card border border-border bg-surface';
+const PANEL = 'rounded-xl border border-border bg-surface';
 
 /** One titled part of the page. Several of them share a panel, so that the page is not a stack of look-alike cards. */
 function Section({ title, id, className = '', children }: { title: string; id?: string; className?: string; children: ReactNode }) {
@@ -458,7 +458,7 @@ function With({ coaches, profiles = [] }: { coaches: ClassCoach[]; profiles?: Pu
           <Fragment key={c.userId}>
             {i > 0 && ' and '}
             {profile ? (
-              <button type="button" className="text-brand underline" onClick={() => setOpen(profile)}>
+              <button type="button" className="text-brand-ink underline" onClick={() => setOpen(profile)}>
                 {c.name}
               </button>
             ) : (
@@ -540,7 +540,7 @@ function SignWaiver({ orgId, doc, onSigned }: { orgId: string; doc: MyDocument; 
         {doc.name} {doc.required ? <Badge tone="warn">Required</Badge> : <Badge>Optional</Badge>}
       </h3>
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- long text scrolls in here, also for those who use the keyboard */}
-      <div tabIndex={0} className="mt-2 max-h-56 overflow-y-auto rounded-control border border-border bg-sunken/60 p-3 text-sm whitespace-pre-wrap">
+      <div tabIndex={0} className="mt-2 max-h-56 overflow-y-auto rounded-md border border-border bg-sunken/60 p-3 text-sm whitespace-pre-wrap">
         {doc.body}
       </div>
       <Form
@@ -769,7 +769,7 @@ function TodaysWorkout({ orgId }: { orgId: string }) {
       <ul className="space-y-3">
         {workouts.data.map((w) => (
           <li key={w.id}>
-            <Link href="/member/workouts" className="font-semibold text-brand underline">
+            <Link href="/member/workouts" className="font-semibold text-brand-ink underline">
               {w.title}
             </Link>
             <span className="block text-sm text-muted">{[w.program.name, ...w.parts.map((p) => p.title)].join(', ')}</span>

@@ -307,7 +307,7 @@ function PartEditor({
   }
 
   return (
-    <section aria-label={`Part ${position}: ${part.title}`} className="rounded-card border border-border bg-surface p-4 sm:p-6">
+    <section aria-label={`Part ${position}: ${part.title}`} className="rounded-xl border border-border bg-surface p-4 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-display text-lg">Part {position}</h2>
         <div className="flex gap-2">
@@ -404,7 +404,7 @@ function PartEditor({
                 type="button"
                 aria-label={`Remove line ${i + 1}`}
                 onClick={() => onChange({ prescription: part.prescription.filter((_, n) => n !== i) })}
-                className="mb-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-control text-muted transition-colors hover:bg-sunken hover:text-text coarse:h-11 coarse:w-11"
+                className="mb-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-md text-muted transition-colors hover:bg-sunken hover:text-text coarse:h-11 coarse:w-11"
               >
                 <X aria-hidden size={18} strokeWidth={1.75} />
               </button>

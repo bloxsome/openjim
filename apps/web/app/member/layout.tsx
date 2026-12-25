@@ -9,7 +9,6 @@ import { actFor, api, type Me, type MemberOf, type MyFamily } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
 import { MemberContext } from '@/lib/session';
 import { Button, EmptyState, ErrorNote, LoadError, Loading, Select } from '../ui';
-import { THEMES, useTheme } from '@/components/theme';
 import { RotatingCode } from '@/components/qr';
 import { SourceLink } from '@/components/source-link';
 
@@ -30,7 +29,6 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
   const [leaving, setLeaving] = useState(false);
   const [chosen, setChosen] = useState<string>();
   const [codeOpen, setCodeOpen] = useState(false);
-  const [theme, setTheme] = useTheme();
 
   const loadMe = useCallback(async () => {
     try {
@@ -85,12 +83,12 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh">
-      <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-control focus:bg-brand focus:px-3 focus:py-2 focus:text-brand-text">
+      <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-brand focus:px-3 focus:py-2 focus:text-brand-text">
         Skip to the page
       </a>
       <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-2.5">
-          <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-control bg-accent text-accent-text">
+          <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-brand text-brand-text">
             <Dumbbell size={18} strokeWidth={2.25} />
           </span>
           <h1 className="font-display min-w-0 flex-1 truncate text-lg leading-tight sm:flex-none sm:max-w-64">{gym?.orgName ?? 'OpenJim'}</h1>
@@ -103,8 +101,8 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
                     key={item.href}
                     href={item.href}
                     aria-current={active ? 'page' : undefined}
-                    className={`flex min-h-9 items-center rounded-control px-3 text-sm font-semibold whitespace-nowrap transition-colors coarse:min-h-11 ${
-                      active ? 'bg-brand/10 text-brand' : 'text-muted hover:bg-sunken hover:text-text'
+                    className={`flex min-h-9 items-center rounded-md px-3 text-sm font-semibold whitespace-nowrap transition-colors coarse:min-h-11 ${
+                      active ? 'bg-brand-soft text-brand-ink' : 'text-muted hover:bg-sunken hover:text-text'
                     }`}
                   >
                     {item.label}
@@ -124,7 +122,7 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={() => void signOut()}
-            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-control px-2 text-sm font-semibold text-muted transition-colors hover:bg-sunken hover:text-text coarse:min-h-11"
+            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-muted transition-colors hover:bg-sunken hover:text-text coarse:min-h-11"
           >
             <LogOut aria-hidden size={16} strokeWidth={1.75} />
             Sign out
@@ -164,20 +162,8 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
 
         <footer className="mt-10 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border pt-4 text-sm text-muted">
           <p className="min-w-0 break-words">Signed in as {me.user.name}</p>
-          <label className="flex items-center gap-2">
-            Appearance
-            <select
-              value={theme}
-              onChange={(event) => setTheme(event.target.value as (typeof THEMES)[number])}
-              className="min-h-8 rounded-control border border-border-strong bg-surface px-2 text-sm text-text coarse:min-h-11"
-            >
-              <option value="system">Same as device</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </label>
           {me.memberships.length > 0 && (
-            <Link href="/" className="font-semibold text-brand underline">
+            <Link href="/" className="font-semibold text-brand-ink underline">
               Staff console
             </Link>
           )}
@@ -202,7 +188,7 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
             <span className={`grid h-7 w-11 place-items-center rounded-full transition-colors ${codeOpen ? 'bg-sunken text-text' : 'bg-brand text-brand-text'}`}>
               <QrCode aria-hidden size={18} strokeWidth={2} />
             </span>
-            <span className={codeOpen ? 'text-text' : 'text-brand'}>Code</span>
+            <span className={codeOpen ? 'text-text' : 'text-brand-ink'}>Code</span>
           </button>
           {NAV.slice(2).map(tab)}
         </nav>
@@ -217,7 +203,7 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
         key={item.href}
         href={item.href}
         aria-current={active ? 'page' : undefined}
-        className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-semibold tracking-tight -outline-offset-2 ${active ? 'text-brand' : 'text-muted'}`}
+        className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-semibold tracking-tight -outline-offset-2 ${active ? 'text-brand-ink' : 'text-muted'}`}
       >
         <item.icon aria-hidden size={20} strokeWidth={active ? 2.25 : 1.75} />
         <span className="max-w-full truncate">{item.label}</span>
@@ -248,7 +234,7 @@ function Member({ gym, ownName, codeOpen, onHideCode, children }: { gym: MemberO
   return (
     <MemberContext.Provider value={{ ...gym, child, payer, mayPay: !child || !!payer?.isMe }}>
       {ofMine.length > 0 && (
-        <div className={`mb-6 rounded-card border p-3 sm:p-4 ${child ? 'border-brand bg-brand/8' : 'border-border bg-surface'}`}>
+        <div className={`mb-6 rounded-xl border p-3 sm:p-4 ${child ? 'border-brand-ink bg-brand-soft' : 'border-border bg-surface'}`}>
           <div className="max-w-xs">
             <Select
               label="Show and book for"
@@ -273,7 +259,7 @@ function Member({ gym, ownName, codeOpen, onHideCode, children }: { gym: MemberO
       )}
       <div key={personId ?? 'me'}>
         {codeOpen && (
-          <section id="checkin-code" aria-label={child ? `${child.firstName}’s check-in code` : 'Check-in code'} className="oj-rise mb-6 rounded-card border border-border bg-surface p-4 sm:p-5">
+          <section id="checkin-code" aria-label={child ? `${child.firstName}’s check-in code` : 'Check-in code'} className="oj-rise mb-6 rounded-xl border border-border bg-surface p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-4 sm:justify-start">
               <RotatingCode orgId={orgId} />
               <div className="max-w-xs space-y-3 text-center sm:text-left">

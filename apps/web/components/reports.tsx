@@ -15,7 +15,7 @@ const TONES = { good: 'text-success', bad: 'text-danger', neutral: 'text-muted' 
 export function FigureTile({ tile, href, explain = true }: { tile: Tile; href?: string; explain?: boolean }) {
   const change = changeOf(tile);
   return (
-    <div className="min-w-0 rounded-card border border-border bg-surface p-4">
+    <div className="min-w-0 rounded-xl border border-border bg-surface p-4">
       <dt className="text-sm text-muted">
         {href ? (
           <Link href={href} className="underline decoration-border underline-offset-2 hover:text-text">
@@ -25,10 +25,10 @@ export function FigureTile({ tile, href, explain = true }: { tile: Tile; href?: 
           tile.label
         )}
       </dt>
-      <dd className="font-display tabular mt-1 text-[1.75rem] leading-tight break-words">{formatValue(tile.value, tile.unit, tile.currency)}</dd>
+      <dd className="font-display tabular-nums mt-1 text-[1.75rem] leading-tight break-words">{formatValue(tile.value, tile.unit, tile.currency)}</dd>
       {change && (
         <dd className="mt-1 text-xs text-muted">
-          <span className={`tabular font-semibold ${TONES[change.tone]}`}>{change.text}</span>
+          <span className={`tabular-nums font-semibold ${TONES[change.tone]}`}>{change.text}</span>
           {change.text !== NO_CHANGE && <> from {formatValue(tile.previous, tile.unit, tile.currency)}</>}
         </dd>
       )}
@@ -70,7 +70,7 @@ function ReportTable({ section, bar, currency }: { section: Section; bar?: strin
     const text = formatValue(row[c.key], c.unit, currency);
     if (c.key === 'name' && row.personId) {
       return (
-        <Link href={`/people/${row.personId}`} className="font-medium text-brand underline">
+        <Link href={`/people/${row.personId}`} className="font-medium text-brand-ink underline">
           {text}
         </Link>
       );
@@ -152,7 +152,7 @@ function ShadedGrid({ section, currency }: { section: Section; currency: string 
                 }
                 const share = shaded.includes(c) && typeof value === 'number' && most > 0 ? value / most : 0;
                 return (
-                  <td key={c.key} className="min-w-11 rounded-sm px-1.5 py-1.5" style={share > 0 ? { background: `color-mix(in srgb, var(--color-brand) ${Math.round(4 + share * 46)}%, var(--color-surface))` } : undefined}>
+                  <td key={c.key} className="min-w-11 rounded-sm px-1.5 py-1.5" style={share > 0 ? { background: `color-mix(in srgb, var(--color-brand-ink) ${Math.round(4 + share * 46)}%, var(--color-surface))` } : undefined}>
                     {value === null || value === undefined ? '' : formatValue(value, c.unit, currency)}
                   </td>
                 );
@@ -176,7 +176,7 @@ export function ReportSection({ section, bucket, currency, csv }: { section: Sec
       title={section.title}
       actions={
         section.rows.length > 0 && (
-          <a href={csv} download className="inline-flex min-h-6 items-center text-sm font-medium text-brand underline coarse:min-h-11" aria-label={`Download CSV: ${section.title}`}>
+          <a href={csv} download className="inline-flex min-h-6 items-center text-sm font-medium text-brand-ink underline coarse:min-h-11" aria-label={`Download CSV: ${section.title}`}>
             Download CSV
           </a>
         )

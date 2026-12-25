@@ -117,7 +117,7 @@ export default function PeoplePage() {
                       <Avatar name={fullName(p)} size="sm" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <Link href={`/people/${p.id}`} className="font-medium break-words text-brand underline">
+                      <Link href={`/people/${p.id}`} className="font-medium break-words text-brand-ink underline">
                         {fullName(p)}
                       </Link>
                       <span className="block text-xs break-all text-muted sm:hidden">{p.email ?? (p.phone ? '' : 'No email or phone')}</span>

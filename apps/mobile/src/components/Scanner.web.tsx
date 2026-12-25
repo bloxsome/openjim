@@ -24,5 +24,5 @@ export function Scanner({ onRead, active }: ScannerProps) {
   );
 
   if (problem) return <Notice>{problem}</Notice>;
-  return <video ref={video} muted playsInline aria-label="Camera" style={{ width: '100%', aspectRatio: 4 / 3, objectFit: 'cover', borderRadius: theme.radius.md, backgroundColor: theme.color.rail }} />;
+  return <video ref={video} muted playsInline aria-label="Camera" style={{ width: '100%', aspectRatio: 4 / 3, objectFit: 'cover', borderRadius: theme.radius.md, backgroundColor: theme.color.surfaceSunken }} />;
 }

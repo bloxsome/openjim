@@ -65,7 +65,7 @@ function Day({ training }: { training: MyTraining }) {
             aria-label="Date"
             value={date}
             onChange={(event) => event.target.value && show(event.target.value)}
-            className="min-h-8 rounded-control border border-border-strong bg-surface px-2 py-1 text-sm text-text coarse:min-h-11"
+            className="min-h-8 rounded-md border border-border-strong bg-surface px-2 py-1 text-sm text-text coarse:min-h-11"
           />
           <Button small variant="secondary" aria-label="Next day" onClick={() => show(addDays(date, 1))}>
             <ChevronRight aria-hidden size={18} strokeWidth={1.75} />

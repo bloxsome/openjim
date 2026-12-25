@@ -25,7 +25,7 @@ export default function BroadcastPage() {
   return (
     <div className="space-y-6">
       <p className="text-sm">
-        <Link href="/messages/broadcasts" className="text-brand underline">
+        <Link href="/messages/broadcasts" className="text-brand-ink underline">
           ← Broadcasts
         </Link>
       </p>

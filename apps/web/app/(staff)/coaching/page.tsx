@@ -152,7 +152,7 @@ function MyClasses({ locations }: { locations: Location[] }) {
                         <When at={c} zone={c.timezone} quiet={over} />
                         <span className="min-w-0 flex-1 space-y-0.5">
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className={`font-semibold ${canceled ? 'line-through' : over ? 'underline' : 'text-brand underline'}`}>{c.name}</span>
+                            <span className={`font-semibold ${canceled ? 'line-through' : over ? 'underline' : 'text-brand-ink underline'}`}>{c.name}</span>
                             {mark}
                             {canceled && <Badge tone="bad">Canceled</Badge>}
                             {c.role === 'assistant' && <Badge>Assisting</Badge>}
@@ -187,7 +187,7 @@ const rowClass = 'flex w-full items-start gap-3 py-3 text-left text-sm transitio
 /** When something starts, set apart so that a day reads down its left edge like a timetable. */
 function When({ at, zone, quiet }: { at: { startsAt: string; endsAt: string }; zone: string; quiet?: boolean }) {
   return (
-    <span className="tabular w-20 shrink-0">
+    <span className="tabular-nums w-20 shrink-0">
       <span className={`block ${quiet ? '' : 'font-semibold'}`}>{formatTime(at.startsAt, zone)}</span>
       <span className="block text-xs text-muted">
         to {formatTime(at.endsAt, zone)}
@@ -205,7 +205,7 @@ function MyAppointment({ appointment: a, mark, onOpen }: { appointment: Appointm
         <When at={a} zone={a.location.timezone} />
         <span className="min-w-0 flex-1 space-y-0.5">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-semibold text-brand underline">{clients.map((c) => fullName(c.person)).join(', ')}</span>
+            <span className="font-semibold text-brand-ink underline">{clients.map((c) => fullName(c.person)).join(', ')}</span>
             {mark}
             <Badge tone="info">Appointment</Badge>
             {a.issues.length > 0 && <Badge tone="bad">Needs moving</Badge>}

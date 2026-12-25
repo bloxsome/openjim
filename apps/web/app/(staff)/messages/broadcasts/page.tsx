@@ -49,7 +49,7 @@ export default function BroadcastsPage() {
           {list.rows.map((b) => (
             <tr key={b.id}>
               <Td className="max-w-xs">
-                <Link href={`/messages/broadcasts/${b.id}`} className="font-medium break-words text-brand underline">
+                <Link href={`/messages/broadcasts/${b.id}`} className="font-medium break-words text-brand-ink underline">
                   {b.name}
                 </Link>
                 <span className="block text-xs text-muted">{channelLabels[b.channel]}</span>

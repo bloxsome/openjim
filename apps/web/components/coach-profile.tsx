@@ -14,7 +14,7 @@ export function CoachPhoto({ coach, size = 'h-16 w-16' }: { coach: { name: strin
     return <img src={coach.photoUrl} alt="" referrerPolicy="no-referrer" className={`${size} shrink-0 rounded-full object-cover`} />;
   }
   return (
-    <span aria-hidden className={`${size} inline-flex shrink-0 items-center justify-center rounded-full bg-brand/10 font-semibold text-brand`}>
+    <span aria-hidden className={`${size} inline-flex shrink-0 items-center justify-center rounded-full bg-brand-soft font-semibold text-brand-ink`}>
       {coach.name.trim().charAt(0).toUpperCase()}
     </span>
   );

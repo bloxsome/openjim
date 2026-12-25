@@ -114,7 +114,7 @@ export default function TemplatesPage() {
 }
 
 const TemplateLink = ({ template }: { template: MessageTemplate }) => (
-  <Link href={`/messages/templates/${encodeURIComponent(templateRef(template))}`} className="font-medium text-brand underline">
+  <Link href={`/messages/templates/${encodeURIComponent(templateRef(template))}`} className="font-medium text-brand-ink underline">
     {template.name}
   </Link>
 );

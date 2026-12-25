@@ -21,7 +21,7 @@ export default function MyClassPage() {
   const load = useLoad<MyCoachingClassDetail>(() => api.GET('/v1/orgs/{orgId}/coaching/classes/{sessionId}', { params: { path: { orgId, sessionId } } }), [orgId, sessionId]);
   const back = (
     <p className="mb-2 text-sm">
-      <Link href="/coaching" className="inline-flex items-center gap-1 text-brand underline coarse:min-h-11">
+      <Link href="/coaching" className="inline-flex items-center gap-1 text-brand-ink underline coarse:min-h-11">
         <ChevronLeft aria-hidden size={16} strokeWidth={1.75} />
         My schedule
       </Link>

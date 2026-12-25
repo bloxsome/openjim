@@ -24,7 +24,7 @@ export function AccountPage({ title, children, below }: { title: string; childre
 }
 
 export const TextLink = ({ href, children }: { href: string; children: ReactNode }) => (
-  <Link href={href} className="font-semibold text-brand underline">
+  <Link href={href} className="font-semibold text-brand-ink underline">
     {children}
   </Link>
 );
@@ -101,7 +101,7 @@ export function ConfirmEmailNotice({ email, onConfirmed }: { email: string; onCo
   }
 
   return (
-    <aside aria-label="Confirm your email" className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-control border border-warning/35 bg-warning/10 px-3 py-2 text-sm">
+    <aside aria-label="Confirm your email" className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-warning/35 bg-warning-soft px-3 py-2 text-sm">
       <p role="status" className="min-w-0 break-words">
         {state === 'sent' ? (
           <>A new link is on its way to {email}. Earlier links no longer work.</>
@@ -112,7 +112,7 @@ export function ConfirmEmailNotice({ email, onConfirmed }: { email: string; onCo
         )}
       </p>
       {state !== 'sent' && (
-        <button type="button" disabled={state === 'sending'} onClick={() => void resend()} className="font-semibold text-brand underline disabled:opacity-50 coarse:py-2">
+        <button type="button" disabled={state === 'sending'} onClick={() => void resend()} className="font-semibold text-brand-ink underline disabled:opacity-50 coarse:py-2">
           {state === 'sending' ? 'Sending…' : 'Send the link again'}
         </button>
       )}

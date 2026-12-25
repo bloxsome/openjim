@@ -153,10 +153,10 @@ export default function KioskPage() {
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- only notes that someone is there, to put off the reset
     <main className="flex min-h-dvh flex-col select-none" onPointerDown={() => setTouched((n) => n + 1)} onKeyDown={() => setTouched((n) => n + 1)}>
-      <header className="flex items-center gap-4 bg-rail px-6 py-3.5 text-rail-text">
+      <header className="flex items-center gap-4 border-b border-border bg-surface px-6 py-3.5">
         <BrandMark size="lg" />
         <p className="font-display min-w-0 flex-1 text-2xl break-words">{status.gymName}</p>
-        <p className="text-right text-lg text-rail-muted">{status.locationName}</p>
+        <p className="text-right text-lg text-muted">{status.locationName}</p>
       </header>
       {connection === 'offline' ? (
         <Message title="No connection">Check-in is not working here right now. Please check in at the front desk. This screen comes back by itself.</Message>
@@ -193,7 +193,7 @@ function BigButton({ quiet = false, ...props }: { quiet?: boolean } & ButtonHTML
     <button
       type="button"
       {...props}
-      className={`min-h-18 rounded-card px-6 py-4 text-xl font-semibold transition-colors focus-visible:outline-3 focus-visible:outline-offset-2 disabled:opacity-50 ${
+      className={`min-h-18 rounded-xl px-6 py-4 text-xl font-semibold transition-colors focus-visible:outline-3 focus-visible:outline-offset-2 disabled:opacity-50 ${
         quiet ? 'border-2 border-border-strong bg-surface active:bg-sunken' : 'bg-brand text-brand-text active:bg-brand/85'
       }`}
     />
@@ -212,7 +212,7 @@ function Message({ title, tone, children, onClose }: { title: string; tone?: 'go
         {children && <div className="mx-auto max-w-2xl text-xl sm:text-2xl">{children}</div>}
       </div>
       {onClose && (
-        <button type="button" onClick={onClose} className="min-h-18 min-w-48 rounded-card border-2 border-current px-6 py-4 text-xl font-semibold focus-visible:outline-current">
+        <button type="button" onClick={onClose} className="min-h-18 min-w-48 rounded-xl border-2 border-current px-6 py-4 text-xl font-semibold focus-visible:outline-current">
           Done
         </button>
       )}
@@ -227,7 +227,7 @@ function Idle({ status, active, onRead, onLookup }: { status: KioskStatus; activ
         facing="user"
         active={active}
         onRead={onRead}
-        frame="mx-auto aspect-square w-full max-w-md rounded-card border-4 border-brand bg-sunken lg:max-w-xl"
+        frame="mx-auto aspect-square w-full max-w-md rounded-xl border-4 border-brand-ink bg-sunken lg:max-w-xl"
       />
       <div className="mx-auto w-full max-w-xl space-y-6 text-center lg:text-left">
         <h1 className="font-display text-5xl sm:text-7xl">Scan to check in</h1>
@@ -238,13 +238,13 @@ function Idle({ status, active, onRead, onLookup }: { status: KioskStatus; activ
           </BigButton>
         )}
         {status.gymCode && (
-          <div className="flex items-center gap-5 rounded-card border border-border bg-surface p-4 text-left">
+          <div className="flex items-center gap-5 rounded-xl border border-border bg-surface p-4 text-left">
             <div className="w-32 shrink-0">
               <QrCode text={status.gymCode.url} label="Code to check in with your own phone" />
             </div>
             <p className="text-lg">
               Or check in on your phone: scan this, or enter{' '}
-              <strong data-testid="gym-code" className="font-display tabular block text-4xl tracking-widest">
+              <strong data-testid="gym-code" className="font-display tabular-nums block text-4xl tracking-widest">
                 {status.gymCode.code.slice(0, 3)} {status.gymCode.code.slice(3)}
               </strong>
             </p>
@@ -255,7 +255,7 @@ function Idle({ status, active, onRead, onLookup }: { status: KioskStatus; activ
   );
 }
 
-const bigInput = 'mt-2 block w-full rounded-card border-2 border-border-strong bg-surface px-4 py-4 text-2xl font-normal text-text outline-none focus:border-brand focus:ring-4 focus:ring-brand/25';
+const bigInput = 'mt-2 block w-full rounded-xl border-2 border-border-strong bg-surface px-4 py-4 text-2xl font-normal text-text outline-none focus:border-brand-ink focus:ring-4 focus:ring-brand-ink/25';
 
 function Lookup({ onFind, onCancel }: { onFind: (name: string, phoneDigits: string) => void; onCancel: () => void }) {
   return (
@@ -300,12 +300,12 @@ function Choose({ visit, timezone, onChoose, onCancel }: { visit: KioskVisit; ti
               type="button"
               disabled={o.checkedIn}
               onClick={() => onChoose(o)}
-              className={`flex min-h-24 w-full items-center gap-5 rounded-card border-2 bg-surface px-6 py-4 text-left transition-colors active:bg-sunken disabled:opacity-60 ${o.booked && !o.checkedIn ? 'border-brand' : 'border-border-strong'}`}
+              className={`flex min-h-24 w-full items-center gap-5 rounded-xl border-2 bg-surface px-6 py-4 text-left transition-colors active:bg-sunken disabled:opacity-60 ${o.booked && !o.checkedIn ? 'border-brand-ink' : 'border-border-strong'}`}
             >
-              <span className="font-display tabular shrink-0 text-2xl">{formatTime(o.startsAt, timezone)}</span>
+              <span className="font-display tabular-nums shrink-0 text-2xl">{formatTime(o.startsAt, timezone)}</span>
               <span className="min-w-0 flex-1">
                 <span className="block text-2xl font-semibold break-words">{o.name}</span>
-                <span className={`text-lg ${o.checkedIn ? 'text-success' : o.booked ? 'text-brand' : 'text-muted'}`}>{o.checkedIn ? 'Checked in' : o.booked ? 'Booked' : 'Not booked yet'}</span>
+                <span className={`text-lg ${o.checkedIn ? 'text-success' : o.booked ? 'text-brand-ink' : 'text-muted'}`}>{o.checkedIn ? 'Checked in' : o.booked ? 'Booked' : 'Not booked yet'}</span>
               </span>
               {!o.checkedIn && <ChevronRight aria-hidden size={28} strokeWidth={1.75} className="shrink-0 text-muted" />}
             </button>
@@ -316,7 +316,7 @@ function Choose({ visit, timezone, onChoose, onCancel }: { visit: KioskVisit; ti
             <button
               type="button"
               onClick={() => onChoose(null)}
-              className="flex min-h-24 w-full items-center gap-5 rounded-card border-2 border-border-strong bg-surface px-6 py-4 text-left text-2xl font-semibold transition-colors active:bg-sunken"
+              className="flex min-h-24 w-full items-center gap-5 rounded-xl border-2 border-border-strong bg-surface px-6 py-4 text-left text-2xl font-semibold transition-colors active:bg-sunken"
             >
               <span className="flex-1">Open gym</span>
               <ChevronRight aria-hidden size={28} strokeWidth={1.75} className="shrink-0 text-muted" />

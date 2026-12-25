@@ -12,7 +12,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fontsource-variable/archivo": "^5.3.1",
     "@openjim/api-client": "workspace:*",
     "@openjim/checkin-code": "workspace:*",
     "@openjim/contracts": "workspace:*",

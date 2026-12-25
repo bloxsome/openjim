@@ -3,7 +3,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Segments } from '@/components/Segments';
-import { Button, Card, Empty, ErrorNotice, Loading, Muted, Notice, Screen, tint } from '@/components/ui';
+import { Button, Card, Empty, ErrorNotice, Loading, Muted, Notice, Screen } from '@/components/ui';
 import { unwrap, type Leaderboard } from '@/lib/api';
 import { timeIn } from '@/lib/format';
 import { useGym } from '@/lib/gym';
@@ -81,7 +81,7 @@ const styles = StyleSheet.create({
   title: { ...theme.type.title, color: color.text },
   list: { padding: space.sm, gap: 0 },
   entry: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, paddingHorizontal: space.sm, paddingVertical: space.xs, borderRadius: radius.sm },
-  me: { backgroundColor: tint(color.brand) },
+  me: { backgroundColor: color.brandSoft },
   rank: { width: 28, textAlign: 'right', fontSize: font.size.md, color: color.textMuted, fontVariant: ['tabular-nums'] },
   name: { flex: 1 },
   text: { fontSize: font.size.md, color: color.text },

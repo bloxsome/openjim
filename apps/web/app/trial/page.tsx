@@ -58,7 +58,7 @@ export default function TrialPage() {
     <AuthFrame gym={trial.gym.name} title={`Your free trial at ${trial.gym.name}`}>
       <div className="space-y-6">
         {trial.bookings.length > 0 && (
-          <section className="oj-rise rounded-card border border-success/45 bg-surface p-4 sm:p-6">
+          <section className="oj-rise rounded-xl border border-success/45 bg-surface p-4 sm:p-6">
             <h2 className="font-display flex items-center gap-2 text-xl text-success">
               <CircleCheck aria-hidden size={22} strokeWidth={2} />
               You are booked
@@ -69,7 +69,7 @@ export default function TrialPage() {
                 <li key={reservationId} className="flex flex-wrap items-center justify-between gap-3 py-3 last:pb-0">
                   <div className="min-w-0 text-sm">
                     <span className="text-base font-semibold">{s.name}</span>
-                    <span className="tabular block">{when(s)}</span>
+                    <span className="tabular-nums block">{when(s)}</span>
                     <span className="block text-muted">{s.location}</span>
                   </div>
                   {!checkedIn && (
@@ -90,7 +90,7 @@ export default function TrialPage() {
         {waiver && (trial.bookings.length > 0 || !trial.refusal) ? (
           <Card title={`Please sign: ${waiver.name}`} key={waiver.id}>
             {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- long text scrolls in here, also for those who use the keyboard */}
-            <div tabIndex={0} className="mb-4 max-h-72 overflow-y-auto rounded-control border border-border bg-sunken/60 p-3 text-sm whitespace-pre-wrap">
+            <div tabIndex={0} className="mb-4 max-h-72 overflow-y-auto rounded-md border border-border bg-sunken/60 p-3 text-sm whitespace-pre-wrap">
               {waiver.body}
             </div>
             <Form
@@ -126,7 +126,7 @@ export default function TrialPage() {
                   <ul className="divide-y divide-border px-4 sm:px-6">
                     {sessions.map((s) => (
                       <li key={s.id} className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-x-3 py-3 text-sm">
-                        <span className="tabular font-semibold">
+                        <span className="tabular-nums font-semibold">
                           {formatTime(s.startsAt, s.timezone)}
                           {zoneNote(s.startsAt, s.timezone) && <span className="block text-xs font-normal text-muted">{zoneNote(s.startsAt, s.timezone)}</span>}
                         </span>

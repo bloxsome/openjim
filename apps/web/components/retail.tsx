@@ -86,7 +86,7 @@ export function ScanBar({ onCode, active, children }: { onCode: (code: string) =
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
         <button
           type="button"
-          className="rounded-control border border-border bg-surface px-2.5 py-1 font-medium whitespace-nowrap text-text hover:bg-background"
+          className="rounded-md border border-border bg-surface px-2.5 py-1 font-medium whitespace-nowrap text-text hover:bg-background"
           onClick={() => {
             setCamera((on) => !on);
             void cameraReadsBarcodes().then(setReads);
@@ -99,7 +99,7 @@ export function ScanBar({ onCode, active, children }: { onCode: (code: string) =
       {camera && !reads && <p className="text-sm text-muted">The camera reads only QR codes in this browser. For the bar codes on products, use Chrome on Android, or connect a scanner.</p>}
       {camera && (
         <div className="max-w-sm">
-          <CameraReader facing="environment" active={active} onRead={onCode} frame="aspect-video rounded-control bg-rail" />
+          <CameraReader facing="environment" active={active} onRead={onCode} frame="aspect-video rounded-md bg-sunken" />
         </div>
       )}
     </div>

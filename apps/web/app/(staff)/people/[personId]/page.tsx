@@ -75,7 +75,7 @@ export default function PersonPage() {
   return (
     <>
       <p className="mb-3 text-sm">
-        <Link href="/people" className="-ml-1 inline-flex items-center gap-0.5 rounded-control font-medium text-muted hover:text-text coarse:min-h-11">
+        <Link href="/people" className="-ml-1 inline-flex items-center gap-0.5 rounded-md font-medium text-muted hover:text-text coarse:min-h-11">
           <ChevronLeft aria-hidden size={16} strokeWidth={1.75} />
           People
         </Link>
@@ -204,7 +204,7 @@ function InviteDetails({ invite, person, onClose }: { invite: PersonInvite; pers
       <InviteLink emailed={invite.emailed} url={invite.url} email={person.email ?? ''} name={person.firstName} />
       <div>
         <p className="font-medium">Invite code</p>
-        <p data-testid="invite-code" className="mt-1 rounded-control border border-border bg-sunken px-3 py-2 font-mono text-sm break-all select-all">
+        <p data-testid="invite-code" className="mt-1 rounded-md border border-border bg-sunken px-3 py-2 font-mono text-sm break-all select-all">
           {invite.code}
         </p>
         <p className="mt-1 text-xs text-muted">Already in the link. Needed only by someone who opens the gym’s public join page instead.</p>
@@ -280,7 +280,7 @@ function InvoicesTab({ personId }: { personId: string }) {
             <tr key={invoice.id}>
               <Td className="whitespace-nowrap">{formatDate(invoice.createdAt, timezone)}</Td>
               <Td>
-                <Link href={`/billing/${invoice.id}`} className="text-brand underline">
+                <Link href={`/billing/${invoice.id}`} className="text-brand-ink underline">
                   {invoice.description}
                 </Link>
                 {invoice.personId !== personId && <span className="block text-xs text-muted">For {invoice.personName}</span>}

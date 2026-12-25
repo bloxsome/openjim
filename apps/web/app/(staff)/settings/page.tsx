@@ -82,7 +82,7 @@ function GymCard() {
           <h3 className="text-sm font-medium">Public join link</h3>
           <p className="mt-1 text-sm text-muted">Share this link so members can create their own account at your gym.</p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <a href={`/join/${org.slug}`} data-testid="join-link" className="rounded-control border border-border bg-sunken px-3 py-2 font-mono text-sm break-all text-brand underline">
+            <a href={`/join/${org.slug}`} data-testid="join-link" className="rounded-md border border-border bg-sunken px-3 py-2 font-mono text-sm break-all text-brand-ink underline">
               {link}
             </a>
             <Button
@@ -293,7 +293,7 @@ function ProviderCard() {
                 {register && !chosen.blocked && (
                   <p className="text-sm">
                     Do you also sell at {register.displayName}’s own register?{' '}
-                    <Link href="/shop/register" className="text-brand underline">
+                    <Link href="/shop/register" className="text-brand-ink underline">
                       Keep products and stock alike
                     </Link>
                     . You can do that whatever you charge cards through.
@@ -453,7 +453,7 @@ function RoleForm({ role, catalogue, onCancel, onDone }: { role?: Role; catalogu
         <p className="mt-1 text-xs text-muted">You can only grant permissions you hold yourself; the others are marked.</p>
         <div className="mt-2 grid gap-2 sm:grid-cols-2">
           {catalogue.map((permission) => (
-            <label key={permission.key} className="flex items-start gap-2 rounded-control border border-border p-2 text-sm">
+            <label key={permission.key} className="flex items-start gap-2 rounded-md border border-border p-2 text-sm">
               <input
                 type="checkbox"
                 name="permissions"
@@ -567,7 +567,7 @@ function RoleChanger({ member, roles, onChanged }: { member: OrgMember; roles: R
         aria-label={`Role for ${member.user.name}`}
         value={member.roleId}
         disabled={busy}
-        className="min-h-9 rounded-control border border-border-strong bg-surface px-2 py-1 text-sm disabled:opacity-50 coarse:min-h-11"
+        className="min-h-9 rounded-md border border-border-strong bg-surface px-2 py-1 text-sm disabled:opacity-50 coarse:min-h-11"
         onChange={async (event) => {
           const roleId = event.target.value;
           setBusy(true);

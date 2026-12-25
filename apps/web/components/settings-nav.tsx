@@ -108,7 +108,7 @@ export function SettingsSections({ label, children }: { label: string; children:
               <select
                 value={current ?? ''}
                 onChange={(event) => go(event.target.value)}
-                className="min-h-10 w-full min-w-0 rounded-control border border-border-strong bg-surface px-3 text-sm coarse:min-h-11"
+                className="min-h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm coarse:min-h-11"
               >
                 {entries.map((entry) => (
                   <option key={entry.id} value={entry.id}>
@@ -129,7 +129,7 @@ export function SettingsSections({ label, children }: { label: string; children:
                   go(entry.id);
                 }}
                 className={`-ml-px border-l-2 py-1.5 pr-2 pl-3 text-sm transition-colors -outline-offset-2 ${
-                  entry.id === current ? 'border-brand font-semibold text-text' : 'border-transparent text-muted hover:border-border-strong hover:text-text'
+                  entry.id === current ? 'border-brand-ink font-semibold text-text' : 'border-transparent text-muted hover:border-border-strong hover:text-text'
                 }`}
               >
                 {entry.label}

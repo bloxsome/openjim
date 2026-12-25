@@ -52,7 +52,7 @@ export default function SessionPage() {
   return (
     <>
       <p className="mb-2 text-sm">
-        <Link href="/schedule" className="inline-flex items-center gap-1 text-brand underline coarse:min-h-11">
+        <Link href="/schedule" className="inline-flex items-center gap-1 text-brand-ink underline coarse:min-h-11">
           <ChevronLeft aria-hidden size={16} strokeWidth={1.75} />
           Schedule
         </Link>
@@ -194,7 +194,7 @@ export default function SessionPage() {
                       <Avatar name={fullName(entry.person)} size="sm" />
                       <span className="min-w-0">
                         {can('people.read') ? (
-                          <Link href={`/people/${entry.person.id}`} className="font-medium text-brand underline">
+                          <Link href={`/people/${entry.person.id}`} className="font-medium text-brand-ink underline">
                             {fullName(entry.person)}
                           </Link>
                         ) : (
@@ -327,7 +327,7 @@ function AddToClass({ sessionId, roster, onBooked }: { sessionId: string; roster
           <p className="text-sm text-muted">Nobody matches “{search}”. Add them on the People page first.</p>
         )}
         {results.length > 0 && (
-          <ul aria-label="Search results" className="divide-y divide-border overflow-hidden rounded-card border border-border">
+          <ul aria-label="Search results" className="divide-y divide-border overflow-hidden rounded-xl border border-border">
             {results.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
                 <span className="min-w-0">

@@ -18,15 +18,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { theme } from '@/lib/theme';
 
-const { color, radius, space, type, touch } = theme;
-
-/** A light wash of a theme color for banners and badges; falls back to the surface color if the color is not #rrggbb. */
-export function tint(hex: string, alpha = '1f'): string {
-  return /^#[0-9a-f]{6}$/i.test(hex) ? `${hex}${alpha}` : color.surface;
-}
+const { color, radius, space, type, touch, elevation } = theme;
 
 type Tone = 'neutral' | 'brand' | 'success' | 'danger' | 'warning';
-const toneColor: Record<Tone, string> = { neutral: color.textMuted, brand: color.brand, success: color.success, danger: color.danger, warning: color.warning };
+/** A tone as text or an outline, and as the wash behind it. */
+const toneColor: Record<Tone, string> = { neutral: color.borderStrong, brand: color.brandInk, success: color.success, danger: color.danger, warning: color.warning };
+const toneWash: Record<Tone, string> = { neutral: color.surfaceSunken, brand: color.brandSoft, success: color.successSoft, danger: color.dangerSoft, warning: color.warningSoft };
 
 // Buttons ---------------------------------------------------------------------
 
@@ -78,7 +75,7 @@ export function Muted({ children, style }: { children: ReactNode; style?: StyleP
 
 export function Badge({ label, tone = 'neutral' }: { label: string; tone?: Tone }) {
   return (
-    <View style={[styles.badge, { backgroundColor: tone === 'neutral' ? color.sunken : tint(toneColor[tone]) }]}>
+    <View style={[styles.badge, { backgroundColor: toneWash[tone] }]}>
       <Text style={[styles.badgeText, { color: tone === 'neutral' ? color.text : toneColor[tone] }]}>{label}</Text>
     </View>
   );
@@ -89,7 +86,7 @@ export function Notice({ tone = 'neutral', title, children, action }: { tone?: T
   return (
     <View
       accessibilityRole={tone === 'danger' ? 'alert' : undefined}
-      style={[styles.notice, tone === 'neutral' ? styles.noticeNeutral : { borderColor: tint(toneColor[tone], '66'), backgroundColor: tint(toneColor[tone], '14') }]}
+      style={[styles.notice, { borderColor: toneColor[tone], backgroundColor: toneWash[tone] }]}
     >
       {title ? <Text style={[styles.noticeTitle, tone !== 'neutral' && { color: toneColor[tone] }]}>{title}</Text> : null}
       {children ? <Text style={styles.noticeText}>{children}</Text> : null}
@@ -111,7 +108,7 @@ export function ErrorNotice({ error, action }: { error: { message: string } | nu
 export function Loading({ label = 'Loading…' }: { label?: string }) {
   return (
     <View style={styles.center} accessibilityRole="progressbar" accessibilityLabel={label}>
-      <ActivityIndicator color={color.brand} />
+      <ActivityIndicator color={color.brandInk} />
       <Text style={styles.muted}>{label}</Text>
     </View>
   );
@@ -137,7 +134,7 @@ const MAX_PLATES = 16;
 export function Capacity({ booked, capacity, waitlist = 0, caption, style }: { booked: number; capacity: number; waitlist?: number; caption?: string; style?: StyleProp<ViewStyle> }) {
   if (capacity <= 0) return <Text style={styles.capacityCount}>{caption ?? `${booked} booked`}</Text>;
   const full = booked >= capacity;
-  const fill = { backgroundColor: full ? color.accent : color.brand };
+  const fill = { backgroundColor: full ? color.warning : color.brand };
   return (
     <View style={[styles.capacity, style]}>
       {caption ? null : (
@@ -186,7 +183,7 @@ export function Screen({ children, refreshing = false, onRefresh, footer }: Scre
       <ScrollView
         contentContainerStyle={styles.screenContent}
         keyboardShouldPersistTaps="handled"
-        refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.brand} colors={[color.brand]} /> : undefined}
+        refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.brandInk} colors={[color.brandInk]} /> : undefined}
       >
         <View style={styles.column}>{children}</View>
       </ScrollView>
@@ -263,9 +260,7 @@ export function Choice({ label, detail, selected, onPress, disabled }: { label: 
 }
 
 // The web build colors the thumb of a switch that is on separately, in teal unless told otherwise.
-// Light on either track: the surface color would vanish into a dark one.
-const thumb = theme.scheme === 'dark' ? color.text : color.surface;
-const webSwitch = Platform.OS === 'web' ? { activeThumbColor: thumb } : {};
+const webSwitch = Platform.OS === 'web' ? { activeThumbColor: color.brandText } : {};
 
 /** An on/off setting with its label. */
 export function SwitchRow({ label, hint, value, onChange, disabled }: { label: string; hint?: string; value: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
@@ -281,7 +276,7 @@ export function SwitchRow({ label, hint, value, onChange, disabled }: { label: s
         value={value}
         onValueChange={onChange}
         disabled={disabled}
-        thumbColor={thumb}
+        thumbColor={value ? color.brandText : color.surface}
         trackColor={{ true: color.brand, false: color.borderStrong }}
         {...webSwitch}
       />
@@ -292,7 +287,7 @@ export function SwitchRow({ label, hint, value, onChange, disabled }: { label: s
 const styles = StyleSheet.create({
   button: {
     minHeight: touch,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     paddingHorizontal: space.lg,
     paddingVertical: space.md,
     alignItems: 'center',
@@ -310,17 +305,17 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     padding: space.lg,
     gap: space.sm,
+    boxShadow: elevation.sm,
   },
   section: { ...type.heading, color: color.text, marginTop: space.lg },
   muted: { ...type.small, color: color.textMuted },
   badge: { alignSelf: 'flex-start', borderRadius: radius.sm, paddingHorizontal: space.sm, paddingVertical: 3 },
   badgeText: { ...type.small, fontWeight: '600' },
   notice: { borderWidth: 1, borderRadius: radius.md, padding: space.md, gap: space.sm },
-  noticeNeutral: { borderColor: color.border, backgroundColor: color.sunken },
   noticeTitle: { ...type.strong, fontWeight: '700', color: color.text },
   noticeText: { ...type.body, color: color.text },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.sm, padding: space.xxl, backgroundColor: color.background },
-  empty: { alignItems: 'center', paddingVertical: space.xl, paddingHorizontal: space.lg, gap: space.xs, borderRadius: radius.lg, backgroundColor: color.sunken },
+  empty: { alignItems: 'center', paddingVertical: space.xl, paddingHorizontal: space.lg, gap: space.xs, borderRadius: radius.lg, backgroundColor: color.surfaceSunken },
   emptyTitle: { ...type.strong, color: color.text, textAlign: 'center' },
   emptyText: { textAlign: 'center' },
   emptyAction: { alignSelf: 'stretch', marginTop: space.sm },
@@ -352,7 +347,7 @@ const styles = StyleSheet.create({
     fontSize: type.body.fontSize,
     color: color.text,
   },
-  inputFocused: { borderColor: color.brand },
+  inputFocused: { borderColor: color.brandInk },
   choice: {
     minHeight: touch,
     flexDirection: 'row',
@@ -365,27 +360,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
   },
-  choiceSelected: { borderColor: color.brand, backgroundColor: tint(color.brand, '12') },
+  choiceSelected: { borderColor: color.brandInk, backgroundColor: color.brandSoft },
   choiceText: { flex: 1 },
   choiceLabel: { ...type.strong, color: color.text },
   switchRow: { minHeight: touch, flexDirection: 'row', alignItems: 'center', gap: space.md },
   switchLabel: { ...type.body, color: color.text },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: color.borderStrong, alignItems: 'center', justifyContent: 'center' },
-  radioSelected: { borderColor: color.brand },
-  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.brand },
+  radioSelected: { borderColor: color.brandInk },
+  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.brandInk },
 });
 
 const buttonStyles = StyleSheet.create({
   primary: { backgroundColor: color.brand },
   secondary: { backgroundColor: color.surface, borderColor: color.borderStrong },
-  danger: { backgroundColor: color.surface, borderColor: tint(color.danger, '80') },
+  danger: { backgroundColor: color.surface, borderColor: color.danger },
   link: { minHeight: 44, paddingHorizontal: space.sm },
 });
 const buttonText = StyleSheet.create({
   primary: { color: color.brandText },
   secondary: { color: color.text },
   danger: { color: color.danger },
-  link: { color: color.brand },
+  link: { color: color.brandInk },
 });
 
 /** Text styles for screens, so a class name or a page title looks the same everywhere. */

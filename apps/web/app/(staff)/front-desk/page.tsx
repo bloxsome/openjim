@@ -135,7 +135,7 @@ export default function FrontDeskPage() {
           </div>
           {camera && (
             <div className="max-w-sm">
-              <CameraReader facing="environment" active={!scanning} onRead={(value) => void scan(value)} frame="aspect-video rounded-card bg-rail" />
+              <CameraReader facing="environment" active={!scanning} onRead={(value) => void scan(value)} frame="aspect-video rounded-xl bg-sunken" />
             </div>
           )}
           <SearchResults q={q} onPick={pick} />
@@ -179,7 +179,7 @@ function SearchResults({ q, onPick }: { q: string; onPick: (person: Found) => vo
   if (people.error) return <ErrorNote>{people.error}</ErrorNote>;
   if (people.data?.length === 0) return <p className="text-sm text-muted">Nobody matches “{search}”.</p>;
   return (
-    <ul aria-label="Search results" className="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
+    <ul aria-label="Search results" className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
       {(people.data ?? []).map((p) => {
         const status = personStatus[p.status];
         return (
@@ -225,10 +225,10 @@ function TodayHere({ location, single, changes }: { location: Location; single: 
             const phase = phaseOf(s, now);
             return (
               <li key={s.id} className={`flex gap-3 py-3 ${phase === 'over' ? 'text-muted' : ''}`}>
-                <span className={`tabular w-18 shrink-0 ${phase === 'over' ? '' : 'font-semibold'}`}>{formatTime(s.startsAt, s.timezone)}</span>
+                <span className={`tabular-nums w-18 shrink-0 ${phase === 'over' ? '' : 'font-semibold'}`}>{formatTime(s.startsAt, s.timezone)}</span>
                 <span className="min-w-0 flex-1 space-y-1">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${phase === 'over' ? '' : 'text-brand'}`}>
+                    <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${phase === 'over' ? '' : 'text-brand-ink'}`}>
                       {s.name}
                     </Link>
                     {phase === 'now' ? <Marker>Now</Marker> : s === next && <Marker quiet>Next</Marker>}
@@ -294,7 +294,7 @@ function PersonCheckin({ person, location, onClose, onChanged }: { person: Found
               <li key={o.sessionId ?? o.appointmentId} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                 <span>
                   {o.sessionId ? (
-                    <Link href={`/schedule/sessions/${o.sessionId}`} className="font-medium text-brand underline">
+                    <Link href={`/schedule/sessions/${o.sessionId}`} className="font-medium text-brand-ink underline">
                       {o.name}
                     </Link>
                   ) : (

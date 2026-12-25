@@ -116,7 +116,7 @@ export function ResultForm({
             {part.levels.map((l) => (
               <label
                 key={l.levelId}
-                className="cursor-pointer rounded-control border border-border px-3 py-2 text-sm font-medium has-checked:border-brand has-checked:bg-brand/10 has-checked:text-brand has-focus-visible:outline-2 has-focus-visible:outline-brand"
+                className="cursor-pointer rounded-md border border-border px-3 py-2 text-sm font-medium has-checked:border-brand-ink has-checked:bg-brand-soft has-checked:text-brand-ink has-focus-visible:outline-2 has-focus-visible:outline-brand-ink"
               >
                 <input type="radio" name="levelId" value={l.levelId} defaultChecked={result?.level?.id === l.levelId} className="sr-only" />
                 {l.name}
@@ -210,7 +210,7 @@ function ScoreFields({
                     type="button"
                     aria-label={`Remove set ${i + 1}`}
                     onClick={() => onChange({ sets: draft.sets.filter((_, n) => n !== i) })}
-                    className="mb-1 rounded-control px-3 py-2 text-lg leading-none text-muted hover:bg-background"
+                    className="mb-1 rounded-md px-3 py-2 text-lg leading-none text-muted hover:bg-background"
                   >
                     ×
                   </button>
@@ -303,7 +303,7 @@ export function LeaderboardView({ read, deps }: { read: (query: LeaderboardFilte
       ) : (
         <ol aria-label={`Leaderboard for ${data.part.title}`} className={`divide-y divide-border ${board.loading ? 'opacity-60' : ''}`}>
           {data.entries.map((e) => (
-            <li key={e.resultId} className={`flex items-center gap-3 px-2 py-2 text-sm ${e.isMe ? 'rounded-control bg-brand/10 font-semibold' : ''}`}>
+            <li key={e.resultId} className={`flex items-center gap-3 px-2 py-2 text-sm ${e.isMe ? 'rounded-md bg-brand-soft font-semibold' : ''}`}>
               <span className="w-7 shrink-0 text-right text-muted tabular-nums">{e.rank}</span>
               <span className="min-w-0 flex-1 truncate">
                 {e.name}

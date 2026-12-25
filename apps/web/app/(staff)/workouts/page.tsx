@@ -178,7 +178,7 @@ function Day({
   // On a phone a month is a list; days without a workout would only make it long.
   const hide = compact && !workout ? 'hidden md:block' : outside ? 'hidden md:block' : '';
   return (
-    <li aria-label={label} className={`min-w-0 rounded-control border p-2 ${compact ? 'md:min-h-20' : 'md:min-h-32'} ${date === today ? 'border-border-strong shadow-[inset_0_3px_0_var(--oj-accent)]' : 'border-border'} ${outside ? 'bg-sunken/50' : ''} ${hide}`}>
+    <li aria-label={label} className={`min-w-0 rounded-md border p-2 ${compact ? 'md:min-h-20' : 'md:min-h-32'} ${date === today ? 'border-border-strong shadow-[inset_0_3px_0_var(--oj-brand-ink)]' : 'border-border'} ${outside ? 'bg-sunken/50' : ''} ${hide}`}>
       <p className="mb-1 flex items-center justify-between gap-1 text-xs text-muted">
         <span className={date === today ? 'font-semibold text-text' : ''}>
           <span className="md:hidden">{label}</span>
@@ -187,8 +187,8 @@ function Day({
         {date === today && <span className="font-semibold text-text">Today</span>}
       </p>
       {workout ? (
-        <Link href={`/workouts/${workout.id}`} className="block space-y-1 rounded text-sm focus-visible:outline-2 focus-visible:outline-brand">
-          <span className={`block font-medium break-words text-brand underline ${compact ? 'md:truncate' : ''}`}>{workout.title}</span>
+        <Link href={`/workouts/${workout.id}`} className="block space-y-1 rounded text-sm focus-visible:outline-2 focus-visible:outline-brand-ink">
+          <span className={`block font-medium break-words text-brand-ink underline ${compact ? 'md:truncate' : ''}`}>{workout.title}</span>
           {!compact && workout.parts.length > 0 && (
             <span className="block text-xs text-muted">
               {workout.parts.map((p) => (

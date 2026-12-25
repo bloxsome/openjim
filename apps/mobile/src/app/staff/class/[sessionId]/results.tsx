@@ -104,5 +104,5 @@ const styles = StyleSheet.create({
   name: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   score: { fontSize: font.size.md, fontWeight: '700', color: color.text },
-  log: { fontSize: font.size.md, fontWeight: '600', color: color.brand },
+  log: { fontSize: font.size.md, fontWeight: '600', color: color.brandInk },
 });

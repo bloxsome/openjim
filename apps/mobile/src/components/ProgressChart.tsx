@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
   grid: { position: 'absolute', right: 0, height: 1, backgroundColor: color.border },
   tick: { position: 'absolute', left: 0, textAlign: 'right', fontSize: 12, lineHeight: 16, color: color.textMuted, fontVariant: ['tabular-nums'] },
   cursor: { position: 'absolute', top: PAD, bottom: PAD, width: 1, backgroundColor: color.textMuted, opacity: 0.4 },
-  line: { position: 'absolute', height: 2, borderRadius: 1, backgroundColor: color.brand },
-  dot: { position: 'absolute', backgroundColor: color.brand, borderWidth: 2, borderColor: color.surface },
+  line: { position: 'absolute', height: 2, borderRadius: 1, backgroundColor: color.brandInk },
+  dot: { position: 'absolute', backgroundColor: color.brandInk, borderWidth: 2, borderColor: color.surface },
   dates: { flexDirection: 'row', justifyContent: 'space-between' },
 });

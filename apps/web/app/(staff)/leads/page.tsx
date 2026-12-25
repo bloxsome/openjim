@@ -136,7 +136,7 @@ export default function LeadsPage() {
             {COLUMNS.map((stage) => {
               const leads = all.data!.filter((lead) => lead.stage === stage);
               return (
-                <section key={stage} aria-label={stageLabels[stage]} className="space-y-3 rounded-card bg-sunken p-3">
+                <section key={stage} aria-label={stageLabels[stage]} className="space-y-3 rounded-xl bg-sunken p-3">
                   <h2 className="font-display px-1 text-base">
                     {stageLabels[stage]}
                     {count(stage)}

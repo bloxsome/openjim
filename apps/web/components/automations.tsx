@@ -240,7 +240,7 @@ export function AutomationEditor({ automation, onSaved, onDirty }: { automation?
           {templates.data && own.length === 0 && (
             <Notice>
               Automations send your gym’s own templates, and there are none yet.{' '}
-              <Link href="/messages/templates/new" target="_blank" className="text-brand underline">
+              <Link href="/messages/templates/new" target="_blank" className="text-brand-ink underline">
                 Write a template
               </Link>{' '}
               and come back here to choose it.
@@ -259,7 +259,7 @@ export function AutomationEditor({ automation, onSaved, onDirty }: { automation?
               const set = (part: Partial<StepDraft>) => setSteps((steps) => steps.map((s) => (s.key === step.key ? { ...s, ...part } : s)));
               return (
                 <li key={step.key}>
-                  <fieldset className="rounded-control border border-border p-3">
+                  <fieldset className="rounded-md border border-border p-3">
                     <legend className="px-1 text-sm font-medium">Message {i + 1}</legend>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-[6rem_7rem_1fr]">
                       <Field label="Wait" inputMode="numeric" required value={step.amount} onChange={(event) => set({ amount: event.target.value })} autoComplete="off" />
@@ -285,7 +285,7 @@ export function AutomationEditor({ automation, onSaved, onDirty }: { automation?
                       {template && (
                         <>
                           {template.category === 'marketing' && <Badge tone="info">Marketing</Badge>}
-                          <Link href={`/messages/templates/${template.id}`} target="_blank" className="text-brand underline">
+                          <Link href={`/messages/templates/${template.id}`} target="_blank" className="text-brand-ink underline">
                             Edit template
                           </Link>
                         </>
@@ -344,7 +344,7 @@ function DryRun({ draft }: { draft: Draft }) {
   if ('problem' in read) return <ErrorNote>{read.problem}</ErrorNote>;
   const others = data ? data.total - data.sample.length : 0;
   return (
-    <div data-testid="dry-run" aria-live="polite" className="rounded-control border border-border bg-background px-3 py-2 text-sm">
+    <div data-testid="dry-run" aria-live="polite" className="rounded-md border border-border bg-background px-3 py-2 text-sm">
       <LoadError error={result.error} onRetry={result.reload} />
       {!data && !result.error && <Loading label="Counting…" />}
       {data && (
@@ -431,7 +431,7 @@ export function AutomationRuns({ automation }: { automation: Automation }) {
             <tr key={run.id}>
               <Td>
                 {can('people.read') ? (
-                  <Link href={`/people/${run.personId}`} className="text-brand underline">
+                  <Link href={`/people/${run.personId}`} className="text-brand-ink underline">
                     {run.personName}
                   </Link>
                 ) : (

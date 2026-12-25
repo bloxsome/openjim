@@ -158,7 +158,7 @@ function Counter({ location, chooser }: { location: Location; chooser: (blocked:
         {search && shown.length === 0 && <p className="text-sm text-muted">No product matches “{q.trim()}”.</p>}
       </div>
 
-      <section id="cart" aria-label="Cart" className="scroll-mt-16 rounded-card border border-border bg-surface p-4 md:sticky md:top-20 md:max-h-[calc(100vh-6rem)] md:overflow-y-auto">
+      <section id="cart" aria-label="Cart" className="scroll-mt-16 rounded-xl border border-border bg-surface p-4 md:sticky md:top-20 md:max-h-[calc(100vh-6rem)] md:overflow-y-auto">
         {sale ? (
           <Outcome
             sale={sale}
@@ -193,7 +193,7 @@ function Counter({ location, chooser }: { location: Location; chooser: (blocked:
 
       {/* On a phone the cart is below the products. */}
       {count > 0 && !sale && (
-        <a href="#cart" className="sticky bottom-3 z-20 rounded-control bg-brand px-4 py-3 text-center font-semibold text-brand-text shadow-pop md:hidden">
+        <a href="#cart" className="sticky bottom-3 z-20 rounded-md bg-brand px-4 py-3 text-center font-semibold text-brand-text shadow-lg md:hidden">
           Go to the cart ({count})
         </a>
       )}
@@ -214,14 +214,14 @@ function Items({ title, items, blocked, onAdd }: { title: string; items: TillIte
               type="button"
               disabled={blocked || gone}
               onClick={() => onAdd(item)}
-              className="flex min-h-24 flex-col justify-between rounded-control border border-border bg-surface p-3 text-left transition-colors hover:border-brand focus-visible:outline-2 focus-visible:outline-brand active:bg-brand/10 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex min-h-24 flex-col justify-between rounded-md border border-border bg-surface p-3 text-left transition-colors hover:border-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink active:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-50"
             >
               <span>
                 <span className="block text-sm font-semibold break-words">{item.productName}</span>
                 {item.variantName && <span className="block text-sm text-muted">{item.variantName}</span>}
               </span>
               <span className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2">
-                <span className="font-display tabular text-base">{formatMoney(item.totalAmount, item.currency)}</span>
+                <span className="font-display tabular-nums text-base">{formatMoney(item.totalAmount, item.currency)}</span>
                 {item.onHand !== null && <span className="text-xs text-muted">{gone ? 'Out of stock' : `${item.onHand} left`}</span>}
               </span>
             </button>
@@ -247,7 +247,7 @@ function Customers({ q, location, onPick }: { q: string; location: Location; onP
       <h2 id="till-members" className="mb-2 text-sm font-semibold text-muted">
         Members
       </h2>
-      <ul aria-label="People found" className="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
+      <ul aria-label="People found" className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
         {found.data.map((c) => (
           <li key={c.id}>
             <button type="button" onClick={() => onPick(c)} className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors hover:bg-sunken/60 focus-visible:-outline-offset-2">
@@ -363,7 +363,7 @@ function Cart({
         </Button>
         <p className="text-sm text-muted">
           If this goes on, look for it in{' '}
-          <Link href="/shop" className="text-brand underline">
+          <Link href="/shop" className="text-brand-ink underline">
             today’s sales
           </Link>
           .
@@ -428,14 +428,14 @@ function Cart({
               <li key={variantId} className="space-y-2 py-3 text-sm">
                 <div className="flex justify-between gap-2">
                   <span className="font-semibold break-words">{name}</span>
-                  <span className="tabular whitespace-nowrap">{priced && money(priced.amount)}</span>
+                  <span className="tabular-nums whitespace-nowrap">{priced && money(priced.amount)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-2">
                     <Button variant="secondary" disabled={busy} aria-label={`One less ${name}`} onClick={() => change(variantId, { quantity: line.quantity - 1 })}>
                       {line.quantity === 1 ? <Trash2 aria-hidden size={18} strokeWidth={1.75} /> : <Minus aria-hidden size={18} strokeWidth={1.75} />}
                     </Button>
-                    <span aria-label="Quantity" className="tabular min-w-6 text-center text-base font-semibold">
+                    <span aria-label="Quantity" className="tabular-nums min-w-6 text-center text-base font-semibold">
                       {line.quantity}
                     </span>
                     <Button variant="secondary" disabled={busy} aria-label={`One more ${name}`} onClick={() => change(variantId, { quantity: line.quantity + 1 })}>
@@ -458,7 +458,7 @@ function Cart({
           <dl aria-label="Totals" className="space-y-1 text-sm">
             {quote.discountAmount > 0 && <Total term="Discounts" value={`−${money(quote.discountAmount)}`} />}
             {quote.taxAmount > 0 && <Total term="Tax" value={money(quote.taxAmount)} />}
-            <div className="font-display tabular flex justify-between gap-4 text-2xl">
+            <div className="font-display tabular-nums flex justify-between gap-4 text-2xl">
               <dt>Total</dt>
               <dd>{total}</dd>
             </div>
@@ -534,7 +534,7 @@ function PayButton({ main = false, disabled, onClick, children }: { main?: boole
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`block w-full rounded-control px-4 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`block w-full rounded-md px-4 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:cursor-not-allowed disabled:opacity-50 ${
         main ? 'bg-brand py-4 text-lg text-brand-text hover:bg-brand/90' : 'min-h-11 border border-border-strong bg-surface py-2.5 text-sm hover:bg-sunken/60'
       }`}
     >
@@ -564,7 +564,7 @@ function CustomerPicker({
   usePoll(!customer, recent, 20_000);
   if (customer) {
     return (
-      <div className="flex items-center justify-between gap-2 rounded-control bg-sunken px-3 py-2 text-sm">
+      <div className="flex items-center justify-between gap-2 rounded-md bg-sunken px-3 py-2 text-sm">
         <span className="flex min-w-0 items-center gap-2">
           <Avatar name={fullName(customer)} size="sm" />
           <span className="min-w-0">
@@ -690,7 +690,7 @@ function Outcome({
       <Button onClick={onNew}>New sale</Button>
       {sale.status === 'paid' && sale.amount > 0 && <ReceiptForm saleId={sale.id} email={customer?.email} />}
       <p className="text-sm">
-        <Link href={`/shop/sales/${sale.id}`} className="text-brand underline">
+        <Link href={`/shop/sales/${sale.id}`} className="text-brand-ink underline">
           Open the sale
         </Link>
       </p>

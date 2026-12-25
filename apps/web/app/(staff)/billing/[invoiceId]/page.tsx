@@ -35,7 +35,7 @@ export default function InvoicePage() {
   return (
     <>
       <p className="mb-3 text-sm">
-        <Link href="/billing" className="-ml-1 inline-flex items-center gap-0.5 rounded-control font-medium text-muted hover:text-text coarse:min-h-11">
+        <Link href="/billing" className="-ml-1 inline-flex items-center gap-0.5 rounded-md font-medium text-muted hover:text-text coarse:min-h-11">
           <ChevronLeft aria-hidden size={16} strokeWidth={1.75} />
           Billing
         </Link>
@@ -61,7 +61,7 @@ export default function InvoicePage() {
                 ? ([
                     [
                       'Sold at the till',
-                      <Link key="s" href={`/shop/sales/${i.saleId}`} className="text-brand underline">
+                      <Link key="s" href={`/shop/sales/${i.saleId}`} className="text-brand-ink underline">
                         Open the sale
                       </Link>,
                     ],

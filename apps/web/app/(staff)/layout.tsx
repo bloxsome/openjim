@@ -147,7 +147,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
         <p className="truncate text-xs text-muted">{staff.membership.role.name}</p>
       </div>
       {me.memberOf.length > 0 && (
-        <Link href="/member" className="block text-brand underline">
+        <Link href="/member" className="block text-brand-ink underline">
           My membership
         </Link>
       )}
@@ -164,7 +164,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
     <StaffContext.Provider value={staff}>
       <a
         href="#main-content"
-        className="sr-only rounded-lg bg-text text-sm font-semibold text-surface focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-3 focus:py-2 focus:outline-2 focus:outline-offset-2 focus:outline-brand"
+        className="sr-only rounded-lg bg-text text-sm font-semibold text-surface focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-3 focus:py-2 focus:outline-2 focus:outline-offset-2 focus:outline-brand-ink"
       >
         Skip to content
       </a>
@@ -179,7 +179,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
               aria-haspopup="dialog"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen(true)}
-              className="min-h-11 rounded-lg border border-border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              className="min-h-11 rounded-lg border border-border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
             >
               Menu
             </button>

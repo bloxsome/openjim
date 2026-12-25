@@ -376,7 +376,7 @@ export function InvoicePerson({ personId, names }: { personId: string | null; na
   if (!personId) return <span className="text-muted">Walk-in</span>;
   if (!can('people.read')) return <span className="text-muted">Hidden</span>;
   return (
-    <Link href={`/people/${personId}`} className="text-brand underline">
+    <Link href={`/people/${personId}`} className="text-brand-ink underline">
       {names.get(personId) ?? 'View person'}
     </Link>
   );

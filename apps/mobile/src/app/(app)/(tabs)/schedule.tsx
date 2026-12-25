@@ -160,7 +160,7 @@ const { color, radius, space, type } = theme;
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: color.background },
   viewBar: { backgroundColor: color.surface, paddingHorizontal: space.lg, paddingTop: space.xs, paddingBottom: space.sm },
-  views: { flexDirection: 'row', width: '100%', maxWidth: 640, alignSelf: 'center', padding: 2, gap: 2, borderRadius: radius.md, backgroundColor: color.sunken },
+  views: { flexDirection: 'row', width: '100%', maxWidth: 640, alignSelf: 'center', padding: 2, gap: 2, borderRadius: radius.md, backgroundColor: color.surfaceSunken },
   view: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md - 2, borderWidth: 1, borderColor: 'transparent' },
   viewSelected: { backgroundColor: color.surface, borderColor: color.borderStrong },
   viewText: { ...type.strong, color: color.textMuted },

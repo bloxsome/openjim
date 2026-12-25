@@ -53,7 +53,7 @@ export function ModeButton({ to }: { to: Mode }) {
 
 const { color, radius, space, type } = theme;
 const styles = StyleSheet.create({
-  button: { minHeight: 36, justifyContent: 'center', marginRight: space.lg, paddingHorizontal: space.md, borderRadius: radius.md, backgroundColor: color.rail },
+  button: { minHeight: 36, justifyContent: 'center', marginRight: space.lg, paddingHorizontal: space.md, borderRadius: radius.md, backgroundColor: color.brandSoft },
   pressed: { opacity: 0.7 },
-  text: { ...type.small, fontWeight: '700', color: color.railText },
+  text: { ...type.small, fontWeight: '700', color: color.brandInk },
 });

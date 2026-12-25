@@ -32,7 +32,7 @@ export default function PayPeriodPage() {
   return (
     <>
       <p className="mb-2 text-sm">
-        <Link href="/coaches?tab=pay" className="text-brand underline">
+        <Link href="/coaches?tab=pay" className="text-brand-ink underline">
           ← Pay periods
         </Link>
       </p>
@@ -78,7 +78,7 @@ export default function PayPeriodPage() {
           title="Totals"
           actions={
             totals.length > 0 && (
-              <a href={file('coaches')} className="rounded-control border border-border px-2.5 py-1 text-sm font-medium hover:bg-background">
+              <a href={file('coaches')} className="rounded-md border border-border px-2.5 py-1 text-sm font-medium hover:bg-background">
                 Export totals (CSV)
               </a>
             )
@@ -128,7 +128,7 @@ export default function PayPeriodPage() {
           <Card
             title="One by one"
             actions={
-              <a href={file('classes')} className="rounded-control border border-border px-2.5 py-1 text-sm font-medium hover:bg-background">
+              <a href={file('classes')} className="rounded-md border border-border px-2.5 py-1 text-sm font-medium hover:bg-background">
                 Export the list (CSV)
               </a>
             }
@@ -161,7 +161,7 @@ export default function PayPeriodPage() {
               {shown.map((l) => (
                 <tr key={l.sessionId + l.userId}>
                   <Td>
-                    <Link href={l.role === 'appointment' ? `/appointments?open=${l.sessionId}` : `/schedule/sessions/${l.sessionId}`} className="font-medium text-brand underline">
+                    <Link href={l.role === 'appointment' ? `/appointments?open=${l.sessionId}` : `/schedule/sessions/${l.sessionId}`} className="font-medium text-brand-ink underline">
                       {l.className}
                     </Link>
                     <span className="block text-xs text-muted">

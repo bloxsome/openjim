@@ -116,7 +116,7 @@ export function WaiversTab({ person, family }: { person: Person; family: Loaded<
             }}
           >
             <p className="text-sm text-muted">For a signature made in person, such as on a front-desk tablet. Your staff account is recorded with it.</p>
-            <div className="max-h-56 overflow-y-auto rounded-control border border-border bg-sunken p-3 text-sm whitespace-pre-wrap">{signing.body}</div>
+            <div className="max-h-56 overflow-y-auto rounded-md border border-border bg-sunken p-3 text-sm whitespace-pre-wrap">{signing.body}</div>
             {guardian && (
               <Select label={`Guardian who signs for ${person.firstName}`} value={guardian.personId} onChange={(event) => setGuardianId(event.target.value)}>
                 {guardians.map((g) => (

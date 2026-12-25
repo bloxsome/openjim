@@ -2,10 +2,10 @@ import { Dumbbell } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { SourceLink } from './source-link';
 
-/** The mark from the staff rail: a plate-yellow tile on the dark of the matting. */
+/** The product's mark: a dumbbell on a tile of the brand color. */
 export function BrandMark({ size = 'md' }: { size?: 'md' | 'lg' }) {
   return (
-    <span aria-hidden className={`grid shrink-0 place-items-center rounded-control bg-accent text-accent-text ${size === 'lg' ? 'h-11 w-11' : 'h-8 w-8'}`}>
+    <span aria-hidden className={`grid shrink-0 place-items-center rounded-md bg-brand text-brand-text ${size === 'lg' ? 'h-11 w-11' : 'h-8 w-8'}`}>
       <Dumbbell size={size === 'lg' ? 24 : 18} strokeWidth={2.25} />
     </span>
   );
@@ -13,7 +13,7 @@ export function BrandMark({ size = 'md' }: { size?: 'md' | 'lg' }) {
 
 /**
  * The frame around every page someone meets before they are signed in:
- * signing in, joining, booking a trial. A strip of the rail with the mark,
+ * signing in, joining, booking a trial. A strip with the mark,
  * then one column with the page's heading and what it is for.
  * `gym` names whose page it is, where the page belongs to one gym.
  */
@@ -34,11 +34,11 @@ export function AuthFrame({
 }) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="bg-rail text-rail-text">
+      <header className="border-b border-border bg-surface">
         <div className={`mx-auto flex min-h-14 items-center gap-2.5 px-4 ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
           <BrandMark />
           <p className="font-display min-w-0 truncate text-base">{gym ?? 'OpenJim'}</p>
-          {gym && <p className="ml-auto shrink-0 text-xs text-rail-muted">on OpenJim</p>}
+          {gym && <p className="ml-auto shrink-0 text-xs text-muted">on OpenJim</p>}
         </div>
       </header>
       <main className={`mx-auto w-full flex-1 px-4 pt-8 pb-10 sm:pt-14 ${wide ? 'max-w-2xl' : 'max-w-md'}`}>

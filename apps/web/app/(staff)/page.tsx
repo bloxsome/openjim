@@ -116,7 +116,7 @@ export default function DashboardPage() {
             {gaps.slice(0, GAPS_SHOWN).map((s) => (
               <li key={s.id} className="grid gap-x-4 gap-y-0.5 sm:grid-cols-2">
                 <span>
-                  <Link href={`/schedule/sessions/${s.id}`} className="font-medium text-brand underline">
+                  <Link href={`/schedule/sessions/${s.id}`} className="font-medium text-brand-ink underline">
                     {s.name}
                   </Link>
                   <span className="block text-muted">
@@ -159,16 +159,16 @@ export default function DashboardPage() {
           <p className="font-semibold">Leads</p>
           <p className="flex flex-wrap gap-x-5 gap-y-1">
             <span>
-              <Link href="/leads?show=new" className="text-brand underline">
+              <Link href="/leads?show=new" className="text-brand-ink underline">
                 New leads
               </Link>{' '}
-              <span className="tabular font-semibold">{leads.data.stages.new}</span>
+              <span className="tabular-nums font-semibold">{leads.data.stages.new}</span>
             </span>
             <span>
-              <Link href="/leads?show=due" className="text-brand underline">
+              <Link href="/leads?show=due" className="text-brand-ink underline">
                 Follow-ups due
               </Link>{' '}
-              <span className={`tabular font-semibold ${leads.data.due > 0 ? 'text-danger' : ''}`}>{leads.data.due}</span>
+              <span className={`tabular-nums font-semibold ${leads.data.due > 0 ? 'text-danger' : ''}`}>{leads.data.due}</span>
             </span>
           </p>
         </>
@@ -179,7 +179,7 @@ export default function DashboardPage() {
   const checks = [openInvoices, upcoming, timeOff, leads];
   const mayAct = showBilling || showGaps || showTimeOff || showPeople;
   const settled = checks.every((c) => !c.loading);
-  const tones = { bad: 'text-danger', warn: 'text-warning', info: 'text-brand' };
+  const tones = { bad: 'text-danger', warn: 'text-warning', info: 'text-brand-ink' };
 
   return (
     <>
@@ -230,7 +230,7 @@ export default function DashboardPage() {
                       {phase === 'now' ? <Marker>Now</Marker> : s === next && <Marker quiet>Next</Marker>}
                     </Td>
                     <Td>
-                      <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${s.status === 'canceled' ? 'line-through' : 'text-brand'}`}>
+                      <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${s.status === 'canceled' ? 'line-through' : 'text-brand-ink'}`}>
                         {s.name}
                       </Link>{' '}
                       {s.status === 'canceled' && <Badge tone="bad">Canceled</Badge>}
@@ -269,7 +269,7 @@ export default function DashboardPage() {
                 )}
                 {showBilling && openInvoices.data && open.length > 0 && failed.length === 0 && (
                   <p className={`text-sm text-muted ${matters.length > 0 ? 'mt-6 border-t border-border pt-3' : 'mt-2'}`}>
-                    <Link href="/billing?status=open" className="text-brand underline">
+                    <Link href="/billing?status=open" className="text-brand-ink underline">
                       {count(open.length)} open {open.length === 1 ? 'invoice' : 'invoices'}
                     </Link>{' '}
                     to collect, none past due.
@@ -290,7 +290,7 @@ export default function DashboardPage() {
                     {recent.map((p) => (
                       <li key={p.id} className="flex items-center gap-3 py-2 text-sm">
                         <Avatar name={fullName(p)} size="sm" />
-                        <Link href={`/people/${p.id}`} className="min-w-0 flex-1 truncate font-medium text-brand underline">
+                        <Link href={`/people/${p.id}`} className="min-w-0 flex-1 truncate font-medium text-brand-ink underline">
                           {fullName(p)}
                         </Link>
                         <span className="shrink-0 text-muted">{formatDate(p.createdAt, timezone)}</span>
@@ -319,7 +319,7 @@ function MainFigures({ orgId }: { orgId: string }) {
   const { data } = overview;
   const changeTones = { good: 'text-success', bad: 'text-danger', neutral: 'text-muted' };
   return (
-    <section aria-labelledby="figures" className="overflow-hidden rounded-card border border-border bg-surface">
+    <section aria-labelledby="figures" className="overflow-hidden rounded-xl border border-border bg-surface">
       <div className="flex flex-wrap items-end justify-between gap-3 p-4 sm:flex-nowrap sm:px-6 sm:pt-6">
         <div className="min-w-0">
           <h2 id="figures" className="font-display text-lg">

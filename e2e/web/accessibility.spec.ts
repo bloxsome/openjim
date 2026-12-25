@@ -1,0 +1,57 @@
+import { expectAccessible } from '../support/a11y.ts';
+import { expect, test } from '../support/test.ts';
+import { inMinutes } from '../support/time.ts';
+import { dialog } from '../support/web.ts';
+
+const STAFF = ['/', '/front-desk', '/till', '/people', '/leads', '/schedule', '/appointments', '/coaches', '/workouts', '/plans', '/billing', '/shop', '/reports', '/waivers', '/messages', '/settings'];
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test.describe(`on a ${colorScheme} device`, () => {
+    test.use({ colorScheme });
+
+    test('every staff screen, a profile and a dialog pass the accessibility rules', async ({ owner, gym }) => {
+      test.setTimeout(180_000);
+      await owner.emulateMedia({ colorScheme });
+      await gym.takePayments();
+      const { id: locationId } = await gym.addLocation();
+      await gym.addClass(locationId, 'Morning Strength', inMinutes(40));
+      const alex = await gym.addPerson('Alex', 'Member', { email: 'alex@example.com' });
+      await gym.sell(alex.id, (await gym.addMonthlyPlan()).id);
+      await gym.addPerson('Robin', 'Lead', { status: 'lead' });
+
+      for (const path of STAFF) {
+        await owner.goto(path);
+        await expect(owner.getByRole('heading', { level: 1 })).toBeVisible();
+        await expect(owner.getByRole('status').filter({ hasText: 'Loading' })).toHaveCount(0);
+        await expectAccessible(owner, path);
+      }
+      await owner.goto(`/people/${alex.id}`);
+      await expect(owner.getByRole('heading', { level: 1, name: 'Alex Member' })).toBeVisible();
+      await expectAccessible(owner, 'a profile');
+      await owner.goto('/people');
+      await owner.getByRole('button', { name: 'Add person' }).first().click();
+      await expect(dialog(owner)).toBeVisible();
+      await expectAccessible(owner, 'the dialog to add a person');
+    });
+
+    test('the member area and the pages open to everyone pass the accessibility rules', async ({ page, open, gym }) => {
+      await gym.takePayments();
+      await gym.addMonthlyPlan();
+      const { id: locationId } = await gym.addLocation();
+      await gym.addClass(locationId, 'Open Workshop', inMinutes(40));
+      const member = await open(await gym.addMember());
+      await member.emulateMedia({ colorScheme });
+      await member.goto('/member');
+      await expect(member.getByText('Signed in as')).toBeVisible();
+      await expect(member.getByRole('status').filter({ hasText: 'Loading' })).toHaveCount(0);
+      await expectAccessible(member, '/member');
+
+      for (const path of ['/login', '/register', '/forgot-password', `/join/${gym.slug}`, `/book/${gym.slug}`]) {
+        await page.goto(path);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await expect(page.getByRole('status').filter({ hasText: 'Loading' })).toHaveCount(0);
+        await expectAccessible(page, path);
+      }
+    });
+  });
+}

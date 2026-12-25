@@ -22,7 +22,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     version: process.env.OPENJIM_APP_VERSION ?? '0.0.0',
     orientation: 'default',
     icon: './assets/icon.png',
-    userInterfaceStyle: 'automatic',
+    userInterfaceStyle: 'light',
     ios: { supportsTablet: true, bundleIdentifier: appId },
     android: {
       package: appId,

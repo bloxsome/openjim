@@ -37,7 +37,7 @@ export default function WaiverPage() {
   return (
     <>
       <p className="mb-2 text-sm">
-        <Link href="/waivers" className="text-brand underline">
+        <Link href="/waivers" className="text-brand-ink underline">
           ← Waivers
         </Link>
       </p>
@@ -88,7 +88,7 @@ export default function WaiverPage() {
                   <tr key={s.id}>
                     <Td>
                       {can('people.read') ? (
-                        <Link href={`/people/${s.personId}`} className="text-brand underline">
+                        <Link href={`/people/${s.personId}`} className="text-brand-ink underline">
                           {names.get(s.personId) ?? 'View person'}
                         </Link>
                       ) : (

@@ -90,7 +90,7 @@ function BookingChoice({ bookings }: { bookings: HoldPreview['bookings'] }) {
   if (!bookings.length) return null;
   const one = bookings.length === 1;
   return (
-    <fieldset className="space-y-2 rounded-control border border-border p-3">
+    <fieldset className="space-y-2 rounded-md border border-border p-3">
       <legend className="px-1 text-sm font-medium">{one ? 'One booking in this time' : `${bookings.length} bookings in this time`}</legend>
       <BookingList bookings={bookings} />
       <Select label={one ? 'What happens to it' : 'What happens to them'} name="bookings" required defaultValue="" hint="The membership does not pay for a visit while it is on hold. Someone who keeps a booking needs another way to pay for it.">
@@ -400,7 +400,7 @@ export function HoldsCard() {
               return (
                 <tr key={h.id}>
                   <Td>
-                    <Link href={`/people/${h.person.id}?tab=memberships`} className="font-medium text-brand underline">
+                    <Link href={`/people/${h.person.id}?tab=memberships`} className="font-medium text-brand-ink underline">
                       {h.person.firstName} {h.person.lastName}
                     </Link>
                   </Td>
@@ -581,7 +581,7 @@ function SwitchDialog({
         <ErrorNote>{preview.error}</ErrorNote>
         {!quote && !preview.error && <Loading />}
         {quote && (
-          <div className="space-y-3 rounded-control border border-border p-3 text-sm" data-testid="switch-preview">
+          <div className="space-y-3 rounded-md border border-border p-3 text-sm" data-testid="switch-preview">
             <dl className="space-y-1">
               {quote.lines.map((line) => (
                 <PreviewLine key={line.description} label={line.description} value={money(line.amount)} />
@@ -759,7 +759,7 @@ function BillingSettingsForm({ settings, onSaved }: { settings: BillingSettings;
       {changes !== 'off' && open && (
         <p className="text-sm text-muted" data-testid="open-plans">
           {open.length ? `Members can change to: ${open.map((p) => p.name).join(', ')}.` : 'Members cannot change to any plan yet.'} Choose which on the{' '}
-          <Link href="/plans" className="text-brand underline">
+          <Link href="/plans" className="text-brand-ink underline">
             Plans page
           </Link>
           , under “Edit”.

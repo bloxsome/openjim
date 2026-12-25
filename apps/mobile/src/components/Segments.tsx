@@ -59,7 +59,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: color.surface,
   },
-  selected: { backgroundColor: color.brand, borderColor: color.brand },
+  selected: { backgroundColor: color.brand, borderColor: color.brandInk },
   pressed: { opacity: 0.7 },
   text: { ...type.strong, color: color.text },
   selectedText: { fontWeight: '700', color: color.brandText },
