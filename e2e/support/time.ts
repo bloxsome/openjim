@@ -17,6 +17,15 @@ export function wallClock(at: Date, timeZone = ZONE): { date: string; time: stri
   return { date: date!, time: time! };
 }
 
+/** When clocks in the tests' zone show `time` (HH:MM) on the day that is `days` from today, whatever hour the run starts or ends in. */
+export function dayAt(days: number, time: string): Date {
+  const { date } = wallClock(inDays(days));
+  const asUtc = new Date(`${date}T${time}:00Z`);
+  const shown = wallClock(asUtc);
+  // The zone is a whole number of hours from UTC all year, so how far its clocks are off is the same at any moment.
+  return new Date(2 * asUtc.getTime() - new Date(`${shown.date}T${shown.time}:00Z`).getTime());
+}
+
 /** The next time clocks in a zone show `time` (HH:MM), at least a day from now. */
 export function nextTime(time: string, timeZone: string): Date {
   const at = inDays(1);
