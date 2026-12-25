@@ -51,6 +51,11 @@ const Env = z.object({
    * default in production: one gym's spam complaints would hurt every gym's mail.
    */
   SYSTEM_SENDER_ALLOWS_MARKETING: z.enum(['true', 'false']).optional(),
+  /**
+   * How many emails, and how many texts, each gym may send through the installation's sender in 24 hours. 0: none, a gym
+   * needs its own account. Messages about accounts do not count. Defaults to 200 in production when anyone can set up a gym.
+   */
+  SYSTEM_SENDER_DAILY_LIMIT: z.coerce.number().int().nonnegative().optional(),
 });
 
 export type Config = ReturnType<typeof loadConfig>;
@@ -64,6 +69,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   const e = parsed.data;
   const webOrigins = e.WEB_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean);
   const production = e.NODE_ENV === 'production';
+  const openRegistration = e.REGISTRATION ? e.REGISTRATION === 'open' : !production;
   return {
     env: e.NODE_ENV,
     databaseUrl: e.DATABASE_URL,
@@ -72,7 +78,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     role: e.ROLE,
     webOrigins,
     sessionTtlDays: e.SESSION_TTL_DAYS,
-    openRegistration: e.REGISTRATION ? e.REGISTRATION === 'open' : !production,
+    openRegistration,
     authRateLimitPerMinute: e.AUTH_RATE_LIMIT_PER_MINUTE,
     trustProxy: e.TRUST_PROXY === undefined ? false : /^\d+$/.test(e.TRUST_PROXY) ? Number(e.TRUST_PROXY) : e.TRUST_PROXY,
     logLevel: e.LOG_LEVEL,
@@ -87,6 +93,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       resend: { apiKey: e.RESEND_API_KEY, webhookSecret: e.RESEND_WEBHOOK_SECRET } as Record<string, string | undefined>,
       twilio: { accountSid: e.TWILIO_ACCOUNT_SID, authToken: e.TWILIO_AUTH_TOKEN, sender: e.TWILIO_SENDER } as Record<string, string | undefined>,
       allowsMarketing: e.SYSTEM_SENDER_ALLOWS_MARKETING ? e.SYSTEM_SENDER_ALLOWS_MARKETING === 'true' : !production,
+      dailyLimit: e.SYSTEM_SENDER_DAILY_LIMIT ?? (production && openRegistration ? 200 : null),
     },
     appReturnSchemes: e.APP_RETURN_SCHEMES.split(',').map((o) => o.trim().toLowerCase()).filter(Boolean),
   };

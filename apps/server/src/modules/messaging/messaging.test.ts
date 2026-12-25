@@ -466,3 +466,69 @@ describe('settings, templates and access', () => {
   });
 });
 
+describe('the daily limit on the server’s sender', () => {
+  const start = (SYSTEM_SENDER_DAILY_LIMIT: string) => startHarness({ env: { SYSTEM_SENDER_DAILY_LIMIT } });
+  const note = (to: Harness, orgId: string, template: Outgoing['template'], address: string) =>
+    to.db.withOrg(orgId, (tx) => to.messenger.enqueue(tx, orgId, { template, to: { address }, key: randomUUID() }));
+  const statuses = async (of: Harness, orgId: string, channel: string) =>
+    (await of.db.pool.query('select status, detail from messages where org_id = $1 and channel = $2 order by status', [orgId, channel])).rows as Array<{ status: string; detail: string | null }>;
+  const SENT = { status: 'sent', detail: null };
+  const OVER = { status: 'skipped', detail: SKIP.dailyLimit };
+
+  it('counts each gym and channel by itself, also with two workers, and frees up after a day', async () => {
+    const limited = await start('3');
+    try {
+      const [busy, quiet] = [await registerOwner(limited), await registerOwner(limited)];
+      for (let i = 0; i < 6; i++) await note(limited, busy.orgId, NOTE, `busy-${i}@example.com`);
+      await note(limited, busy.orgId, TEXT, '+15550107001');
+      await note(limited, quiet.orgId, NOTE, 'quiet@example.com');
+      const now = new Date(Date.now() + 1000);
+      await Promise.all([limited.messenger.deliverDue(now, 3, busy.orgId), limited.messenger.deliverDue(now, 3, busy.orgId)]);
+      await limited.deliverMessages(busy.orgId, now);
+      await limited.deliverMessages(quiet.orgId, now);
+      expect(await statuses(limited, busy.orgId, 'email')).toEqual([SENT, SENT, SENT, OVER, OVER, OVER]);
+      expect(limited.email.sent.filter((s) => s.input.to.address.startsWith('busy-'))).toHaveLength(3);
+      expect(await statuses(limited, quiet.orgId, 'email')).toEqual([SENT]);
+      expect((await statuses(limited, busy.orgId, 'sms')).map((m) => m.detail)).not.toContain(SKIP.dailyLimit);
+
+      // A password reset is not the gym's message.
+      await limited.app.inject({ method: 'POST', url: '/v1/auth/forgot-password', payload: { email: (await limited.db.pool.query('select email from users where id = $1', [busy.userId])).rows[0].email } });
+      await limited.deliverMessages(null);
+      expect((await limited.db.pool.query("select status from messages where org_id is null and template_key = 'account.password_reset'")).rows).toEqual([{ status: 'sent' }]);
+
+      await note(limited, busy.orgId, NOTE, 'tomorrow@example.com');
+      await limited.deliverMessages(busy.orgId, new Date(now.getTime() + 24 * 3_600_000 + 1000));
+      expect(await statuses(limited, busy.orgId, 'email')).toEqual([SENT, SENT, SENT, SENT, OVER, OVER, OVER]);
+    } finally {
+      await limited.close();
+    }
+  });
+
+  it('leaves a gym without a sender when it is 0', async () => {
+    const none = await start('0');
+    try {
+      const owner = await registerOwner(none);
+      expect(await note(none, owner.orgId, NOTE, 'a@example.com')).toMatchObject({ status: 'skipped', detail: SKIP.noProvider });
+      const settings = (await none.app.inject({ url: `/v1/orgs/${owner.orgId}/messaging`, headers: owner.headers })).json();
+      expect([settings.email.ready, settings.sms.ready]).toEqual([false, false]);
+    } finally {
+      await none.close();
+    }
+  });
+
+  it('does not count what goes through the gym’s own account', async () => {
+    const own = new OwnEmail('own-secret');
+    const limited = await startHarness({ messagingProviders: [own], env: { SYSTEM_SENDER_DAILY_LIMIT: '1', SECRETS_KEY: randomBytes(32).toString('base64') } });
+    try {
+      const owner = await registerOwner(limited);
+      await limited.app.inject({ method: 'PATCH', url: `/v1/orgs/${owner.orgId}/messaging`, headers: owner.headers, payload: { emailFrom: 'hi@gym.example' } });
+      const put = await limited.app.inject({ method: 'PUT', url: `/v1/orgs/${owner.orgId}/messaging/providers/email`, headers: owner.headers, payload: { provider: 'own-email', credentials: { apiKey: 'good' } } });
+      expect(put.statusCode).toBe(200);
+      for (let i = 0; i < 3; i++) await note(limited, owner.orgId, NOTE, `own-${i}@example.com`);
+      await limited.deliverMessages(owner.orgId);
+      expect(await statuses(limited, owner.orgId, 'email')).toEqual([SENT, SENT, SENT]);
+    } finally {
+      await limited.close();
+    }
+  });
+});
