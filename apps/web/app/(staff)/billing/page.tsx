@@ -106,7 +106,7 @@ export default function BillingPage() {
                   <InvoicePerson personId={invoice.personId} names={names} />
                 </Td>
                 <Td>
-                  <Link href={`/billing/${invoice.id}`} className="font-medium text-brand underline">
+                  <Link href={`/billing/${invoice.id}`} className="font-medium text-brand-ink underline">
                     {invoice.description}
                   </Link>
                 </Td>

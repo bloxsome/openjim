@@ -29,7 +29,7 @@ export default function JoinPage() {
         <h1 className="text-2xl font-semibold">Join link not found</h1>
         <ErrorNote>{org.error}</ErrorNote>
         <p className="text-sm text-muted">Check the link with your gym. If you already have an account, you can sign in instead.</p>
-        <Link href="/login" className="text-brand underline">
+        <Link href="/login" className="text-brand-ink underline">
           Sign in
         </Link>
       </main>
@@ -113,7 +113,7 @@ export default function JoinPage() {
       </Card>
       <p className="mt-4 text-sm text-muted">
         Already joined?{' '}
-        <Link href="/login" className="text-brand underline">
+        <Link href="/login" className="text-brand-ink underline">
           Sign in
         </Link>
       </p>

@@ -82,7 +82,7 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
         </div>
         <div className="flex flex-wrap items-center gap-3 text-sm">
           {me.memberships.length > 0 && (
-            <Link href="/" className="text-brand underline">
+            <Link href="/" className="text-brand-ink underline">
               Staff console
             </Link>
           )}
@@ -121,8 +121,8 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
                 key={item.href}
                 href={item.href}
                 aria-current={pathname === item.href ? 'page' : undefined}
-                className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand ${
-                  pathname === item.href ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-text'
+                className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-ink ${
+                  pathname === item.href ? 'border-brand-ink text-brand-ink' : 'border-transparent text-muted hover:text-text'
                 }`}
               >
                 {item.label}
@@ -161,7 +161,7 @@ function Member({ gym, ownName, children }: { gym: MemberOf; ownName: string; ch
   return (
     <MemberContext.Provider value={{ ...gym, child, payer, mayPay: !child || !!payer?.isMe }}>
       {ofMine.length > 0 && (
-        <div className={`mb-6 rounded-lg border p-3 ${child ? 'border-brand bg-brand/5' : 'border-border'}`}>
+        <div className={`mb-6 rounded-lg border p-3 ${child ? 'border-brand-ink bg-brand-soft' : 'border-border'}`}>
           <div className="max-w-xs">
             <Select
               label="Show and book for"

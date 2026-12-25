@@ -37,7 +37,7 @@ export default function WaiverPage() {
   return (
     <>
       <p className="mb-2 text-sm">
-        <Link href="/waivers" className="text-brand underline">
+        <Link href="/waivers" className="text-brand-ink underline">
           ← Waivers
         </Link>
       </p>
@@ -87,7 +87,7 @@ export default function WaiverPage() {
                   <tr key={s.id}>
                     <Td>
                       {can('people.read') ? (
-                        <Link href={`/people/${s.personId}`} className="text-brand underline">
+                        <Link href={`/people/${s.personId}`} className="text-brand-ink underline">
                           {names.get(s.personId) ?? 'View person'}
                         </Link>
                       ) : (
@@ -157,7 +157,7 @@ function EditForm({ doc, onSaved }: { doc: Document; onSaved: () => void }) {
       <Checkbox name="required" defaultChecked={doc.required} label="Required" hint="Members must sign before they can book a class or check in." />
       <Checkbox name="active" defaultChecked={doc.active} label="Active" hint="Inactive waivers are not shown to members and do not block booking." />
       {saved && (
-        <p role="status" className="text-sm text-green-800">
+        <p role="status" className="text-sm text-success">
           Saved.
         </p>
       )}

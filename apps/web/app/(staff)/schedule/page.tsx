@@ -221,7 +221,7 @@ function WeekView({ locations, refresh }: { locations: Location[]; refresh: numb
                           <span className="text-xs text-muted">{zoneNote(s.startsAt, zone)}</span>
                         </Td>
                         <Td>
-                          <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${s.status === 'canceled' ? 'line-through' : 'text-brand'}`}>
+                          <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${s.status === 'canceled' ? 'line-through' : 'text-brand-ink'}`}>
                             {s.name}
                           </Link>{' '}
                           {s.status === 'canceled' && <Badge tone="bad">Canceled</Badge>}
@@ -390,7 +390,7 @@ function SeriesEditForm({ series, onCancel, onDone }: { series: ClassSeries; onC
         hint="Untick to deactivate: the class stops appearing on the schedule."
       />
       {(pausing || shortening) && (
-        <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900">
+        <div className="space-y-2 rounded-md border border-warning/30 bg-warning-soft p-3 text-warning">
           <p className="text-sm">
             {pausing
               ? 'Deactivating cancels every upcoming session of this class.'

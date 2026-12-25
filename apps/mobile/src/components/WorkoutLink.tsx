@@ -15,7 +15,7 @@ export function WorkoutLink({ workout, onPress }: { workout: MyWorkout; onPress:
 
 const { color, radius, space, font } = theme;
 const styles = StyleSheet.create({
-  card: { backgroundColor: color.surface, borderColor: color.brand, borderWidth: 1, borderRadius: radius.md, padding: space.lg, gap: 2 },
+  card: { backgroundColor: color.surface, borderColor: color.brandInk, borderWidth: 1, borderRadius: radius.md, padding: space.lg, gap: 2 },
   pressed: { opacity: 0.75 },
   label: { fontSize: font.size.sm, color: color.textMuted },
   title: { fontSize: font.size.md, fontWeight: '700', color: color.text },

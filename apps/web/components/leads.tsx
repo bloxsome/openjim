@@ -350,7 +350,7 @@ export function LeadCard({ lead, today, onChanged, showStage = true }: { lead: L
     <article aria-label={fullName(lead)} className="space-y-3 rounded-lg border border-border bg-surface p-4 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
-          <Link href={`/people/${lead.id}?tab=activity`} className="text-base font-medium break-words text-brand underline">
+          <Link href={`/people/${lead.id}?tab=activity`} className="text-base font-medium break-words text-brand-ink underline">
             {fullName(lead)}
           </Link>
           <p className="flex flex-wrap gap-x-3 text-muted">
@@ -388,7 +388,7 @@ export function LeadCard({ lead, today, onChanged, showStage = true }: { lead: L
         </p>
       )}
       {lead.samePhone.length > 0 && (
-        <p className="text-amber-900">
+        <p className="text-warning">
           Same phone number as{' '}
           {lead.samePhone.map((p, i) => (
             <span key={p.id}>
@@ -475,7 +475,7 @@ function Entry({ entry }: { entry: TimelineEntry }) {
   const written = body && <p className="mt-1 break-words whitespace-pre-wrap">{body}</p>;
   const classLink = session && (
     <>
-      <Link href={`/schedule/sessions/${session.id}`} className="text-brand underline">
+      <Link href={`/schedule/sessions/${session.id}`} className="text-brand-ink underline">
         {session.name}
       </Link>
       , {formatDayTime(session.startsAt, session.timezone)} {session.trial && <Badge tone="info">Free trial</Badge>}

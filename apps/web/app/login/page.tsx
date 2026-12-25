@@ -28,7 +28,7 @@ export default function LoginPage() {
           <Field label="Email" name="email" type="email" autoComplete="email" required />
           <Field label="Password" name="password" type="password" autoComplete="current-password" required />
           <p className="text-sm">
-            <Link href="/forgot-password" className="text-brand underline">
+            <Link href="/forgot-password" className="text-brand-ink underline">
               Forgot password?
             </Link>
           </p>
@@ -36,7 +36,7 @@ export default function LoginPage() {
       </Card>
       <p className="mt-4 text-sm text-muted">
         New here?{' '}
-        <Link href="/register" className="text-brand underline">
+        <Link href="/register" className="text-brand-ink underline">
           Set up your gym
         </Link>
       </p>

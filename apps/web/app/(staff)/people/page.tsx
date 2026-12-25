@@ -96,7 +96,7 @@ export default function PeoplePage() {
             {rows.map((p) => (
               <tr key={p.id}>
                 <Td>
-                  <Link href={`/people/${p.id}`} className="font-medium text-brand underline">
+                  <Link href={`/people/${p.id}`} className="font-medium text-brand-ink underline">
                     {fullName(p)}
                   </Link>
                   <span className="block max-w-[14rem] truncate text-xs text-muted sm:hidden">{p.email ?? 'No email'}</span>

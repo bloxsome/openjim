@@ -37,7 +37,7 @@ export default function RegisterPage() {
       </Card>
       <p className="mt-4 text-sm text-muted">
         Already set up?{' '}
-        <Link href="/login" className="text-brand underline">
+        <Link href="/login" className="text-brand-ink underline">
           Sign in
         </Link>
       </p>

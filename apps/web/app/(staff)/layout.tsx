@@ -135,7 +135,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
           href={item.href}
           aria-current={isActive(item.href) ? 'page' : undefined}
           className={`rounded-md px-3 py-2 text-sm font-medium ${
-            isActive(item.href) ? 'bg-brand/10 text-brand' : 'text-text hover:bg-background'
+            isActive(item.href) ? 'bg-brand-soft text-brand-ink' : 'text-text hover:bg-background'
           }`}
         >
           {item.label}
@@ -171,7 +171,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
         <p className="truncate text-xs text-muted">{staff.membership.role.name}</p>
       </div>
       {me.memberOf.length > 0 && (
-        <Link href="/member" className="block text-brand underline">
+        <Link href="/member" className="block text-brand-ink underline">
           My membership
         </Link>
       )}

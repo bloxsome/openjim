@@ -26,10 +26,10 @@ const HOUR_PX = 52;
 const STEP = 15;
 
 const tones: Record<GridEntry['tone'], string> = {
-  appointment: 'border-brand bg-blue-50 text-blue-950',
-  class: 'border-slate-400 bg-slate-100 text-slate-800',
-  done: 'border-green-600 bg-green-50 text-green-900',
-  problem: 'border-danger bg-red-50 text-red-900',
+  appointment: 'border-brand-ink bg-info-soft text-info',
+  class: 'border-border-strong bg-sunken text-text',
+  done: 'border-success bg-success-soft text-success',
+  problem: 'border-danger bg-danger-soft text-danger',
 };
 
 const minutesOf = (hhmm: string) => {
@@ -215,7 +215,7 @@ export function DayGrid({
                         if (!dragged.current) entry.onOpen();
                         dragged.current = false;
                       }}
-                      className={`absolute overflow-hidden rounded border-l-4 px-1.5 py-0.5 text-left text-xs leading-tight select-none focus-visible:outline-2 focus-visible:outline-brand ${tones[entry.tone]} ${
+                      className={`absolute overflow-hidden rounded border-l-4 px-1.5 py-0.5 text-left text-xs leading-tight select-none focus-visible:outline-2 focus-visible:outline-brand-ink ${tones[entry.tone]} ${
                         entry.movable ? 'cursor-grab' : ''
                       } ${lifted ? 'opacity-40' : ''}`}
                       style={{ top: px(from) + 1, height: Math.max(px(to) - px(from) - 2, 18), left: `calc(${(lane / of) * 100}% + 2px)`, width: `calc(${100 / of}% - 4px)` }}
@@ -231,7 +231,7 @@ export function DayGrid({
                 {ghost?.column === column.key && (
                   <div
                     aria-hidden
-                    className="pointer-events-none absolute inset-x-0.5 z-10 rounded border-2 border-dashed border-brand bg-brand/10 px-1.5 text-xs font-semibold text-brand"
+                    className="pointer-events-none absolute inset-x-0.5 z-10 rounded border-2 border-dashed border-brand-ink bg-brand-soft px-1.5 text-xs font-semibold text-brand-ink"
                     style={{ top: px(ghost.from), height: Math.max(px(ghost.to) - px(ghost.from), 16) }}
                   >
                     {formatLocalTime(clock(ghost.from))}

@@ -11,7 +11,7 @@ const RIGHT = 12;
 const LABEL_WIDTH = 72;
 const MAX_BAR = 24;
 /** In this order, checked to be told apart with color-blindness. Each also has its name in the legend, the tooltip and the table. */
-const COLORS = ['var(--color-brand)', '#f47230', '#00b894', '#f2a600', '#ee7fac'];
+const COLORS = ['var(--color-brand-ink)', '#f47230', '#00b894', '#f2a600', '#ee7fac'];
 
 interface Bar {
   color: string;
@@ -112,7 +112,7 @@ export function TimeChart({
         aria-label={shown === undefined ? `${title}, ${rows.length} values. Use the arrow keys to read them, or the table below.` : describe(rows[shown]!)}
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- see above
         tabIndex={0}
-        className="relative touch-pan-y rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand"
+        className="relative touch-pan-y rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand-ink"
         style={{ height: HEIGHT }}
         onPointerMove={(event) => setActive(at(event.clientX))}
         onPointerDown={(event) => setActive(at(event.clientX))}
@@ -130,7 +130,7 @@ export function TimeChart({
           <svg width={width} height={HEIGHT} aria-hidden className="block">
             {ticks.map((t, i) => (
               <g key={t}>
-                <line x1={left} x2={width - RIGHT} y1={y(t)} y2={y(t)} className={t === 0 ? 'stroke-slate-400' : 'stroke-border'} />
+                <line x1={left} x2={width - RIGHT} y1={y(t)} y2={y(t)} className={t === 0 ? 'stroke-border-strong' : 'stroke-border'} />
                 <text x={left - 8} y={y(t) + 4} textAnchor="end" className="fill-muted text-xs tabular-nums">
                   {labels[i]}
                 </text>
@@ -148,7 +148,7 @@ export function TimeChart({
               (chart.type === 'line' ? (
                 <line x1={middle(shown)} x2={middle(shown)} y1={TOP} y2={HEIGHT - BOTTOM} className="stroke-muted" />
               ) : (
-                <rect x={left + shown * slot} y={TOP} width={slot} height={HEIGHT - TOP - BOTTOM} className="fill-slate-100" />
+                <rect x={left + shown * slot} y={TOP} width={slot} height={HEIGHT - TOP - BOTTOM} className="fill-sunken" />
               ))}
             {rows.map((row, i) => {
               const stack = bars(row);

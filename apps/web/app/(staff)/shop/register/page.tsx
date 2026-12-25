@@ -136,7 +136,7 @@ function Settings({ till, connection, onCancel, onDone }: { till: Till; connecti
   const obvious = own.data.length === 1 && open.length === 1 ? open[0]!.id : '';
   const paired = (l: Location) => (connection ? (connection.locations.find((c) => c.locationId === l.id)?.externalId ?? '') : obvious);
   const winner = (value: Owner, label: string, hint: string) => (
-    <label className="flex items-start gap-2 rounded-md border border-border p-3 text-sm has-checked:border-brand">
+    <label className="flex items-start gap-2 rounded-md border border-border p-3 text-sm has-checked:border-brand-ink">
       <input type="radio" name="owner" value={value} required checked={owner === value} onChange={() => setOwner(value)} className="mt-0.5 h-4 w-4 shrink-0 accent-(--oj-brand)" />
       <span>
         <span className="font-medium">{label}</span>

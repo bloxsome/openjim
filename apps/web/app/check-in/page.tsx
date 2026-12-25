@@ -56,7 +56,7 @@ export default function CheckInPage() {
       ))}
       <div className="flex flex-wrap gap-3">
         <LinkButton href="/member">My member page</LinkButton>
-        <a href={`openjim://check-in-code${code ? `?code=${encodeURIComponent(code)}` : ''}`} className="px-2 py-2 text-brand underline">
+        <a href={`openjim://check-in-code${code ? `?code=${encodeURIComponent(code)}` : ''}`} className="px-2 py-2 text-brand-ink underline">
           Open in the app
         </a>
       </div>
@@ -108,7 +108,7 @@ function OpenBookings({ gym, child, gymCode }: { gym: MemberOf; child?: MyFamily
       {rules && rules.appCheckin !== 'off' && loaded && open.length === 0 && (
         <p className="text-sm text-muted">
           {next ? `${next.name}: ${opensAtLabel(next, rules)}.` : `${child ? `${child.firstName} has` : 'You have'} no booking that is open for check-in now.`}{' '}
-          <Link href="/member" className="text-brand underline">
+          <Link href="/member" className="text-brand-ink underline">
             Book a class
           </Link>
         </p>
