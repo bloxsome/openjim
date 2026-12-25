@@ -231,7 +231,7 @@ interface ProviderCapabilities {
 
 ### 6.3 In-person payments
 
-**Card readers that the provider's API can drive** need nothing in the client. The payment is written down at the provider first (`beginInPersonPayment`), so that losing that answer loses nothing, and then shown on the reader. The till asks how it is going; a webhook or the retry job finds out when nobody asks. A payment ends only once it can no longer be paid: canceling it at the provider comes before calling it failed.
+**Card readers that the provider's API can drive** need nothing in the client. The payment is written down at the provider first (`beginInPersonPayment`), so that losing that answer loses nothing, and then shown on the reader. The till asks how it is going; a webhook or the retry job finds out when nobody asks. A payment ends only once it can no longer be paid: canceling it at the provider comes before calling it failed. A webhook that reports a declined card is therefore only a reason to ask how the payment is going.
 
 **Tap to pay and Bluetooth readers** need the provider's native mobile SDK, so an adapter can have two halves: a server package and an optional React Native module loaded by the mobile app. This is the one place the abstraction reaches into the client, and it is the main reason to build the mobile app with Expo's native-module support in mind from the start. The exact reader support of each provider's mobile SDK needs checking before the Square adapter is scoped.
 
