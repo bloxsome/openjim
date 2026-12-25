@@ -1,5 +1,5 @@
 # Build from the repository root:  docker build -f apps/web/Dockerfile .
-FROM node:22-slim AS build
+FROM node:26-slim AS build
 RUN corepack enable
 WORKDIR /repo
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
@@ -16,7 +16,7 @@ ARG OPENJIM_APP_SCHEME=openjim
 ENV API_URL=$API_URL OPENJIM_APP_SCHEME=$OPENJIM_APP_SCHEME NEXT_TELEMETRY_DISABLED=1
 RUN pnpm --filter "@openjim/web..." build
 
-FROM node:22-slim
+FROM node:26-slim
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /app
 COPY --from=build /repo/apps/web/.next/standalone ./
