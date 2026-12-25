@@ -445,6 +445,47 @@ describe('settings, templates and access', () => {
     expect(await queue(owner.orgId, { template: { key: 'billing.receipt' }, personId: person.id })).toMatchObject({ status: 'queued' });
   });
 
+  it('keeps private links whole: refuses a text that does not, and does not use a stored one', async () => {
+    const owner = await registerOwner(h);
+    const path = `/orgs/${owner.orgId}`;
+    const patch = (key: string, payload: object) => call(owner, 'PATCH', `${path}/message-templates/${key}`, payload);
+    const inside = '[Open](https://other.example/?u={{link.url}})';
+    for (const key of ['staff.invite', 'person.invite', 'lead.trial_booked', 'appointment.confirmed', 'appointment.reminder_sms']) {
+      const res = await patch(key, { body: inside });
+      expect([res.statusCode, res.json().error.message], key).toEqual([400, expect.stringContaining('must stand on its own')]);
+    }
+    expect((await patch('staff.invite', { subject: 'Join: {{link.url}}' })).json().error.message).toContain('cannot be in the subject');
+    expect((await patch('report.summary', { subject: '{{summary.figures}}' })).json().error.message).toContain('cannot be in the subject');
+    const content = { channel: 'email', category: 'transactional', subject: 'Join', body: inside, templateKey: 'staff.invite' };
+    for (const route of ['preview', 'test']) expect((await call(owner, 'POST', `${path}/messaging/${route}`, content)).statusCode, route).toBe(400);
+    expect((await patch('staff.invite', { subject: 'Come in', body: 'Open {{link.url}}.' })).json()).toMatchObject({ subject: 'Come in', customized: true });
+
+    // Saved before there was this rule.
+    const store = (key: string, subject: string | null, body: string) =>
+      h.db.pool.query(
+        `insert into message_templates (org_id, key, name, channel, category, subject, body) values ($1, $2, $2, $3, 'transactional', $4, $5)
+         on conflict (org_id, key) do update set subject = $4, body = $5`,
+        [owner.orgId, key, subject === null ? 'sms' : 'email', subject, body],
+      );
+    const url = 'https://gym.example/secret-token';
+    const sent = async (key: string, address = `new-${unique()}@example.com`) =>
+      (await queue(owner.orgId, { template: { key }, to: { address, name: 'New Coach' }, data: { link: { url } } }))!;
+    for (const [subject, body] of [['Come in', inside], ['Come in: {{link.url}}', 'Open {{link.url}}.']] as const) {
+      await store('staff.invite', subject, body);
+      const m = await sent('staff.invite');
+      expect(m.subject).toBe('Join Iron Works on OpenJim');
+      expect(m.bodyHtml).toContain(`href="${url}"`);
+      expect(m.bodyHtml! + m.bodyText).not.toContain('other.example');
+    }
+    const listed = (await call(owner, 'GET', `${path}/message-templates`)).json() as Array<{ key: string }>;
+    expect(listed.find((t) => t.key === 'staff.invite')).toMatchObject({ customized: false, subject: 'Join {{gym.name}} on OpenJim' });
+    await store('appointment.reminder_sms', null, 'https://other.example/?u={{link.url}}');
+    await patch('appointment.reminder_sms', { enabled: true });
+    const text = await sent('appointment.reminder_sms', '+15550102233');
+    expect(text.bodyText).toContain(url);
+    expect(text.bodyText).not.toContain('other.example');
+  });
+
   it('keeps sign-in links out of the message log', async () => {
     const owner = await registerOwner(h);
     const m = (await queue(owner.orgId, { template: { key: 'staff.invite' }, to: { address: `new-${unique()}@example.com`, name: 'New Coach' }, data: { link: { url: 'https://gym.example/secret-token' } } }))!;
