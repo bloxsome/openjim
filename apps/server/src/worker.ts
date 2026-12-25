@@ -1,9 +1,12 @@
 import type { DomainEvent } from '@openjim/contracts';
-import { PgBoss } from 'pg-boss';
+import { PgBoss, type JobResult } from 'pg-boss';
 import type { Database } from './db/client.js';
 import { relayOutbox } from './events/outbox.js';
 import { wants, type EventSubscriber } from './events/subscribers.js';
 import type { JobDeps, ScheduledJob } from './jobs/index.js';
+
+/** The wait doubles from a second or two, so the last try is between one and two hours after the first. */
+const RETRIES = { retryLimit: 12, retryBackoff: true };
 
 const queueFor = (subscriber: EventSubscriber) => `events.${subscriber.name}`;
 
@@ -41,9 +44,24 @@ export async function startWorker(opts: WorkerOptions): Promise<Worker> {
 
   for (const subscriber of opts.subscribers) {
     const queue = queueFor(subscriber);
-    await boss.createQueue(queue, { retryLimit: 5, retryBackoff: true });
-    await boss.work<DomainEvent>(queue, { pollingIntervalSeconds: 0.5, batchSize: 50 }, async (jobs) => {
-      for (const job of jobs) await subscriber.handle(job.data);
+    await boss.createQueue(queue, RETRIES);
+    // Creating a queue that exists already leaves its settings as they were.
+    await boss.updateQueue(queue, RETRIES);
+    const options = { pollingIntervalSeconds: 0.5, batchSize: 50, includeMetadata: true, perJobResults: true } as const;
+    await boss.work<DomainEvent, void, typeof options>(queue, options, async (jobs) => {
+      // A batch holds events of many gyms, so each settles by itself.
+      const results: JobResult[] = [];
+      for (const { id, data: event, retryCount, retryLimit } of jobs) {
+        try {
+          await subscriber.handle(event);
+          results.push({ id, status: 'completed' });
+        } catch (err) {
+          const about = { err, subscriber: subscriber.name, eventId: event.id, type: event.type, orgId: event.orgId, attempt: retryCount + 1 };
+          opts.log.error(about, retryCount < retryLimit ? 'event not handled, will try again' : 'event not handled, giving up');
+          results.push({ id, status: 'failed', output: err });
+        }
+      }
+      return results;
     });
   }
 
