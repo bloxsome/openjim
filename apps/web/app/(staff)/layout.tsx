@@ -161,8 +161,9 @@ function Frame({
   const viewer = { can: staff.can, coach: staff.membership.coach };
   const groups = groupsFor(viewer);
 
-  // The till needs the width of a tablet for itself, so there the navigation stays behind the menu button on every screen.
+  // The till needs the width of a tablet for itself, so there the navigation stays behind the menu button until the screen has room for both.
   const roomy = pathname === '/till';
+  const beside = roomy ? 'xl:flex' : 'md:flex';
 
   const account = (
     <div className="space-y-3 text-sm">
@@ -208,9 +209,9 @@ function Frame({
       >
         Skip to content
       </a>
-      <div className={`min-h-screen ${roomy ? '' : 'md:flex'}`}>
+      <div className={`min-h-screen ${beside}`}>
         {/* Phone: the gym and search on top; the areas are in the bar at the bottom. */}
-        <header className={`sticky top-0 z-30 flex items-center gap-1 border-b border-border bg-surface py-1.5 pr-2 pl-4 ${roomy ? '' : 'md:hidden'}`}>
+        <header className={`sticky top-0 z-30 flex items-center gap-1 border-b border-border bg-surface py-1.5 pr-2 pl-4 ${roomy ? 'xl:hidden' : 'md:hidden'}`}>
           <span className="min-w-0 flex-1 truncate font-semibold">{staff.org.name}</span>
           <SearchButton compact onClick={() => onSearch(true)} />
           {roomy && (
@@ -226,7 +227,7 @@ function Frame({
           )}
         </header>
 
-        <aside className={`sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-4 border-r border-border bg-surface p-3 ${roomy ? '' : 'md:flex'}`}>
+        <aside className={`sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-4 border-r border-border bg-surface p-3 ${beside}`}>
           <div className="px-2.5 pt-1">
             <p className="text-xs font-medium tracking-wide text-muted uppercase">OpenJim</p>
             <p className="mt-1 font-semibold break-words">{staff.org.name}</p>

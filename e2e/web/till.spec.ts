@@ -275,3 +275,23 @@ test('the sales of one location are not left standing under the name of another'
   await expect(row(owner, 'Water')).toHaveCount(0);
   await expect(owner.getByText('$2.50 in 1 sale')).toHaveCount(0);
 });
+
+test('the navigation is beside the till on a wide screen, and behind Menu on a tablet', async ({ owner, gym }) => {
+  await shop(gym);
+  await owner.goto('/till');
+  const people = owner.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'People' });
+  const menu = owner.getByRole('button', { name: 'Menu' });
+  await expect(key(owner, 'Water')).toBeVisible();
+  await expect(people).toBeHidden();
+  await expect(menu).toBeVisible();
+
+  await owner.setViewportSize({ width: 1280, height: 800 });
+  await expect(people).toBeVisible();
+  await expect(menu).toBeHidden();
+  // The cart is still beside the products, and nothing is pushed off the side.
+  const [products, basket] = await Promise.all([key(owner, 'Water').boundingBox(), cart(owner).boundingBox()]);
+  expect(basket!.x).toBeGreaterThan(products!.x + products!.width);
+  await expectNoSidewaysScroll(owner);
+  await people.click();
+  await expect(owner).toHaveURL(/\/people$/);
+});

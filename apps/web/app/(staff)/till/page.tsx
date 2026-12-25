@@ -150,7 +150,7 @@ function Counter({ location, chooser }: { location: Location; chooser: (blocked:
         {search && shown.length === 0 && <p className="text-sm text-muted">No product matches “{q.trim()}”.</p>}
       </div>
 
-      <section id="cart" aria-label="Cart" className="scroll-mt-16 rounded-xl border border-border bg-surface p-4 md:sticky md:top-20 md:max-h-[calc(100vh-6rem)] md:overflow-y-auto">
+      <section id="cart" aria-label="Cart" className="scroll-mt-16 rounded-xl border border-border bg-surface p-4 md:sticky md:top-20 md:max-h-[calc(100vh-6rem)] md:overflow-y-auto xl:top-4 xl:max-h-[calc(100vh-2rem)]">
         {sale ? (
           <Outcome
             sale={sale}
