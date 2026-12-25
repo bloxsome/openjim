@@ -1,6 +1,6 @@
 import { expect, expectNoSidewaysScroll, test } from '../support/test.ts';
 import { inMinutes } from '../support/time.ts';
-import { nav, row } from '../support/web.ts';
+import { dialog, nav, row } from '../support/web.ts';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -75,14 +75,19 @@ test('every page fits a phone', async ({ owner, open, page, gym }) => {
   }
 });
 
-test('the menu opens, and the roster’s actions are within reach', async ({ owner, gym }) => {
+test('the bar leads to every area, and the roster’s actions are within reach', async ({ owner, gym }) => {
   const { id: locationId } = await gym.addLocation();
   const session = await gym.addClass(locationId, 'Open Workshop', inMinutes(40));
   const { id } = await gym.addPerson('Alex', 'Member');
   await gym.book(session.id, id);
   await owner.goto(`/schedule/sessions/${session.id}`);
   await expect(row(owner, 'Alex Member').getByRole('button', { name: 'Cancel reservation' })).toBeInViewport({ ratio: 1 });
-  await owner.getByRole('button', { name: 'Menu' }).click();
-  await nav(owner, 'Billing').click();
+  await owner.getByRole('button', { name: 'More' }).click();
+  await dialog(owner).getByRole('link', { name: 'Billing', exact: true }).click();
   await expect(owner).toHaveURL('/billing');
+  await expect(dialog(owner)).toHaveCount(0);
+  await expect(owner.getByRole('button', { name: 'More' })).toBeInViewport({ ratio: 1 });
+  await nav(owner, 'Schedule').click();
+  await expect(owner).toHaveURL('/schedule');
+  await expect(nav(owner, 'Schedule')).toHaveAttribute('aria-current', 'page');
 });

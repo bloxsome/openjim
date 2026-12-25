@@ -9,7 +9,7 @@ import { actFor, api, type Me, type MemberOf, type MyFamily } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
 import { MemberContext } from '@/lib/session';
 import { Button, EmptyState, ErrorNote, LoadError, Loading, Select } from '../ui';
-import { THEMES, useTheme } from '@/components/command-palette';
+import { THEMES, useTheme } from '@/components/theme';
 import { RotatingCode } from '@/components/qr';
 import { SourceLink } from '@/components/source-link';
 
