@@ -9,7 +9,7 @@ import { usePersonNames } from '@/components/people';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Card, Details, ErrorNote, LinkButton, Loading, Notice, PageHeader, Table, Td, Th } from '../../../ui';
+import { Card, Details, ErrorNote, LinkButton, LoadError, Loading, Notice, PageHeader, Table, Td, Th } from '../../../ui';
 
 export default function InvoicePage() {
   const { invoiceId } = useParams<{ invoiceId: string }>();
@@ -20,7 +20,7 @@ export default function InvoicePage() {
   );
   const names = usePersonNames(invoice.data ? [invoice.data.personId] : []);
 
-  if (invoice.error) {
+  if (!invoice.data && invoice.error) {
     return (
       <>
         <PageHeader title="Invoice" actions={<LinkButton href="/billing">Back to billing</LinkButton>} />
@@ -44,6 +44,7 @@ export default function InvoicePage() {
         actions={<InvoiceActions orgId={orgId} invoice={i} canManage={can('billing.manage')} onChanged={invoice.reload} />}
       />
       <div className="space-y-6">
+        <LoadError error={invoice.error} onRetry={invoice.reload} />
         {i.unexpectedAmount > 0 && (
           <Notice tone="warning">
             {formatMoney(i.unexpectedAmount, i.currency)} arrived after this invoice was called off, so the money is not owed. Refund it, or agree with the person what it is for.

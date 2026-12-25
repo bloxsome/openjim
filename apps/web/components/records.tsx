@@ -131,6 +131,7 @@ function MovementRecords({ of, movementId, source }: { of: string; movementId: s
   const chart = liftChart(data.lifts, reps);
   return (
     <>
+      <LoadError error={history.error} onRetry={history.reload} />
       <Card title={data.movement.name}>
         <p className="text-3xl font-semibold">{formatOneRepMax(max)}</p>
         <p className="mb-6 text-sm text-muted">

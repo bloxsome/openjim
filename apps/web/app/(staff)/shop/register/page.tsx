@@ -42,6 +42,7 @@ export default function RegisterPage() {
     <>
       <PageHeader title={till.displayName} subtitle={`Keep products and stock alike when you sell at ${till.displayName}’s register as well as here.`} />
       <div className="space-y-6">
+        <LoadError error={status.error} onRetry={status.reload} />
         {connection ? (
           <>
             <Connected connection={connection} onEdit={allowed ? setDialog : undefined} hasKeys={till.credentialFields.length > 0} onChanged={status.reload} />
