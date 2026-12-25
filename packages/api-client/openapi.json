@@ -2237,6 +2237,7 @@
         "tags": [
           "roles"
         ],
+        "description": "Only by someone who holds every permission the role has now, and every one it is to have.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2706,6 +2707,7 @@
         "tags": [
           "members"
         ],
+        "description": "Only by someone who holds every permission the person has now, and every one the new role grants.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2898,7 +2900,7 @@
         "tags": [
           "members"
         ],
-        "description": "They lose access to this gym at once, and invites they sent stop working. What they did stays, as do their account and their own membership. A coach’s upcoming classes stay on the schedule, marked as needing a coach; so do their appointments, until someone moves or cancels them. Their leads have no owner.",
+        "description": "Only by someone who holds every permission the person has. They lose access to this gym at once, and invites they sent stop working. What they did stays, as do their account and their own membership. A coach’s upcoming classes stay on the schedule, marked as needing a coach; so do their appointments, until someone moves or cancels them. Their leads have no owner.",
         "parameters": [
           {
             "schema": {

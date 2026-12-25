@@ -40,6 +40,22 @@ test('a coach sees only what the role allows, is told when refused, and gains ac
   await expect(nav(coach, 'Billing')).toBeVisible();
 });
 
+test('an admin is not offered to change colleagues who can do more', async ({ open, gym }) => {
+  const role = { name: 'Treasurer', permissions: ['member.read', 'payments.configure'] };
+  expect((await gym.owner.api.POST('/v1/orgs/{orgId}/roles', { params: { path: { orgId: gym.id } }, body: role })).response.ok).toBe(true);
+  await gym.addStaff('Treasurer', 'Tracy Treasurer');
+  await gym.addStaff('Coach', 'Casey Coach');
+  const admin = await open(await gym.addStaff('Admin', 'Ada Admin'));
+  await admin.goto('/settings');
+  await expect(admin.getByLabel('Role for Casey Coach')).toBeVisible();
+  await expect(row(admin, 'Casey Coach').getByRole('button', { name: 'Remove' })).toBeVisible();
+  for (const name of ['Tracy Treasurer', 'Olive Owner']) {
+    await expect(row(admin, name)).toBeVisible();
+    await expect(admin.getByLabel(`Role for ${name}`)).toHaveCount(0);
+    await expect(row(admin, name).getByRole('button')).toHaveCount(0);
+  }
+});
+
 test('front desk may send messages but not change templates or automations', async ({ open, gym }) => {
   const desk = await open(await gym.addStaff('Front desk'));
   await desk.goto('/messages/templates');
