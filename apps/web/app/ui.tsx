@@ -458,7 +458,7 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
       ref={panel}
       aria-labelledby={titleId}
       tabIndex={-1}
-      className={`oj-rise m-auto mb-0 max-h-[92dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-2xl border border-border bg-surface p-5 text-text shadow-pop outline-none backdrop:bg-black/55 backdrop:backdrop-blur-[2px] sm:mb-auto sm:w-[calc(100%-2rem)] sm:rounded-card sm:p-6 ${
+      className={`oj-fade m-auto mb-0 max-h-[92dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-2xl border border-border bg-surface p-5 text-text shadow-pop outline-none backdrop:bg-black/55 backdrop:backdrop-blur-[2px] sm:mb-auto sm:w-[calc(100%-2rem)] sm:rounded-card sm:p-6 ${
         wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'
       }`}
     >

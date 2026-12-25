@@ -46,6 +46,7 @@ services:
       SYSTEM_SENDER_DAILY_LIMIT: ${SYSTEM_SENDER_DAILY_LIMIT:-}
       PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-}
       SOURCE_URL: ${SOURCE_URL:-}
+      APP_RETURN_SCHEMES: ${APP_RETURN_SCHEMES:-openjim}
     ports:
       # This machine only: from outside, the API is reached through the web app, at /v1.
       - "127.0.0.1:4000:4000"
@@ -62,7 +63,7 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
-      args: { API_URL: "http://server:4000" }
+      args: { API_URL: "http://server:4000", OPENJIM_APP_SCHEME: "${OPENJIM_APP_SCHEME:-openjim}" }
     restart: unless-stopped
     depends_on:
       server: { condition: service_healthy }

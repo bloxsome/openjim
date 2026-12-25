@@ -58,7 +58,7 @@ export default function CheckInPage() {
         ))}
         <div className="flex flex-wrap gap-3">
           <LinkButton href="/member">My member page</LinkButton>
-          <a href={`openjim://check-in-code${code ? `?code=${encodeURIComponent(code)}` : ''}`} className="inline-flex min-h-10 items-center px-2 font-semibold text-brand underline coarse:min-h-11">
+          <a href={`${process.env.OPENJIM_APP_SCHEME}://check-in-code${code ? `?code=${encodeURIComponent(code)}` : ''}`} className="inline-flex min-h-10 items-center px-2 font-semibold text-brand underline coarse:min-h-11">
             Open in the app
           </a>
         </div>

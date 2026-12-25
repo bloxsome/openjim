@@ -64,7 +64,7 @@ function Summary({ locationId, date }: { locationId: string; date: string }) {
             <div key={term} className="min-w-0">
               <dt className="text-sm text-muted">{term}</dt>
               <dd className="font-display tabular mt-0.5 text-2xl leading-tight break-words">
-                {value}
+                {value}{' '}
                 {detail && <span className="block font-sans text-xs font-normal tracking-normal text-muted [font-stretch:100%] [font-variation-settings:normal]">{detail}</span>}
               </dd>
             </div>
