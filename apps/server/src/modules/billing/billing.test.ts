@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { FAKE_METHODS } from '@openjim/provider-kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addMemberWithAccount, addStaff, registerOwner, startHarness, unique, type Actor, type Harness } from '../../test/harness.js';
+import { losingTheAnswerOf } from '../../test/outages.js';
 import { RETRY_SCHEDULE_DAYS } from './charging.js';
 import { addInterval } from './periods.js';
 
@@ -509,6 +510,72 @@ describe('failed renewals', () => {
     expect(await events(owner.orgId, 'subscription.recovered')).toHaveLength(1);
   });
 
+  /** A membership that went past due on Feb 29, and what changing its card does. */
+  async function overdue() {
+    const m = await monthlyMember();
+    const save = async (providerMethodId: string) => (await saveMethod(m.owner, staffBase(m.owner, m.personId), providerMethodId)).id as string;
+    const [declining, poor] = [await save(FAKE_METHODS.decline), await save(FAKE_METHODS.insufficientFunds)];
+    await rows('update subscriptions set payment_method_id = $2 where id = $1', [m.subscriptionId, declining]);
+    await h.runJob('billing.renewals', FEB_29);
+    const change = async (paymentMethodId: string) => {
+      const url = `/v1/orgs/${m.owner.orgId}/subscriptions/${m.subscriptionId}/payment-method`;
+      const res = await h.app.inject({ method: 'PUT', url, headers: m.owner.headers, payload: { paymentMethodId } });
+      expect(res.statusCode).toBe(200);
+      return res.json().status as string;
+    };
+    const invoice = async () => (await invoicesOf(m.subscriptionId))[1]!;
+    const attempts = async () => paymentsOf((await invoice()).id);
+    return { ...m, save, declining, poor, change, invoice, attempts };
+  }
+
+  it('keeps the retry schedule where it was, however many cards are tried and declined', async () => {
+    const { owner, subscriptionId, declining, poor, change, invoice, attempts } = await overdue();
+    for (const card of [poor, declining, poor, declining]) expect(await change(card)).toBe('past_due');
+    expect(await invoice()).toMatchObject({ status: 'open', attempt_count: 5, next_attempt_at: days(FEB_29, 3) });
+    expect((await events(owner.orgId, 'invoice.payment_failed')).map((e) => [e.payload.attempt, e.payload.willRetry])).toEqual([1, 2, 3, 4, 5].map((n) => [n, true]));
+
+    // All three retries are still to come. Staff trying the charge by hand use one up, as ever.
+    await h.runJob('billing.retries', days(FEB_29, 3));
+    expect((await invoice()).next_attempt_at).toEqual(days(FEB_29, 8));
+    await change(poor);
+    expect((await invoice()).next_attempt_at).toEqual(days(FEB_29, 8));
+    const before = Date.now();
+    expect((await post(owner, `/orgs/${owner.orgId}/invoices/${(await invoice()).id}/retry`)).json()).toMatchObject({ status: 'open' });
+    const { next_attempt_at: last } = await invoice();
+    expect(last.getTime()).toBeGreaterThanOrEqual(before + 7 * DAY);
+    expect(await change(declining)).toBe('past_due');
+    await h.runJob('billing.retries', last);
+    expect(await invoice()).toMatchObject({ status: 'uncollectible', attempt_count: 10 });
+    expect((await subscriptionRow(subscriptionId)).status).toBe('canceled');
+    const { id } = await invoice();
+    expect((await attempts()).map((p) => p.idempotency_key)).toEqual(Array.from({ length: 10 }, (_, i) => `inv_${id}_a${i + 1}`));
+  });
+
+  it('keeps the schedule also when it takes days to learn that the new account did not pay, and charges nothing meanwhile', async () => {
+    const { subscriptionId, save, change, invoice, attempts } = await overdue();
+    expect(await change(await save(FAKE_METHODS.pending))).toBe('past_due');
+    // A retry comes due while the bank debit is on its way.
+    await h.runJob('billing.retries', days(FEB_29, 3));
+    expect((await attempts()).map((p) => p.status)).toEqual(['failed', 'pending']);
+    const [, debit] = await attempts();
+    const { headers, rawBody } = h.fake.signWebhook([{ type: 'payment.failed', providerPaymentId: debit!.provider_payment_id, reason: 'insufficient_funds', retryable: true, metadata: {} }]);
+    await h.app.inject({ method: 'POST', url: '/v1/webhooks/payments/fake', headers: { 'content-type': 'application/json', ...(headers as Record<string, string>) }, payload: rawBody });
+    expect(await invoice()).toMatchObject({ status: 'open', attempt_count: 2, next_attempt_at: days(FEB_29, 3) });
+    expect((await subscriptionRow(subscriptionId)).status).toBe('past_due');
+    await h.runJob('billing.retries', days(FEB_29, 4));
+    expect(await attempts()).toHaveLength(3);
+  });
+
+  it('keeps the schedule also when the answer about the new card was lost', async () => {
+    const { poor, change, invoice, attempts } = await overdue();
+    expect(await losingTheAnswerOf(h.fake, 'charge', () => change(poor))).toBe('past_due');
+    expect((await attempts()).map((p) => p.status)).toEqual(['failed', 'pending']);
+    await rows("update payments set created_at = '2024-02-29' where invoice_id = $1 and status = 'pending'", [(await invoice()).id]);
+    await h.runJob('billing.retries', days(FEB_29, 1));
+    expect((await attempts()).map((p) => p.status)).toEqual(['failed', 'failed']);
+    expect(await invoice()).toMatchObject({ status: 'open', attempt_count: 2, next_attempt_at: days(FEB_29, 3) });
+  });
+
   it('lets two people in one gym save the same provider method, and hides a declined purchase from membership lists', async () => {
     const owner = await gym();
     const [a, b] = [await addPerson(owner.orgId), await addPerson(owner.orgId)];
@@ -709,6 +776,54 @@ describe('canceling', () => {
     expect(await paymentsOf(owed!.id)).toHaveLength(1);
     expect((await post(owner, `${url}/cancel`, { atPeriodEnd: false })).statusCode).toBe(409);
   });
+
+  /** An overdue membership whose card works again, and a transaction in which something else can be locked. */
+  const dueForRetry = async () => {
+    const m = await monthlyMember();
+    const bad = await saveMethod(m.owner, staffBase(m.owner, m.personId), FAKE_METHODS.decline);
+    const chargeTo = (methodId: string) => rows('update subscriptions set payment_method_id = $2 where id = $1', [m.subscriptionId, methodId]);
+    await chargeTo(bad.id);
+    await h.runJob('billing.renewals', FEB_29);
+    await chargeTo(m.ok.id);
+    const [, renewal] = await invoicesOf(m.subscriptionId);
+    const cancel = () => post(m.owner, `/orgs/${m.owner.orgId}/subscriptions/${m.subscriptionId}/cancel`, { atPeriodEnd: false });
+    const attempts = async () => (await paymentsOf(renewal!.id)).map((p) => p.status);
+    const other = await h.db.pool.connect();
+    await other.query('begin');
+    const letGo = async () => {
+      await other.query('commit');
+      other.release();
+    };
+    return { ...m, cancel, attempts, other, letGo, invoice: async () => (await invoicesOf(m.subscriptionId))[1]!.status };
+  };
+
+  it('waits for a retry that is just starting, so that nobody pays for a membership that has ended', async () => {
+    const { other, letGo, cancel, attempts, invoice } = await dueForRetry();
+    const waiting = () => expect.poll(async () => (await rows("select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'", [])).length);
+    // Stops the retry between finding the invoice due and writing its payment down.
+    await other.query('lock table payments in share mode');
+    const retries = h.runJob('billing.retries', days(FEB_29, 3));
+    await waiting().toBe(1);
+    const canceling = cancel();
+    await waiting().toBe(2);
+    await letGo();
+    await retries;
+
+    // Whichever of the two is recorded first, the outcome of the payment or the cancellation, the invoice is not void.
+    expect([200, 409]).toContain((await canceling).statusCode);
+    expect(await attempts()).toEqual(['failed', 'succeeded']);
+    expect(await invoice()).toBe('paid');
+  });
+
+  it('does not hold up the retry job, which passes over a membership somebody is changing until the next time', async () => {
+    const { other, letGo, subscriptionId, attempts } = await dueForRetry();
+    await other.query('select 1 from subscriptions where id = $1 for update', [subscriptionId]);
+    await h.runJob('billing.retries', days(FEB_29, 3));
+    expect(await attempts()).toEqual(['failed']);
+    await letGo();
+    await h.runJob('billing.retries', days(FEB_29, 3));
+    expect(await attempts()).toEqual(['failed', 'succeeded']);
+  });
 });
 
 describe('packs', () => {
@@ -777,6 +892,11 @@ describe('refunds', () => {
     expect(partial.statusCode).toBe(200);
     expect(partial.json()).toMatchObject({ id: payment!.id, status: 'succeeded', amount: 15000, refundedAmount: 5000 });
     expect((await refund({ amount: 10001 })).statusCode).toBe(400);
+    const requestId = randomUUID();
+    expect((await refund({ requestId, amount: 1000 })).statusCode).toBe(200);
+    const changed = await refund({ requestId, amount: 100 });
+    expect([changed.statusCode, changed.json().error.code]).toEqual([409, 'already_sent']);
+    expect((await refund({ requestId, amount: 1000 })).json().refundedAmount).toBe(6000);
 
     const rest = await refund();
     expect(rest.json().refundedAmount).toBe(15000);
@@ -786,12 +906,14 @@ describe('refunds', () => {
 
     expect((await events(owner.orgId, 'payment.refunded')).map((e) => e.payload)).toEqual([
       { paymentId: payment!.id, invoiceId: invoice.id, amount: 5000, taxAmount: 0, currency: 'USD' },
-      { paymentId: payment!.id, invoiceId: invoice.id, amount: 10000, taxAmount: 0, currency: 'USD' },
+      { paymentId: payment!.id, invoiceId: invoice.id, amount: 1000, taxAmount: 0, currency: 'USD' },
+      { paymentId: payment!.id, invoiceId: invoice.id, amount: 9000, taxAmount: 0, currency: 'USD' },
     ]);
     const stored = await rows('select amount, status, reason, provider from refunds where payment_id = $1 order by created_at', [payment!.id]);
     expect(stored).toMatchObject([
       { amount: 5000, status: 'succeeded', reason: 'Missed two weeks', provider: 'fake' },
-      { amount: 10000, status: 'succeeded', reason: null },
+      { amount: 1000, status: 'succeeded', reason: null },
+      { amount: 9000, status: 'succeeded', reason: null },
     ]);
     expect((await paymentsOf(invoice.id))[0]!.refunded_amount).toBe(15000);
   });

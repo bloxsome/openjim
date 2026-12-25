@@ -7,6 +7,7 @@ describe('money', () => {
   it('reads typed amounts exactly in the currency’s own minor unit', () => {
     expect(parseMoney('49.5', 'USD')).toBe(4950);
     expect(parseMoney(' 1,234.56 ', 'USD')).toBe(123456);
+    expect(parseMoney('12,345,678', 'USD')).toBe(1_234_567_800);
     // 1.15 * 100 is 114.99999999999999 as a float.
     expect(parseMoney('1.15', 'USD')).toBe(115);
     expect(parseMoney('5000', 'JPY')).toBe(5000);
@@ -14,7 +15,9 @@ describe('money', () => {
     expect(parseMoney('0', 'USD')).toBe(0);
   });
 
-  it.each([['', 'USD'], ['-5', 'USD'], ['4.999', 'USD'], ['1.5', 'JPY'], ['1e3', 'USD'], ['.5', 'USD'], ['99999999999999999', 'USD']])(
+  it.each([['', 'USD'], ['-5', 'USD'], ['4.999', 'USD'], ['1.5', 'JPY'], ['1e3', 'USD'], ['.5', 'USD'], ['99999999999999999', 'USD'],
+    // A decimal comma, and commas that do not set off thousands.
+    ['49,50', 'USD'], ['49,5', 'USD'], ['0,500', 'KWD'], ['1.234,56', 'EUR'], ['1,23,456', 'USD'], ['1234,567', 'USD'], ['1,', 'USD'], [',500', 'USD']])(
     'refuses %j in %s',
     (typed, currency) => expect(parseMoney(typed, currency)).toBeNull(),
   );

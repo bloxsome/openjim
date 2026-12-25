@@ -171,3 +171,46 @@ it('goes on after a gym replaces its test account with its real one', async () =
   const [, added] = await sync();
   expect((await sell(added!.id)).statusCode).toBe(201);
 });
+
+it('calls off what Stripe will not charge for because the amount is too small, so that nothing waits for an answer that never comes', async () => {
+  const owner = await registerOwner(h, 'Small Amounts');
+  const call = (method: string, path: string, payload?: object) =>
+    h.app.inject({ method: method as 'GET', url: `/v1/orgs/${owner.orgId}${path}`, headers: owner.headers, ...(payload ? { payload } : {}) });
+  await call('PUT', '/payment-provider', { provider: 'stripe', credentials: KEYS });
+  const person = (await call('POST', '/people', { firstName: 'Sasha', lastName: 'Stripe' })).json();
+  const base = `/people/${person.id}`;
+  await call('POST', `${base}/payment-methods/setup`, { kind: 'card', returnUrl: 'http://localhost:3000/people/x' });
+  const [customer] = (await h.db.pool.query('select provider_customer_id as id from provider_customers where person_id = $1', [person.id])).rows;
+  stripe.attachMethod(KEYS.secretKey, customer.id);
+  const [card] = (await call('POST', `${base}/payment-methods/sync`)).json() as Array<{ id: string }>;
+  const payment = { type: 'method', paymentMethodId: card!.id };
+  const plan = async (name: string, priceAmount: number) => (await call('POST', '/plans', { name, kind: 'recurring', priceAmount, intervalUnit: 'month' })).json().id as string;
+  const [from, to] = [await plan('Basic', 3000), await plan('Basic plus', 3010)];
+  const sold = (await call('POST', `${base}/subscriptions`, { requestId: randomUUID(), planId: from, payment })).json();
+  const membership = `/subscriptions/${sold.subscription.id}`;
+
+  const refused = { statusCode: 402, message: 'The payment provider does not accept this amount for this payment method. Nothing was charged. Pay another way' };
+  const answer = (res: { statusCode: number; json(): any }) => ({ statusCode: res.statusCode, message: res.json().error?.message });
+  const { amount } = (await call('GET', `${membership}/plan-switch-preview?planId=${to}&timing=now`)).json();
+  expect(amount).toBe(10);
+  const change = { requestId: randomUUID(), planId: to, timing: 'now', expectedAmount: amount, expectedPayBackAmount: 0 };
+  // Asking again with the same request gets the same answer.
+  for (let i = 0; i < 2; i++) expect(answer(await call('POST', `${membership}/plan-switch`, { ...change, payment }))).toEqual(refused);
+
+  const locationId = (await call('POST', '/locations', { name: 'Main', timezone: 'UTC' })).json().id;
+  const variantId = (await call('POST', '/products', { name: 'Sticker', trackStock: false, variants: [{ priceAmount: 40 }] })).json().variants[0].id;
+  const sale = { requestId: randomUUID(), locationId, personId: person.id, lines: [{ variantId, quantity: 1 }], expectedAmount: 40, payment };
+  expect(answer(await call('POST', '/sales', sale))).toEqual(refused);
+
+  const { rows } = await h.db.pool.query(
+    'select p.amount, p.status, p.failure_reason as reason, i.status as invoice from payments p join invoices i on i.id = p.invoice_id where p.org_id = $1 order by p.amount',
+    [owner.orgId],
+  );
+  expect(rows).toEqual([
+    { amount: 10, status: 'failed', reason: 'amount_refused', invoice: 'void' },
+    { amount: 40, status: 'failed', reason: 'amount_refused', invoice: 'void' },
+    { amount: 3000, status: 'succeeded', reason: null, invoice: 'paid' },
+  ]);
+  // The membership is as it was, and can change with the difference paid another way.
+  expect((await call('POST', `${membership}/plan-switch`, { ...change, requestId: randomUUID(), payment: { type: 'manual' } })).json()).toMatchObject({ planId: to, status: 'active' });
+});

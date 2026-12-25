@@ -10,9 +10,10 @@ COPY packages/training packages/training
 COPY packages/ui packages/ui
 COPY apps/web apps/web
 RUN pnpm install --frozen-lockfile --filter "@openjim/web..."
-# The API address is compiled into the proxy rule, so it is a build argument.
+# The API address is compiled into the proxy rule and the app's scheme into its links, so they are build arguments.
 ARG API_URL=http://server:4000
-ENV API_URL=$API_URL NEXT_TELEMETRY_DISABLED=1
+ARG OPENJIM_APP_SCHEME=openjim
+ENV API_URL=$API_URL OPENJIM_APP_SCHEME=$OPENJIM_APP_SCHEME NEXT_TELEMETRY_DISABLED=1
 RUN pnpm --filter "@openjim/web..." build
 
 FROM node:22-slim

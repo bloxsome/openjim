@@ -2,12 +2,18 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { api, failure } from '@/lib/api';
 import { Card, Field, Form } from '../ui';
 import { SourceFooter } from '../../components/source-link';
 
 export default function LoginPage() {
   const router = useRouter();
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    // Unanswered, the link stays: the server refuses by itself.
+    void api.GET('/v1/auth/registration').then(({ data }) => setClosed(data?.open === false), () => undefined);
+  }, []);
 
   async function onSubmit(form: FormData) {
     const result = await api.POST('/v1/auth/login', {
@@ -34,12 +40,14 @@ export default function LoginPage() {
           </p>
         </Form>
       </Card>
-      <p className="mt-4 text-sm text-muted">
-        New here?{' '}
-        <Link href="/register" className="text-brand underline">
-          Set up your gym
-        </Link>
-      </p>
+      {closed ? null : (
+        <p className="mt-4 text-sm text-muted">
+          New here?{' '}
+          <Link href="/register" className="text-brand underline">
+            Set up your gym
+          </Link>
+        </p>
+      )}
       <p className="mt-2 text-sm text-muted">Joining a gym as a member? Use the join link your gym gave you.</p>
       <SourceFooter />
     </main>

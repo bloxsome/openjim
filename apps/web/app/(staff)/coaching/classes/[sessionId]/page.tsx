@@ -10,7 +10,7 @@ import { api, failure, type MyCoachingClassDetail } from '@/lib/api';
 import { dayKey, formatCalendarDate, formatDayTime, formatTimeRange, fullName } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, EmptyState, ErrorNote, Loading, Notice, PageHeader } from '../../../../ui';
+import { ActionButton, Badge, Button, Card, EmptyState, ErrorNote, LoadError, Loading, Notice, PageHeader } from '../../../../ui';
 
 export default function MyClassPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
@@ -25,7 +25,7 @@ export default function MyClassPage() {
       </Link>
     </p>
   );
-  if (load.error) {
+  if (!load.data && load.error) {
     return (
       <>
         {back}
@@ -76,6 +76,7 @@ export default function MyClassPage() {
         }
       />
       <div className="space-y-6">
+        <LoadError error={load.error} onRetry={load.reload} />
         {c.cover && (
           <Notice tone={c.cover.escalated ? 'warning' : 'info'}>
             <div className="flex flex-wrap items-center justify-between gap-2">

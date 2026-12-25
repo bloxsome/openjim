@@ -1,9 +1,9 @@
 import type { api } from '@openjim/contracts';
-import { and, asc, count, eq, gt, inArray, isNull, lt, lte, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, gt, gte, inArray, isNull, lt, lte, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
-import { appointmentBookings, appointments, appointmentTypes, classSessions, locations, membershipHolds, people, plans, reservations, subscriptions } from '../../db/schema.js';
-import { badRequest, conflict, forbidden, HttpError, notFound } from '../../lib/errors.js';
+import { appointmentBookings, appointments, appointmentTypes, classSessions, locations, membershipHolds, outboxEvents, people, plans, reservations, subscriptions } from '../../db/schema.js';
+import { alreadySent, badRequest, conflict, forbidden, HttpError, notFound } from '../../lib/errors.js';
 import { addDays, localDate, zonedTimeToUtc } from '../../lib/time.js';
 import { cancelBooking } from '../appointments/booking.js';
 import { moveMoney } from '../appointments/payment.js';
@@ -248,6 +248,30 @@ export async function previewHold(tx: Tx, subscriptionId: string, actor: HoldAct
 
 const emitSet = (tx: Tx, hold: HoldRow, sub: SubscriptionRow) => emitHold(tx, 'subscription.hold_set', hold, sub);
 
+/**
+ * Whether a repeated request asks for the hold it made. The dates, the fee and what happens to the bookings can all be
+ * changed later, so they only count while the hold is as it was made: every change says `hold_set` again, and ending one moves its end.
+ */
+async function sameHold(tx: Tx, hold: HoldRow, plan: typeof plans.$inferSelect, input: HoldInput): Promise<boolean> {
+  if (hold.reason !== input.reason || hold.note !== (input.note || null)) return false;
+  const [said] = await tx
+    .select({ times: count() })
+    .from(outboxEvents)
+    .where(
+      and(
+        gte(outboxEvents.occurredAt, hold.createdAt),
+        inArray(outboxEvents.type, ['subscription.hold_requested', 'subscription.hold_set']),
+        sql`${outboxEvents.payload} ->> 'holdId' = ${hold.id}`,
+      ),
+    );
+  if (said!.times > 1 || hold.status === 'ended') return true;
+  const dayOf = (at: Date | null) => at && localDate(at, hold.timezone);
+  if (dayOf(hold.startsAt) !== input.startsOn || dayOf(hold.endsAt) !== (input.endsOn ?? null)) return false;
+  // Left out once the bookings are canceled, because there is nothing to decide any more.
+  if (input.bookings && input.bookings !== hold.bookings) return false;
+  return input.waiveFee ? hold.feeAmount === 0 : hold.feeAmount > 0 || plan.holdFeeAmount === 0;
+}
+
 /** Put a membership on hold, or ask for it if that is all the gym lets members do. A repeated request changes nothing. */
 export async function createHold(deps: BillingDeps, orgId: string, subscriptionId: string, actor: HoldActor, input: HoldInput, now: Date): Promise<void> {
   const holdId = await deps.db.withOrg(orgId, async (tx) => {
@@ -257,6 +281,7 @@ export async function createHold(deps: BillingDeps, orgId: string, subscriptionI
     const [earlier] = await tx.select().from(membershipHolds).where(eq(membershipHolds.requestId, input.requestId));
     if (earlier) {
       if (earlier.subscriptionId !== sub.id) throw conflict('This request id was already used for something else');
+      if (!(await sameHold(tx, earlier, plan, input))) throw alreadySent();
       return earlier.id;
     }
     const live = await liveHold(tx, sub.id);

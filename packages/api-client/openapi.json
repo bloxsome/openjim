@@ -20,12 +20,42 @@
     "schemas": {}
   },
   "paths": {
+    "/v1/auth/registration": {
+      "get": {
+        "summary": "Whether a new gym can be set up on this server",
+        "tags": [
+          "auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "open": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "open"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/auth/register": {
       "post": {
         "summary": "Create an account and its first organization",
         "tags": [
           "auth"
         ],
+        "description": "Refused once there is a gym, unless the server is open for registration.",
         "requestBody": {
           "required": true,
           "content": {
@@ -249,6 +279,38 @@
                     "user",
                     "memberships",
                     "memberOf"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
                   ],
                   "additionalProperties": false
                 }
@@ -1762,6 +1824,7 @@
         "tags": [
           "locations"
         ],
+        "description": "With another time zone, upcoming recurring classes keep their local date and time, with their bookings. Single classes and appointments stay at the moment they were entered for, and so does a class that people have checked in to or whose new time has passed. Refused with `coach_booked` (409) when a class would move onto an appointment of its coach.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2237,6 +2300,7 @@
         "tags": [
           "roles"
         ],
+        "description": "Only by someone who holds every permission the role has now, and every one it is to have.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2706,6 +2770,7 @@
         "tags": [
           "members"
         ],
+        "description": "Only by someone who holds every permission the person has now, and every one the new role grants.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2898,7 +2963,7 @@
         "tags": [
           "members"
         ],
-        "description": "They lose access to this gym at once, and invites they sent stop working. What they did stays, as do their account and their own membership. A coach’s upcoming classes stay on the schedule, marked as needing a coach; so do their appointments, until someone moves or cancels them. Their leads have no owner.",
+        "description": "Only by someone who holds every permission the person has. They lose access to this gym at once, and invites they sent stop working. What they did stays, as do their account and their own membership. A coach’s upcoming classes stay on the schedule, marked as needing a coach; so do their appointments, until someone moves or cancels them. Their leads have no owner.",
         "parameters": [
           {
             "schema": {
@@ -24033,6 +24098,7 @@
         "tags": [
           "subscriptions"
         ],
+        "description": "An overdue invoice is charged to it at once. If that fails, the retry schedule goes on from where it was.",
         "requestBody": {
           "required": true,
           "content": {
@@ -24477,6 +24543,7 @@
         "tags": [
           "subscriptions"
         ],
+        "description": "An overdue invoice is charged to it at once. If that fails, the retry schedule goes on from where it was. While one is overdue, this can be done five times a day.",
         "requestBody": {
           "required": true,
           "content": {
@@ -24859,6 +24926,38 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -105631,6 +105730,7 @@
         "tags": [
           "messaging"
         ],
+        "description": "Only an owner can change the email account.",
         "requestBody": {
           "required": true,
           "content": {

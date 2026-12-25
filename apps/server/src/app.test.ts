@@ -95,6 +95,32 @@ describe('auth', () => {
     expect((await app.inject({ url: '/v1/me' })).statusCode).toBe(401);
   });
 
+  it('lets only the first gym register on a server that is not open', async () => {
+    const own = await createTestDatabase();
+    const ownDb = createDatabase(own.url);
+    const start = (REGISTRATION: string) => buildApp({ config: loadConfig({ NODE_ENV: 'test', DATABASE_URL: own.url, REGISTRATION }), db: ownDb, payments: new PaymentProviderRegistry() });
+    const [closed, open] = [await start('first-gym'), await start('open')];
+    const isOpen = async (server: FastifyInstance) => (await server.inject({ url: '/v1/auth/registration' })).json().open;
+    const signUp = (server: FastifyInstance) =>
+      server.inject({ method: 'POST', url: '/v1/auth/register', payload: { email: `first-${unique()}@example.com`, password: 'correct horse battery', name: 'Olive', orgName: 'Iron Works' } });
+    try {
+      expect(await isOpen(closed)).toBe(true);
+      const together = await Promise.all([signUp(closed), signUp(closed), signUp(closed)]);
+      expect(together.map((r) => r.statusCode).sort()).toEqual([201, 403, 403]);
+      expect((await ownDb.pool.query('select (select count(*)::int from orgs) as orgs, (select count(*)::int from users) as users')).rows).toEqual([{ orgs: 1, users: 1 }]);
+
+      expect(await isOpen(closed)).toBe(false);
+      const refused = await signUp(closed);
+      expect([refused.statusCode, refused.json().error.message]).toEqual([403, 'This server is not open for new gyms']);
+      expect(await isOpen(open)).toBe(true);
+      expect((await signUp(open)).statusCode).toBe(201);
+    } finally {
+      await Promise.all([closed.close(), open.close()]);
+      await ownDb.close();
+      await own.drop();
+    }
+  });
+
   it('validates input', async () => {
     const res = await app.inject({ method: 'POST', url: '/v1/auth/register', payload: { email: 'nope', password: 'short', name: '', orgName: '' } });
     expect(res.statusCode).toBe(400);
@@ -367,6 +393,16 @@ describe('failures', () => {
     } finally {
       db.withOrg = withOrg;
     }
+  });
+
+  it('lets no browser guess the type of an answer, whatever the answer is', async () => {
+    const statuses = [];
+    for (const url of ['/health', '/v1/openapi.json', '/v1/source', '/v1/me', '/v1/nothing-here', '/nothing-here', '/v1/%zz']) {
+      const res = await app.inject({ url });
+      statuses.push(res.statusCode);
+      expect(res.headers['x-content-type-options'], url).toBe('nosniff');
+    }
+    expect(statuses).toEqual([200, 200, 302, 401, 404, 404, 400]);
   });
 
   it('leads to the source code of the version that is running', async () => {

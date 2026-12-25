@@ -89,3 +89,11 @@ test('messaging: sender details unlock marketing; a provider of the gym’s own 
   await texts.getByRole('button', { name: 'Save text provider' }).click();
   await expect(texts).not.toContainText('for development only');
 });
+
+test('messaging: an admin sees why only an owner can change the email account', async ({ open, gym }) => {
+  const admin = await open(await gym.addStaff('Admin'));
+  await admin.goto('/settings');
+  await expect(admin.getByRole('region', { name: 'Email', exact: true })).toContainText('Only an owner can change the email account');
+  await expect(admin.getByLabel('Send email through')).toHaveCount(0);
+  await expect(admin.getByLabel('Send texts through')).toBeVisible();
+});

@@ -431,7 +431,7 @@ function RefundForm({ orgId, payment, onDone }: { orgId: string; payment: Paymen
   );
 }
 
-function RefundDialog({ orgId, invoiceId, onClose, onChanged }: { orgId: string; invoiceId: string; onClose: () => void; onChanged: () => void }) {
+function RefundDialog({ orgId, invoiceId, onClose }: { orgId: string; invoiceId: string; onClose: () => void }) {
   const detail = useLoad<InvoiceDetail>(
     () => api.GET('/v1/orgs/{orgId}/invoices/{invoiceId}', { params: { path: { orgId, invoiceId } } }),
     [orgId, invoiceId],
@@ -455,10 +455,7 @@ function RefundDialog({ orgId, invoiceId, onClose, onChanged }: { orgId: string;
             key={payment.id}
             orgId={orgId}
             payment={payment}
-            onDone={() => {
-              onChanged();
-              onClose();
-            }}
+            onDone={onClose}
           />
         ))}
       </div>
@@ -627,7 +624,7 @@ export function InvoiceActions({ orgId, invoice, canManage, onChanged }: { orgId
           </Form>
         </Modal>
       )}
-      {dialog === 'refund' && <RefundDialog orgId={orgId} invoiceId={invoice.id} onClose={() => setDialog(undefined)} onChanged={onChanged} />}
+      {dialog === 'refund' && <RefundDialog orgId={orgId} invoiceId={invoice.id} onClose={() => (setDialog(undefined), onChanged())} />}
     </span>
   );
 }

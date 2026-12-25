@@ -2,7 +2,7 @@ import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import swagger from '@fastify/swagger';
 import { CommerceRegistry, MessagingRegistry, type PaymentProviderRegistry } from '@openjim/provider-kit';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import {
   hasZodFastifySchemaValidationErrors,
   isResponseSerializationError,
@@ -69,13 +69,23 @@ export interface AppDeps {
   limitGuesses: GuessLimit;
 }
 
+/** Browsers must take the declared type of an answer for its type. */
+const NO_GUESSING = { 'x-content-type-options': 'nosniff' };
+
 export async function buildApp(deps: Pick<AppDeps, 'config' | 'db' | 'payments'> & Partial<Pick<AppDeps, 'credentials' | 'commerce' | 'messaging' | 'messenger'>>): Promise<FastifyInstance> {
   const { config, db } = deps;
   const quiet = { info: () => undefined, error: () => undefined };
   const messaging = deps.messaging ?? new MessagingRegistry();
   const app = Fastify({
     logger: config.env === 'test' ? false : { level: config.logLevel, serializers: { err: (err: unknown) => serializeError(err), req: serializeRequest } },
+    // An address that cannot be decoded is refused before any hook runs.
+    frameworkErrors: (err, _req, reply: FastifyReply) => {
+      void reply.code(err.statusCode ?? 500).headers(NO_GUESSING).send({ error: { code: 'bad_request', message: err.message } });
+    },
     trustProxy: typeof config.trustProxy === 'number' ? (_address, hop) => hop < Number(config.trustProxy) : config.trustProxy,
+  });
+  app.addHook('onRequest', async (_req, reply) => {
+    reply.headers(NO_GUESSING);
   });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
