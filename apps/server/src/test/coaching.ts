@@ -26,12 +26,17 @@ export function coachingKit(h: Harness) {
   const shift = (sessionId: string, startsAt: Date, minutes = 60) =>
     h.db.pool.query("update class_sessions set starts_at = $2, ends_at = $2::timestamptz + $3 * interval '1 minute' where id = $1", [sessionId, startsAt.toISOString(), minutes]);
 
+  /** Subjects of the emails sent to an address, in order. */
+  async function mail(orgId: string, address: string): Promise<string[]> {
+    await h.processEvents(orgId);
+    await h.deliverMessages(orgId);
+    return h.email.sent.filter((m) => m.input.to.address === address).map((m) => m.input.subject);
+  }
+
   /** Subjects of the emails someone was sent, in order, apart from the invitation to join the staff. */
   async function inbox(actor: Actor): Promise<string[]> {
-    await h.processEvents(actor.orgId);
-    await h.deliverMessages(actor.orgId);
     const { rows } = await h.db.pool.query('select email from users where id = $1', [actor.userId]);
-    return h.email.sent.filter((m) => m.input.to.address === rows[0].email).map((m) => m.input.subject).filter((s) => !s.startsWith('Join '));
+    return (await mail(actor.orgId, rows[0].email)).filter((s) => !s.startsWith('Join '));
   }
-  return { call, ok, addLocation, makeCoach, addClass, shift, inbox };
+  return { call, ok, addLocation, makeCoach, addClass, shift, mail, inbox };
 }

@@ -3,6 +3,8 @@ import { expect } from 'vitest';
 import { issueFormToken } from '../modules/leads/enquiries.js';
 import { addStaff, registerOwner, unique, type Actor, type Harness } from './harness.js';
 
+const newEmail = () => `lead-${unique()}@example.com`;
+
 /** Requests and set-up shared by the lead tests. */
 export function leadKit(h: () => Harness) {
   const call = (actor: Actor, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, payload?: object): Promise<LightMyRequestResponse> =>
@@ -31,8 +33,6 @@ export function leadKit(h: () => Harness) {
     const { rows } = await h().db.pool.query('select form_secret from lead_settings where org_id = $1', [owner.orgId]);
     return issueFormToken(rows[0].form_secret, new Date(Date.now() - ageSeconds * 1000));
   }
-
-  const newEmail = () => `lead-${unique()}@example.com`;
 
   async function enquire(g: Gym, fields: object = {}, headers: Record<string, string> = {}) {
     const payload = { token: await formToken(g), firstName: 'Lena', lastName: 'Lead', email: newEmail(), ...fields };

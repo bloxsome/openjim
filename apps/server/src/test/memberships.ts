@@ -4,9 +4,15 @@ import type { LightMyRequestResponse } from 'fastify';
 import { expect } from 'vitest';
 import { purchase } from '../modules/billing/purchasing.js';
 import { coachingKit } from './coaching.js';
-import { addMemberWithAccount, registerOwner, type Actor, type Harness } from './harness.js';
+import { addMemberWithAccount, refusal, registerOwner, type Actor, type Harness } from './harness.js';
 
 type Json = Record<string, any>;
+
+async function expectOk(reply: Promise<LightMyRequestResponse>): Promise<Json> {
+  const res = await reply;
+  expect(res.statusCode, res.body).toBeLessThan(300);
+  return res.json();
+}
 
 /** Gyms that sell memberships, for tests about what happens to one later. Times in the past keep one test's jobs away from another's members. */
 export function membershipKit(h: Harness) {
@@ -55,20 +61,5 @@ export function membershipKit(h: Harness) {
   const periodEnd = async (id: string): Promise<string> => (await sub(id)).current_period_end.toISOString();
   const eventsOf = async (orgId: string, prefix: string): Promise<string[]> =>
     (await rows('select type from outbox_events where org_id = $1 and starts_with(type, $2) order by occurred_at, id', orgId, prefix)).map((r) => r.type);
-  const refusal = async (reply: Promise<LightMyRequestResponse>): Promise<[number, string]> => {
-    const res = await reply;
-    return [res.statusCode, res.json().error?.code];
-  };
-  /** Subjects of the emails sent to a member. */
-  async function mail(orgId: string, address: string): Promise<string[]> {
-    await h.processEvents(orgId);
-    await h.deliverMessages(orgId);
-    return h.email.sent.filter((m) => m.input.to.address === address).map((m) => m.input.subject);
-  }
-  const expectOk = async (reply: Promise<LightMyRequestResponse>): Promise<Json> => {
-    const res = await reply;
-    expect(res.statusCode, res.body).toBeLessThan(300);
-    return res.json();
-  };
-  return { ...kit, deps, rows, my, gym, sub, bills, periodEnd, eventsOf, refusal, mail, expectOk };
+  return { ...kit, deps, rows, my, gym, sub, bills, periodEnd, eventsOf, refusal, expectOk };
 }

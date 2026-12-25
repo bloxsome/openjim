@@ -21,6 +21,20 @@ export const kg = (kilos: number) => ({ grams: kilos * 1000, unit: 'kg' as const
 export const time = (ms: number | null, repsLeft: number | null = null): Score => ({ type: 'time', ms, repsLeft });
 export const lifted = (...sets: Array<[reps: number, kilos: number]>): Score => ({ type: 'load', sets: sets.map(([reps, k]) => ({ reps, ...kg(k) })) });
 
+const part = (fields: Partial<PartInput> = {}): PartInput => ({
+  kind: 'conditioning',
+  title: 'Metcon',
+  description: null,
+  scoring: 'time',
+  timeCapSeconds: null,
+  repsPerRound: null,
+  prescription: [],
+  movementId: null,
+  benchmarkId: null,
+  levels: [],
+  ...fields,
+});
+
 /** A gym in New York with everything a workout refers to. */
 export async function trainingGym(h: Harness) {
   const owner = await registerOwner(h);
@@ -33,19 +47,6 @@ export async function trainingGym(h: Harness) {
   const movements = (await call(owner, 'GET', `${at}/movements`)).body as Array<{ id: string; name: string }>;
   const [rx, scaled] = [settings.levels[0]!, settings.levels[1]!];
 
-  const part = (fields: Partial<PartInput> = {}): PartInput => ({
-    kind: 'conditioning',
-    title: 'Metcon',
-    description: null,
-    scoring: 'time',
-    timeCapSeconds: null,
-    repsPerRound: null,
-    prescription: [],
-    movementId: null,
-    benchmarkId: null,
-    levels: [],
-    ...fields,
-  });
   const body = (parts: PartInput[], fields: object = {}) => ({ programId: program!.id, date: today, title: 'Tuesday', description: null, coachNotes: null, parts, ...fields });
   const create = async (parts: PartInput[], fields: object = {}): Promise<Workout> => {
     const res = await call(owner, 'POST', `${at}/workouts`, body(parts, fields));

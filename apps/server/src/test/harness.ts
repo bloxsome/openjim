@@ -12,7 +12,7 @@ import {
   type SmsProvider,
 } from '@openjim/provider-kit';
 import type { DomainEvent } from '@openjim/contracts';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { expect } from 'vitest';
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
@@ -81,7 +81,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   const commerce = new CommerceRegistry().register(register);
   for (const provider of options.commerceProviders ?? []) commerce.register(provider);
   const errors: Harness['errors'] = [];
-  const log = { info: () => undefined, error: (obj: object, msg: string) => void errors.push({ obj, msg }) };
+  const log = { info: () => {}, error: (obj: object, msg: string) => void errors.push({ obj, msg }) };
   const messenger = createMessenger({ db, messaging, config, log });
   const app = await buildApp({ config, db, payments, commerce, messaging, messenger });
   await app.ready();
@@ -102,12 +102,12 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     async processEvents(orgId) {
       // Handling an event can emit more, so go round until nothing is new.
       for (;;) {
-        const { rows } = await db.pool.query('select * from outbox_events where org_id = $1 order by occurred_at, id', [orgId]);
-        const fresh = rows.filter((r) => !handled.has(r.id as string));
+        const { rows } = await db.pool.query<Pick<DomainEvent, 'id' | 'type' | 'payload'> & { occurred_at: Date }>('select * from outbox_events where org_id = $1 order by occurred_at, id', [orgId]);
+        const fresh = rows.filter((r) => !handled.has(r.id));
         if (!fresh.length) return;
         for (const r of fresh) {
-          handled.add(r.id as string);
-          const event = { id: r.id, type: r.type, orgId, occurredAt: r.occurred_at.toISOString(), payload: r.payload } as DomainEvent;
+          handled.add(r.id);
+          const event: DomainEvent = { id: r.id, type: r.type, orgId, occurredAt: r.occurred_at.toISOString(), payload: r.payload };
           for (const s of subscribers) if (wants(s, event.type)) await s.handle(event);
         }
       }
@@ -130,6 +130,12 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     },
   };
   return harness;
+}
+
+/** The status and error code of a call that was turned down. */
+export async function refusal(reply: Promise<LightMyRequestResponse>): Promise<[number, string]> {
+  const res = await reply;
+  return [res.statusCode, res.json().error?.code];
 }
 
 let counter = 0;
@@ -201,6 +207,6 @@ export async function addMemberWithAccount(
   );
   const login = await h.app.inject({ method: 'POST', url: '/v1/auth/login', payload: { email, password: 'member long password' } });
   expect(login.statusCode).toBe(200);
-  const token = login.json().token as string;
+  const { token } = login.json<{ token: string }>();
   return { userId, orgId, personId: person.rows[0].id, email, token, headers: { authorization: `Bearer ${token}` } };
 }

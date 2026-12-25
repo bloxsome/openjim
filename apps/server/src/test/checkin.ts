@@ -1,21 +1,18 @@
 import { memberCode, STEP_SECONDS } from '@openjim/checkin-code';
 import { randomUUID } from 'node:crypto';
 import { expect } from 'vitest';
-import { addMemberWithAccount, ORIGIN, registerOwner, type Actor, type Harness } from './harness.js';
+import type { LightMyRequestResponse } from 'fastify';
+import { addMemberWithAccount, ORIGIN, refusal, registerOwner, type Actor, type Harness } from './harness.js';
 
 /** A gym, its members and its kiosks, for tests about checking in. */
 export function checkinWorld(h: Harness) {
-  type Reply = { statusCode: number; json: () => any };
+  type Reply = LightMyRequestResponse;
   const call = (who: Pick<Actor, 'headers'>, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object): Promise<Reply> =>
     h.app.inject({ method, url: `/v1${url}`, headers: who.headers, ...(payload ? { payload } : {}) });
   const ok = async (reply: Promise<Reply>) => {
     const res = await reply;
     expect(res.statusCode, JSON.stringify(res.json())).toBeLessThan(300);
     return res.json();
-  };
-  const refusal = async (reply: Promise<Reply>): Promise<[number, string]> => {
-    const res = await reply;
-    return [res.statusCode, res.json().error?.code];
   };
 
   const addLocation = async (owner: Actor, name: string): Promise<string> =>
@@ -95,7 +92,7 @@ export function checkinWorld(h: Harness) {
     },
   });
 
-  const pair = (code: string, headers: Record<string, string> = {}): Promise<Reply & { cookies: Array<{ name: string; value: string }> }> => h.app.inject({ method: 'POST', url: '/v1/kiosk/pair', headers, payload: { code } });
+  const pair = (code: string, headers: Record<string, string> = {}): Promise<Reply> => h.app.inject({ method: 'POST', url: '/v1/kiosk/pair', headers, payload: { code } });
   async function pairWith(code: string) {
     const res = await pair(code);
     expect(res.statusCode).toBe(200);

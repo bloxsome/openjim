@@ -11,11 +11,11 @@ import {
   validatorCompiler,
 } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { createAuth, createGuessLimit, PERSON_HEADER, type Auth, type GuessLimit } from './auth.js';
+import { createAuth, createGuessLimit, PERSON_HEADER, SESSION_COOKIE, type Auth, type GuessLimit } from './auth.js';
 import type { Config } from './config.js';
 import type { Database } from './db/client.js';
 import { serializeError, serializeRequest } from './lib/log.js';
-import { HttpError, tooMany } from './lib/errors.js';
+import { HttpError, thrownField, tooMany } from './lib/errors.js';
 import { authRoutes } from './modules/auth.routes.js';
 import { myAppointmentRoutes } from './modules/appointments/member.routes.js';
 import { publicAppointmentRoutes } from './modules/appointments/public.routes.js';
@@ -73,7 +73,7 @@ export interface AppDeps {
 
 export async function buildApp(deps: Pick<AppDeps, 'config' | 'db' | 'payments'> & Partial<Pick<AppDeps, 'credentials' | 'commerce' | 'messaging' | 'messenger'>>): Promise<FastifyInstance> {
   const { config, db } = deps;
-  const quiet = { info: () => undefined, error: () => undefined };
+  const quiet = { info: () => {}, error: () => {} };
   const messaging = deps.messaging ?? new MessagingRegistry();
   const app = Fastify({
     logger: config.env === 'test' ? false : { level: config.logLevel, serializers: { err: (err: unknown) => serializeError(err), req: serializeRequest } },
@@ -103,7 +103,7 @@ export async function buildApp(deps: Pick<AppDeps, 'config' | 'db' | 'payments'>
       components: {
         securitySchemes: {
           bearer: { type: 'http', scheme: 'bearer' },
-          cookie: { type: 'apiKey', in: 'cookie', name: 'oj_session' },
+          cookie: { type: 'apiKey', in: 'cookie', name: SESSION_COOKIE },
         },
       },
     },
@@ -121,13 +121,13 @@ export async function buildApp(deps: Pick<AppDeps, 'config' | 'db' | 'payments'>
         .join('; ');
       return reply.code(400).send({ error: { code: 'validation_failed', message } });
     }
-    const status = (err as { statusCode?: number }).statusCode;
+    const status = thrownField(err, 'statusCode');
     if (status === 429) {
       const { code, message } = tooMany();
       return reply.code(429).send({ error: { code, message } });
     }
-    if (status && status >= 400 && status < 500 && !isResponseSerializationError(err)) {
-      return reply.code(status).send({ error: { code: 'bad_request', message: (err as Error).message } });
+    if (typeof status === 'number' && status >= 400 && status < 500 && !isResponseSerializationError(err)) {
+      return reply.code(status).send({ error: { code: 'bad_request', message: thrownField(err, 'message') } });
     }
     req.log.error({ err }, 'unhandled error');
     return reply.code(500).send({ error: { code: 'internal_error', message: 'Something went wrong' } });

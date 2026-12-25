@@ -11,6 +11,9 @@ export class HttpError extends Error {
   }
 }
 
+/** A property of something that was thrown, which need not be an Error, or an object at all. */
+export const thrownField = (thrown: unknown, key: string): unknown => (typeof thrown === 'object' && thrown !== null ? Reflect.get(thrown, key) : undefined);
+
 export const unauthorized = (message = 'Sign in required') => new HttpError(401, 'unauthorized', message);
 export const forbidden = (message = 'You do not have permission to do this') => new HttpError(403, 'forbidden', message);
 export const notFound = (message = 'Not found') => new HttpError(404, 'not_found', message);
