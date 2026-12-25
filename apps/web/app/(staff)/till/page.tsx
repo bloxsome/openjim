@@ -213,7 +213,7 @@ function Items({ title, items, blocked, onAdd }: { title: string; items: TillIte
               type="button"
               disabled={blocked || gone}
               onClick={() => onAdd(item)}
-              className="flex min-h-24 flex-col justify-between rounded-lg border border-border bg-surface p-3 text-left hover:border-brand focus-visible:outline-2 focus-visible:outline-brand active:bg-brand/10 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex min-h-24 flex-col justify-between rounded-lg border border-border bg-surface p-3 text-left hover:border-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink active:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-50"
             >
               <span>
                 <span className="block text-sm font-medium break-words">{item.productName}</span>
@@ -353,7 +353,7 @@ function Cart({
         </Button>
         <p className="text-sm text-muted">
           If this goes on, look for it in{' '}
-          <Link href="/shop" className="text-brand underline">
+          <Link href="/shop" className="text-brand-ink underline">
             today’s sales
           </Link>
           .
@@ -524,7 +524,7 @@ function PayButton({ main = false, disabled, onClick, children }: { main?: boole
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`block w-full rounded-md px-4 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`block w-full rounded-md px-4 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:cursor-not-allowed disabled:opacity-50 ${
         main ? 'bg-brand py-4 text-lg text-brand-text hover:opacity-90' : 'border border-border bg-surface py-2.5 text-sm hover:bg-background'
       }`}
     >
@@ -677,7 +677,7 @@ function Outcome({
       <Button onClick={onNew}>New sale</Button>
       {sale.status === 'paid' && sale.amount > 0 && <ReceiptForm saleId={sale.id} email={customer?.email} />}
       <p className="text-sm">
-        <Link href={`/shop/sales/${sale.id}`} className="text-brand underline">
+        <Link href={`/shop/sales/${sale.id}`} className="text-brand-ink underline">
           Open the sale
         </Link>
       </p>

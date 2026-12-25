@@ -565,7 +565,7 @@ function ClientLine({ client: c, zone }: { client: AppointmentClient; zone: stri
     <div>
       <p>
         {can('people.read') ? (
-          <Link href={`/people/${c.person.id}?tab=appointments`} className="font-medium text-brand underline">
+          <Link href={`/people/${c.person.id}?tab=appointments`} className="font-medium text-brand-ink underline">
             {fullName(c.person)}
           </Link>
         ) : (
@@ -595,7 +595,7 @@ function PaymentLine({ payment, zone }: { payment: AppointmentClient['payment'];
     <>
       {payment.invoiceId ? link(payment.invoiceId, paymentWords(payment, zone)) : paymentWords(payment, zone)}
       {payment.feeInvoiceId && <> · {link(payment.feeInvoiceId, 'A fee was charged')}</>}
-      {payment.problem && <span className="mt-1 block text-amber-800">{payment.problem}</span>}
+      {payment.problem && <span className="mt-1 block text-warning">{payment.problem}</span>}
     </>
   );
 }

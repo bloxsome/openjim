@@ -86,7 +86,7 @@ function Calendar({ programs }: { programs: Program[] }) {
                   window.localStorage.setItem(VIEW_KEY, v);
                   setView(v);
                 }}
-                className={`rounded px-3 py-1 text-sm font-medium ${view === v ? 'bg-brand/10 text-brand' : 'text-muted hover:text-text'}`}
+                className={`rounded px-3 py-1 text-sm font-medium ${view === v ? 'bg-brand-soft text-brand-ink' : 'text-muted hover:text-text'}`}
               >
                 {v === 'week' ? 'Week' : 'Month'}
               </button>
@@ -180,17 +180,17 @@ function Day({
   // On a phone a month is a list; days without a workout would only make it long.
   const hide = compact && !workout ? 'hidden md:block' : outside ? 'hidden md:block' : '';
   return (
-    <li aria-label={label} className={`min-w-0 rounded-md border p-2 ${date === today ? 'border-brand' : 'border-border'} ${outside ? 'bg-background' : ''} ${hide}`}>
+    <li aria-label={label} className={`min-w-0 rounded-md border p-2 ${date === today ? 'border-brand-ink' : 'border-border'} ${outside ? 'bg-background' : ''} ${hide}`}>
       <p className="mb-1 flex items-center justify-between gap-1 text-xs text-muted">
-        <span className={date === today ? 'font-semibold text-brand' : ''}>
+        <span className={date === today ? 'font-semibold text-brand-ink' : ''}>
           <span className="md:hidden">{label}</span>
           <span className="hidden md:inline">{compact ? Number(date.slice(8)) : label.replace(/, \d{4}$/, '')}</span>
         </span>
-        {date === today && <span className="font-semibold text-brand">Today</span>}
+        {date === today && <span className="font-semibold text-brand-ink">Today</span>}
       </p>
       {workout ? (
-        <Link href={`/workouts/${workout.id}`} className="block space-y-1 rounded text-sm focus-visible:outline-2 focus-visible:outline-brand">
-          <span className={`block font-medium break-words text-brand underline ${compact ? 'md:truncate' : ''}`}>{workout.title}</span>
+        <Link href={`/workouts/${workout.id}`} className="block space-y-1 rounded text-sm focus-visible:outline-2 focus-visible:outline-brand-ink">
+          <span className={`block font-medium break-words text-brand-ink underline ${compact ? 'md:truncate' : ''}`}>{workout.title}</span>
           {!compact && workout.parts.length > 0 && (
             <span className="block text-xs text-muted">
               {workout.parts.map((p) => (
@@ -212,7 +212,7 @@ function Day({
       ) : (
         manage &&
         program.active && (
-          <Link href={`/workouts/new?program=${program.id}&date=${date}`} aria-label={`Add a workout on ${label}`} className="block rounded py-1 text-sm text-muted hover:text-brand hover:underline">
+          <Link href={`/workouts/new?program=${program.id}&date=${date}`} aria-label={`Add a workout on ${label}`} className="block rounded py-1 text-sm text-muted hover:text-brand-ink hover:underline">
             Add
           </Link>
         )

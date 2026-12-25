@@ -35,8 +35,8 @@ export default function MessagesLayout({ children }: { children: ReactNode }) {
             key={section.href}
             href={section.href}
             aria-current={isCurrent(section.href) ? 'page' : undefined}
-            className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand ${
-              isCurrent(section.href) ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-text'
+            className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-ink ${
+              isCurrent(section.href) ? 'border-brand-ink text-brand-ink' : 'border-transparent text-muted hover:text-text'
             }`}
           >
             {section.label}

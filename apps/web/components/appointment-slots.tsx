@@ -127,8 +127,8 @@ export function SlotPicker({
                     type="button"
                     aria-pressed={chosen}
                     onClick={() => onChange(free[0])}
-                    className={`min-w-20 rounded-md border px-3 py-2 text-center text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
-                      chosen ? 'border-brand bg-brand text-brand-text' : 'border-border bg-surface hover:border-brand'
+                    className={`min-w-20 rounded-md border px-3 py-2 text-center text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${
+                      chosen ? 'border-brand-ink bg-brand text-brand-text' : 'border-border bg-surface hover:border-brand-ink'
                     }`}
                   >
                     {formatTime(startsAt, zone)}

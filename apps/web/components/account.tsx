@@ -25,7 +25,7 @@ export function AccountPage({ title, children, below }: { title: string; childre
 }
 
 export const TextLink = ({ href, children }: { href: string; children: ReactNode }) => (
-  <Link href={href} className="text-brand underline">
+  <Link href={href} className="text-brand-ink underline">
     {children}
   </Link>
 );
@@ -113,7 +113,7 @@ export function ConfirmEmailNotice({ email, onConfirmed }: { email: string; onCo
         )}
       </p>
       {state !== 'sent' && (
-        <button type="button" disabled={state === 'sending'} onClick={() => void resend()} className="text-brand underline disabled:opacity-50">
+        <button type="button" disabled={state === 'sending'} onClick={() => void resend()} className="text-brand-ink underline disabled:opacity-50">
           {state === 'sending' ? 'Sending…' : 'Send the link again'}
         </button>
       )}

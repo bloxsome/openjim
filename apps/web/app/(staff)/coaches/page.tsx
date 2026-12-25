@@ -64,7 +64,7 @@ function CoachTable({ coaches }: { coaches: Coach[] }) {
         <tr key={c.userId}>
           <Td>
             {can('coach.manage') || can('payroll.read') ? (
-              <Link href={`/coaches/${c.userId}`} className="font-medium text-brand underline">
+              <Link href={`/coaches/${c.userId}`} className="font-medium text-brand-ink underline">
                 {c.name}
               </Link>
             ) : (

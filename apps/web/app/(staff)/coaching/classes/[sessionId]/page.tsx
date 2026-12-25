@@ -20,7 +20,7 @@ export default function MyClassPage() {
   const load = useLoad<MyCoachingClassDetail>(() => api.GET('/v1/orgs/{orgId}/coaching/classes/{sessionId}', { params: { path: { orgId, sessionId } } }), [orgId, sessionId]);
   const back = (
     <p className="mb-2 text-sm">
-      <Link href="/coaching" className="text-brand underline">
+      <Link href="/coaching" className="text-brand-ink underline">
         ← My classes
       </Link>
     </p>

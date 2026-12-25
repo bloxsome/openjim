@@ -228,7 +228,7 @@ export default function MemberHome() {
                       <span className="mt-1 block">
                         {s.access.refusal.message}{' '}
                         {s.access.refusal.plans.length > 0 && (
-                          <a href="#buy-a-plan" className="text-brand underline">
+                          <a href="#buy-a-plan" className="text-brand-ink underline">
                             See plans
                           </a>
                         )}
@@ -329,7 +329,7 @@ export default function MemberHome() {
             {invoices.data.map((invoice) => (
               <li key={invoice.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span>
-                  <button type="button" onClick={() => setOpenInvoice(invoice)} className="text-left font-medium text-brand underline">
+                  <button type="button" onClick={() => setOpenInvoice(invoice)} className="text-left font-medium text-brand-ink underline">
                     {invoice.description}
                   </button>
                   <span className="block text-xs text-muted">
@@ -375,7 +375,7 @@ function With({ coaches, profiles = [] }: { coaches: ClassCoach[]; profiles?: Pu
           <Fragment key={c.userId}>
             {i > 0 && ' and '}
             {profile ? (
-              <button type="button" className="text-brand underline" onClick={() => setOpen(profile)}>
+              <button type="button" className="text-brand-ink underline" onClick={() => setOpen(profile)}>
                 {c.name}
               </button>
             ) : (
@@ -663,7 +663,7 @@ function BuyForm({
       </div>
       <StartDay plan={plan} charge={charge} value={startsOn} onChange={setStartsOn} />
       {bought && (
-        <p role="status" className="text-sm text-green-800">
+        <p role="status" className="text-sm text-success">
           You bought {bought}.
         </p>
       )}
@@ -686,7 +686,7 @@ function TodaysWorkout({ orgId }: { orgId: string }) {
       <ul className="space-y-3">
         {workouts.data.map((w) => (
           <li key={w.id}>
-            <Link href="/member/workouts" className="font-medium text-brand underline">
+            <Link href="/member/workouts" className="font-medium text-brand-ink underline">
               {w.title}
             </Link>
             <span className="block text-sm text-muted">{[w.program.name, ...w.parts.map((p) => p.title)].join(' · ')}</span>

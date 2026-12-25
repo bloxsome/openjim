@@ -104,7 +104,7 @@ export function FamilyCard({ person, family: loaded, onChanged }: { person: Pers
                   {p.personId === person.id ? (
                     <span className="font-medium">{fullName(p)}</span>
                   ) : (
-                    <Link href={`/people/${p.personId}`} className="font-medium text-brand underline">
+                    <Link href={`/people/${p.personId}`} className="font-medium text-brand-ink underline">
                       {fullName(p)}
                     </Link>
                   )}

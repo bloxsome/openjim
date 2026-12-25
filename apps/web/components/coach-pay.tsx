@@ -183,7 +183,7 @@ export function PayPeriods() {
         <ul aria-label="Pay periods" className="divide-y divide-border text-sm">
           {periods.data.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-              <Link href={`/coaches/pay/${p.id}`} className="font-medium text-brand underline">
+              <Link href={`/coaches/pay/${p.id}`} className="font-medium text-brand-ink underline">
                 {formatDateRange(p.startsOn, p.endsOn)}
               </Link>
               {p.closedAt ? <Badge tone="good">Closed</Badge> : <Badge tone="info">Open</Badge>}

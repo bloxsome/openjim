@@ -99,7 +99,7 @@ export function ScanBar({ onCode, active, children }: { onCode: (code: string) =
       {camera && !reads && <p className="text-sm text-muted">The camera reads only QR codes in this browser. For the bar codes on products, use Chrome on Android, or connect a scanner.</p>}
       {camera && (
         <div className="max-w-sm">
-          <CameraReader facing="environment" active={active} onRead={onCode} frame="aspect-video rounded-lg bg-slate-900" />
+          <CameraReader facing="environment" active={active} onRead={onCode} frame="aspect-video rounded-lg bg-black" />
         </div>
       )}
     </div>

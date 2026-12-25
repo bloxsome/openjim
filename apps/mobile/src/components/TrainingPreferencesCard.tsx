@@ -30,7 +30,7 @@ export function TrainingPreferencesCard({ query, orgId }: { query: Query<MyTrain
   return (
     <Card>
       <ErrorNotice error={query.error} />
-      {!data && query.loading ? <ActivityIndicator accessibilityLabel="Loading your workout settings…" color={theme.color.brand} /> : null}
+      {!data && query.loading ? <ActivityIndicator accessibilityLabel="Loading your workout settings…" color={theme.color.brandInk} /> : null}
       {data ? (
         <>
           <Muted>Weights in</Muted>

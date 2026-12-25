@@ -26,7 +26,7 @@ The database user must be allowed to create databases, because every test file g
 | `packages/provider-kit` | Payment, outside till, email and SMS provider interfaces, fake providers, and the contract tests every adapter must pass |
 | `packages/checkin-code` | The members' rotating check-in code (made and verified by the same code), and drawing and reading QR codes |
 | `packages/training` | Workout rules shared by the server and both apps: units, scoring and ranking, rep maxes, chart data |
-| `packages/ui` | Design tokens shared by web and mobile |
+| `packages/ui` | Design tokens shared by web and mobile: colors for light and dark, type, spacing, radii, shadows and motion |
 | `providers/payments-stripe` | Stripe adapter |
 | `providers/payments-square` | Square adapter (cards; products and stock of Square's register) |
 | `providers/email-resend` | Resend adapter (email) |
@@ -75,6 +75,12 @@ The browser tests need Chromium once: `pnpm --filter @openjim/e2e exec playwrigh
 - Errors tell the person what to do. Text in the apps is plain, specific and in sentence case.
 - Comments give constraints and reasons, not what the code does. Lines are up to about 140 characters.
 - Extend what exists before adding a second way. No dead code, no options nobody uses, no TODOs.
+
+**Look**
+
+- Colors, sizes, radii, shadows and timing come from `packages/ui`. On web they are Tailwind classes named for their purpose (`bg-surface`, `text-muted`, `bg-success-soft text-success`); never a palette class such as `bg-slate-100` or a hex value.
+- A gym's brand color can be any color. Use `brand` only as a fill with `brand-text` on it; for text, links, outlines and focus rings use `brand-ink`, which is the brand color adjusted until it can be read.
+- Web follows the device's light or dark setting. `data-theme="light"` fixes the scheme where it must not change, such as a page made for printing.
 
 **Tests**
 

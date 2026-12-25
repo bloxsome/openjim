@@ -20,7 +20,7 @@ import {
 } from 'react';
 
 const control =
-  'mt-1 block w-full rounded-md border border-border bg-surface px-3 py-2 text-base font-normal text-text outline-none focus:border-brand focus:ring-2 focus:ring-brand/30 disabled:bg-background disabled:text-muted [&[readonly]]:bg-background [&[readonly]]:text-muted';
+  'mt-1 block w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-base font-normal text-text outline-none focus:border-brand-ink focus:ring-2 focus:ring-brand-ink/30 disabled:bg-background disabled:text-muted [&[readonly]]:bg-background [&[readonly]]:text-muted';
 
 function Hint({ id, children }: { id: string; children?: ReactNode }) {
   if (!children) return null;
@@ -150,11 +150,11 @@ export function Switch({
         aria-describedby={describedBy}
         disabled={disabled || pending !== undefined}
         onClick={() => void flip()}
-        className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60 ${
-          on ? 'bg-brand' : 'bg-slate-400'
+        className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:cursor-not-allowed disabled:opacity-60 ${
+          on ? 'bg-brand' : 'bg-border-strong'
         }`}
       >
-        <span className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white transition-transform ${on ? 'translate-x-4' : ''}`} />
+        <span className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full transition-transform ${on ? 'translate-x-4 bg-brand-text' : 'bg-surface'}`} />
       </button>
       <div className="min-w-0">
         {hideLabel ? (
@@ -181,12 +181,12 @@ type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
 const variants: Record<Variant, string> = {
   primary: 'bg-brand text-brand-text hover:opacity-90',
   secondary: 'border border-border bg-surface text-text hover:bg-background',
-  danger: 'border border-danger/40 bg-surface text-danger hover:bg-danger/5',
-  ghost: 'text-brand hover:bg-brand/10',
+  danger: 'border border-danger/40 bg-surface text-danger hover:bg-danger-soft',
+  ghost: 'text-brand-ink hover:bg-brand-soft',
 };
 
 function buttonClass(variant: Variant, small: boolean) {
-  return `inline-flex items-center justify-center whitespace-nowrap rounded-md font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50 ${
+  return `inline-flex items-center justify-center whitespace-nowrap rounded-md font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:cursor-not-allowed disabled:opacity-50 ${
     small ? 'px-2.5 py-1 text-sm' : 'px-4 py-2'
   } ${variants[variant]}`;
 }
@@ -211,7 +211,7 @@ export function LinkButton({ href, children, variant = 'secondary', small = fals
 
 export function Card({ title, actions, children, id }: { title?: string; actions?: ReactNode; children: ReactNode; id?: string }) {
   return (
-    <section id={id} className="scroll-mt-4 rounded-xl border border-border bg-surface p-4 sm:p-6">
+    <section id={id} className="scroll-mt-4 rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-6">
       {(title || actions) && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           {title && <h2 className="text-lg font-semibold">{title}</h2>}
@@ -238,7 +238,7 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
 export function ErrorNote({ children }: { children: ReactNode }) {
   if (!children) return null;
   return (
-    <p role="alert" className="rounded-md border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">
+    <p role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">
       {children}
     </p>
   );
@@ -246,20 +246,20 @@ export function ErrorNote({ children }: { children: ReactNode }) {
 
 export function Notice({ tone = 'info', children }: { tone?: 'info' | 'warning' | 'success'; children: ReactNode }) {
   const tones = {
-    info: 'border-border bg-background text-text',
-    warning: 'border-amber-300 bg-amber-50 text-amber-900',
-    success: 'border-success/30 bg-success/5 text-green-800',
+    info: 'border-border bg-sunken text-text',
+    warning: 'border-warning/30 bg-warning-soft text-warning',
+    success: 'border-success/30 bg-success-soft text-success',
   };
   return <div className={`rounded-md border px-3 py-2 text-sm ${tones[tone]}`}>{children}</div>;
 }
 
 export type Tone = 'neutral' | 'good' | 'warn' | 'bad' | 'info';
 const badgeTones: Record<Tone, string> = {
-  neutral: 'bg-slate-100 text-slate-700',
-  good: 'bg-green-100 text-green-800',
-  warn: 'bg-amber-100 text-amber-900',
-  bad: 'bg-red-100 text-red-800',
-  info: 'bg-blue-100 text-blue-800',
+  neutral: 'bg-sunken text-text',
+  good: 'bg-success-soft text-success',
+  warn: 'bg-warning-soft text-warning',
+  bad: 'bg-danger-soft text-danger',
+  info: 'bg-info-soft text-info',
 };
 
 export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
@@ -359,8 +359,8 @@ export function Tabs<T extends string>({
           role="tab"
           aria-selected={tab.id === value}
           onClick={() => onChange(tab.id)}
-          className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand ${
-            tab.id === value ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-text'
+          className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-ink ${
+            tab.id === value ? 'border-brand-ink text-brand-ink' : 'border-transparent text-muted hover:text-text'
           }`}
         >
           {tab.label}
@@ -444,7 +444,7 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
       ref={panel}
       aria-labelledby={titleId}
       tabIndex={-1}
-      className={`m-auto mb-0 max-h-[92vh] w-full max-w-none overflow-y-auto rounded-t-xl border border-border bg-surface p-5 text-text shadow-xl outline-none backdrop:bg-slate-900/50 sm:mb-auto sm:w-[calc(100%-2rem)] sm:rounded-xl ${
+      className={`m-auto mb-0 max-h-[92vh] w-full max-w-none overflow-y-auto rounded-t-xl border border-border bg-surface p-5 text-text shadow-lg outline-none backdrop:bg-overlay sm:mb-auto sm:w-[calc(100%-2rem)] sm:rounded-xl ${
         wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'
       }`}
     >

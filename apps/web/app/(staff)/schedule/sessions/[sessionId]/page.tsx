@@ -49,7 +49,7 @@ export default function SessionPage() {
   return (
     <>
       <p className="mb-2 text-sm">
-        <Link href="/schedule" className="text-brand underline">
+        <Link href="/schedule" className="text-brand-ink underline">
           ← Schedule
         </Link>
       </p>
@@ -179,7 +179,7 @@ export default function SessionPage() {
                 <tr key={entry.id}>
                   <Td>
                     {can('people.read') ? (
-                      <Link href={`/people/${entry.person.id}`} className="font-medium text-brand underline">
+                      <Link href={`/people/${entry.person.id}`} className="font-medium text-brand-ink underline">
                         {fullName(entry.person)}
                       </Link>
                     ) : (

@@ -53,7 +53,7 @@ export default function AutomationsPage() {
           {data.map((a) => (
             <tr key={a.id}>
               <Td className="max-w-xs">
-                <Link href={`/messages/automations/${a.id}`} className="font-medium break-words text-brand underline">
+                <Link href={`/messages/automations/${a.id}`} className="font-medium break-words text-brand-ink underline">
                   {a.name}
                 </Link>
               </Td>

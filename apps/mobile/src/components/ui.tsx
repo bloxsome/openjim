@@ -18,15 +18,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { theme } from '@/lib/theme';
 
-const { color, radius, space, font } = theme;
-
-/** A light wash of a theme color for banners and badges; falls back to the surface color if the color is not #rrggbb. */
-export function tint(hex: string, alpha = '1f'): string {
-  return /^#[0-9a-f]{6}$/i.test(hex) ? `${hex}${alpha}` : color.surface;
-}
+const { color, radius, space, font, elevation } = theme;
 
 type Tone = 'neutral' | 'brand' | 'success' | 'danger';
-const toneColor: Record<Tone, string> = { neutral: color.textMuted, brand: color.brand, success: color.success, danger: color.danger };
+/** A tone as text or an outline, and as the wash behind it. */
+const toneColor: Record<Tone, string> = { neutral: color.borderStrong, brand: color.brandInk, success: color.success, danger: color.danger };
+const toneWash: Record<Tone, string> = { neutral: color.surfaceSunken, brand: color.brandSoft, success: color.successSoft, danger: color.dangerSoft };
 
 // Buttons ---------------------------------------------------------------------
 
@@ -78,7 +75,7 @@ export function Muted({ children, style }: { children: ReactNode; style?: StyleP
 
 export function Badge({ label, tone = 'neutral' }: { label: string; tone?: Tone }) {
   return (
-    <View style={[styles.badge, { backgroundColor: tint(toneColor[tone]), borderColor: toneColor[tone] }]}>
+    <View style={[styles.badge, { backgroundColor: toneWash[tone] }]}>
       <Text style={[styles.badgeText, { color: tone === 'neutral' ? color.text : toneColor[tone] }]}>{label}</Text>
     </View>
   );
@@ -89,7 +86,7 @@ export function Notice({ tone = 'neutral', title, children, action }: { tone?: T
   return (
     <View
       accessibilityRole={tone === 'danger' ? 'alert' : undefined}
-      style={[styles.notice, { borderColor: toneColor[tone], backgroundColor: tint(toneColor[tone], '14') }]}
+      style={[styles.notice, { borderColor: toneColor[tone], backgroundColor: toneWash[tone] }]}
     >
       {title ? <Text style={[styles.noticeTitle, tone !== 'neutral' && { color: toneColor[tone] }]}>{title}</Text> : null}
       {children ? <Text style={styles.noticeText}>{children}</Text> : null}
@@ -111,7 +108,7 @@ export function ErrorNotice({ error, action }: { error: { message: string } | nu
 export function Loading({ label = 'Loading…' }: { label?: string }) {
   return (
     <View style={styles.center} accessibilityRole="progressbar" accessibilityLabel={label}>
-      <ActivityIndicator color={color.brand} />
+      <ActivityIndicator color={color.brandInk} />
       <Text style={styles.muted}>{label}</Text>
     </View>
   );
@@ -151,7 +148,7 @@ export function Screen({ children, refreshing = false, onRefresh, footer }: Scre
       <ScrollView
         contentContainerStyle={styles.screenContent}
         keyboardShouldPersistTaps="handled"
-        refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.brand} colors={[color.brand]} /> : undefined}
+        refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.brandInk} colors={[color.brandInk]} /> : undefined}
       >
         <View style={styles.column}>{children}</View>
       </ScrollView>
@@ -214,7 +211,7 @@ export function Choice({ label, detail, selected, onPress, disabled }: { label: 
 }
 
 // The web build colors the thumb of a switch that is on separately, in teal unless told otherwise.
-const webSwitch = Platform.OS === 'web' ? { activeThumbColor: color.surface } : {};
+const webSwitch = Platform.OS === 'web' ? { activeThumbColor: color.brandText } : {};
 
 /** An on/off setting with its label. */
 export function SwitchRow({ label, hint, value, onChange, disabled }: { label: string; hint?: string; value: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
@@ -230,8 +227,8 @@ export function SwitchRow({ label, hint, value, onChange, disabled }: { label: s
         value={value}
         onValueChange={onChange}
         disabled={disabled}
-        thumbColor={color.surface}
-        trackColor={{ true: color.brand, false: color.textMuted }}
+        thumbColor={value ? color.brandText : color.surface}
+        trackColor={{ true: color.brand, false: color.borderStrong }}
         {...webSwitch}
       />
     </View>
@@ -241,7 +238,7 @@ export function SwitchRow({ label, hint, value, onChange, disabled }: { label: s
 const styles = StyleSheet.create({
   button: {
     minHeight: 48,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     paddingHorizontal: space.lg,
     paddingVertical: space.md,
     alignItems: 'center',
@@ -249,27 +246,28 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'transparent',
   },
-  buttonText: { fontSize: font.size.md, fontWeight: '600', textAlign: 'center' },
+  buttonText: { fontSize: font.size.md, fontWeight: font.weight.semibold, textAlign: 'center' },
   off: { opacity: 0.5 },
   pressed: { opacity: 0.75 },
   card: {
     backgroundColor: color.surface,
     borderColor: color.border,
     borderWidth: 1,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     padding: space.lg,
     gap: space.sm,
+    boxShadow: elevation.sm,
   },
-  section: { fontSize: font.size.lg, fontWeight: '700', color: color.text, marginTop: space.lg },
-  muted: { fontSize: font.size.sm, color: color.textMuted, lineHeight: 18 },
-  badge: { alignSelf: 'flex-start', borderWidth: 1, borderRadius: radius.lg, paddingHorizontal: space.sm, paddingVertical: 2 },
-  badgeText: { fontSize: font.size.sm, fontWeight: '600' },
+  section: { fontSize: font.size.lg, fontWeight: font.weight.bold, color: color.text, marginTop: space.lg },
+  muted: { fontSize: font.size.sm, color: color.textMuted, lineHeight: font.lineHeight.sm },
+  badge: { alignSelf: 'flex-start', borderRadius: radius.full, paddingHorizontal: space.sm, paddingVertical: 2 },
+  badgeText: { fontSize: font.size.xs, lineHeight: font.lineHeight.xs, fontWeight: font.weight.semibold },
   notice: { borderWidth: 1, borderRadius: radius.md, padding: space.md, gap: space.sm },
-  noticeTitle: { fontSize: font.size.md, fontWeight: '700', color: color.text },
-  noticeText: { fontSize: font.size.md, color: color.text, lineHeight: 21 },
+  noticeTitle: { fontSize: font.size.md, fontWeight: font.weight.bold, color: color.text },
+  noticeText: { fontSize: font.size.md, color: color.text, lineHeight: font.lineHeight.md },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.sm, padding: space.xxl, backgroundColor: color.background },
   empty: { alignItems: 'center', paddingVertical: space.xxl, paddingHorizontal: space.lg, gap: space.xs },
-  emptyTitle: { fontSize: font.size.md, fontWeight: '600', color: color.text, textAlign: 'center' },
+  emptyTitle: { fontSize: font.size.md, fontWeight: font.weight.semibold, color: color.text, textAlign: 'center' },
   emptyText: { textAlign: 'center' },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md, paddingVertical: space.xs },
   rowValue: { fontSize: font.size.md, color: color.text, flexShrink: 1, textAlign: 'right' },
@@ -278,15 +276,15 @@ const styles = StyleSheet.create({
   column: { width: '100%', maxWidth: 640, alignSelf: 'center', gap: space.md },
   middle: { justifyContent: 'center' },
   centered: { width: '100%', maxWidth: 480, alignSelf: 'center', padding: space.xl, gap: space.lg },
-  centeredTitle: { fontSize: font.size.xl, fontWeight: '700', color: color.text },
+  centeredTitle: { fontSize: font.size.xl, fontWeight: font.weight.bold, color: color.text },
   field: { gap: space.xs },
-  label: { fontSize: font.size.sm, fontWeight: '600', color: color.text },
+  label: { fontSize: font.size.sm, fontWeight: font.weight.semibold, color: color.text },
   input: {
     minHeight: 48,
     backgroundColor: color.surface,
-    borderColor: color.border,
+    borderColor: color.borderStrong,
     borderWidth: 1,
-    borderRadius: radius.sm,
+    borderRadius: radius.md,
     paddingHorizontal: space.md,
     paddingVertical: space.md,
     fontSize: font.size.md,
@@ -299,19 +297,19 @@ const styles = StyleSheet.create({
     gap: space.md,
     borderWidth: 1,
     borderColor: color.border,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     backgroundColor: color.surface,
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
   },
-  choiceSelected: { borderColor: color.brand },
+  choiceSelected: { borderColor: color.brandInk },
   choiceText: { flex: 1 },
-  choiceLabel: { fontSize: font.size.md, color: color.text, fontWeight: '500' },
+  choiceLabel: { fontSize: font.size.md, color: color.text, fontWeight: font.weight.medium },
   switchRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space.md },
-  switchLabel: { fontSize: font.size.md, color: color.text, lineHeight: 21 },
-  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: color.border, alignItems: 'center', justifyContent: 'center' },
-  radioSelected: { borderColor: color.brand },
-  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.brand },
+  switchLabel: { fontSize: font.size.md, color: color.text, lineHeight: font.lineHeight.md },
+  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: color.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  radioSelected: { borderColor: color.brandInk },
+  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.brandInk },
 });
 
 const buttonStyles = StyleSheet.create({
@@ -324,5 +322,5 @@ const buttonText = StyleSheet.create({
   primary: { color: color.brandText },
   secondary: { color: color.text },
   danger: { color: color.danger },
-  link: { color: color.brand },
+  link: { color: color.brandInk },
 });

@@ -190,7 +190,7 @@ function BigButton({ quiet = false, ...props }: { quiet?: boolean } & ButtonHTML
     <button
       type="button"
       {...props}
-      className={`min-h-16 rounded-xl px-6 py-4 text-xl font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50 ${
+      className={`min-h-16 rounded-xl px-6 py-4 text-xl font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-50 ${
         quiet ? 'border-2 border-border bg-surface' : 'bg-brand text-brand-text'
       }`}
     />
@@ -198,7 +198,7 @@ function BigButton({ quiet = false, ...props }: { quiet?: boolean } & ButtonHTML
 }
 
 function Message({ title, tone, children, onClose }: { title: string; tone?: 'good' | 'bad'; children?: ReactNode; onClose?: () => void }) {
-  const colors = { good: 'bg-green-800 text-white', bad: 'bg-amber-100 text-amber-950' };
+  const colors = { good: 'bg-success text-surface', bad: 'bg-warning-soft text-warning' };
   return (
     <div className={`flex min-h-80 flex-1 flex-col items-center justify-center gap-6 px-6 py-10 text-center ${tone ? colors[tone] : ''}`}>
       <div role="status" className="space-y-4">
@@ -221,7 +221,7 @@ function Idle({ status, active, onRead, onLookup }: { status: KioskStatus; activ
         facing="user"
         active={active}
         onRead={onRead}
-        frame="mx-auto aspect-square w-full max-w-md rounded-2xl border-4 border-brand bg-surface lg:max-w-xl"
+        frame="mx-auto aspect-square w-full max-w-md rounded-2xl border-4 border-brand-ink bg-surface lg:max-w-xl"
       />
       <div className="mx-auto w-full max-w-xl space-y-6 text-center lg:text-left">
         <h1 className="text-4xl font-bold sm:text-5xl">Scan to check in</h1>
@@ -249,7 +249,7 @@ function Idle({ status, active, onRead, onLookup }: { status: KioskStatus; activ
   );
 }
 
-const bigInput = 'mt-2 block w-full rounded-xl border-2 border-border bg-surface px-4 py-4 text-2xl outline-none focus:border-brand';
+const bigInput = 'mt-2 block w-full rounded-xl border-2 border-border bg-surface px-4 py-4 text-2xl outline-none focus:border-brand-ink';
 
 function Lookup({ onFind, onCancel }: { onFind: (name: string, phoneDigits: string) => void; onCancel: () => void }) {
   return (

@@ -28,7 +28,7 @@ export default function SalePage() {
   return (
     <>
       <p className="mb-2 text-sm">
-        <Link href="/shop" className="text-brand underline">
+        <Link href="/shop" className="text-brand-ink underline">
           ← Sales
         </Link>
       </p>
@@ -69,7 +69,7 @@ export default function SalePage() {
               [
                 'Sold to',
                 s.person && can('people.read') ? (
-                  <Link key="p" href={`/people/${s.person.id}`} className="text-brand underline">
+                  <Link key="p" href={`/people/${s.person.id}`} className="text-brand-ink underline">
                     {s.person.name}
                   </Link>
                 ) : (
@@ -85,7 +85,7 @@ export default function SalePage() {
                 ? ([
                     [
                       'Invoice',
-                      <Link key="i" href={`/billing/${s.invoiceId}`} className="text-brand underline">
+                      <Link key="i" href={`/billing/${s.invoiceId}`} className="text-brand-ink underline">
                         Open the invoice
                       </Link>,
                     ],

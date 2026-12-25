@@ -118,7 +118,7 @@ function Sales({ location, date }: { location: Location; date: string }) {
             <tr key={sale.id}>
               <Td className="whitespace-nowrap">{formatTime(sale.createdAt, location.timezone)}</Td>
               <Td>
-                <Link href={`/shop/sales/${sale.id}`} className="font-medium text-brand underline">
+                <Link href={`/shop/sales/${sale.id}`} className="font-medium text-brand-ink underline">
                   {sale.description}
                 </Link>
               </Td>

@@ -17,7 +17,7 @@ export function ForgotPassword() {
             It works once, for one hour. Nothing after a few minutes? Look in your spam folder. If it is not there either, ask your gym: this OpenJim server
             may not be set up to send email.
           </p>
-          <button type="button" onClick={() => setSentTo(undefined)} className="text-brand underline">
+          <button type="button" onClick={() => setSentTo(undefined)} className="text-brand-ink underline">
             Use another email address
           </button>
         </div>

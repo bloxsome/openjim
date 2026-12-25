@@ -94,7 +94,7 @@ export default function StocktakePage() {
   return (
     <>
       <p className="mb-2 text-sm">
-        <Link href="/shop/stocktakes" className="text-brand underline">
+        <Link href="/shop/stocktakes" className="text-brand-ink underline">
           ← Stocktakes
         </Link>
       </p>
@@ -201,7 +201,7 @@ function CountBox({ name, counted, onWrite }: { name: string; counted: number | 
         defaultValue={counted}
         onBlur={(event) => void save(event.target.value)}
         onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
-        className="w-24 rounded-md border border-border bg-surface px-3 py-1.5 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/30"
+        className="w-24 rounded-md border border-border bg-surface px-3 py-1.5 text-base outline-none focus:border-brand-ink focus:ring-2 focus:ring-brand-ink/30"
       />
       {error && (
         <span role="alert" className="block text-xs text-danger">

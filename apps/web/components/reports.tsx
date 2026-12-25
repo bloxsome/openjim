@@ -8,7 +8,7 @@ import { useLoad } from '@/lib/hooks';
 import { Button, Card, Form, LoadError, Loading, Modal, Select, Table, Td, Th } from '@/app/ui';
 import { TimeChart } from './time-chart';
 
-const TONES = { good: 'text-green-800', bad: 'text-danger', neutral: 'text-muted' };
+const TONES = { good: 'text-success', bad: 'text-danger', neutral: 'text-muted' };
 
 /** One figure, how it moved since the period before, and what it means. */
 export function FigureTile({ tile, href, explain = true }: { tile: Tile; href?: string; explain?: boolean }) {
@@ -67,7 +67,7 @@ function ReportTable({ section, bar, currency }: { section: Section; bar?: strin
     const text = formatValue(row[c.key], c.unit, currency);
     if (c.key === 'name' && row.personId) {
       return (
-        <Link href={`/people/${row.personId}`} className="font-medium text-brand underline">
+        <Link href={`/people/${row.personId}`} className="font-medium text-brand-ink underline">
           {text}
         </Link>
       );
@@ -173,7 +173,7 @@ export function ReportSection({ section, bucket, currency, csv }: { section: Sec
       title={section.title}
       actions={
         section.rows.length > 0 && (
-          <a href={csv} download className="text-sm text-brand underline" aria-label={`Download CSV: ${section.title}`}>
+          <a href={csv} download className="text-sm text-brand-ink underline" aria-label={`Download CSV: ${section.title}`}>
             Download CSV
           </a>
         )
