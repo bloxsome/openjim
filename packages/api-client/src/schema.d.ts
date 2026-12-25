@@ -10265,7 +10265,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Change the payment method a subscription is charged to */
+        /**
+         * Change the payment method a subscription is charged to
+         * @description An overdue invoice is charged to it at once. If that fails, the retry schedule goes on from where it was.
+         */
         put: {
             parameters: {
                 query?: never;
@@ -10422,7 +10425,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Change the payment method my membership is charged to */
+        /**
+         * Change the payment method my membership is charged to
+         * @description An overdue invoice is charged to it at once. If that fails, the retry schedule goes on from where it was. While one is overdue, this can be done five times a day.
+         */
         put: {
             parameters: {
                 query?: never;
@@ -10538,6 +10544,20 @@ export interface paths {
                 };
                 /** @description Default Response */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };

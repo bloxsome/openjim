@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, lte, ne } from 'drizzle-orm';
 import { invoices, membershipHolds, plans, subscriptions } from '../db/schema.js';
-import { collect, methodToCharge, startAttempt, type Attempt } from '../modules/billing/charging.js';
+import { collect, isSettling, methodToCharge, startAttempt, type Attempt } from '../modules/billing/charging.js';
 import { cancelHeldBookings, holdsDue, passHold } from '../modules/billing/holds.service.js';
 import type { BillingDeps } from '../modules/billing/provider.js';
 import { reconcile } from '../modules/billing/reconcile.js';
@@ -39,6 +39,8 @@ async function retry(deps: BillingDeps, orgId: string, invoiceId: string, now: D
       await tx.update(invoices).set({ nextAttemptAt: null }).where(eq(invoices.id, invoice.id));
       return undefined;
     }
+    // A payment method that was changed meanwhile was charged at once, and that money may be on its way.
+    if (await isSettling(tx, invoice.id)) return undefined;
     return startAttempt(tx, invoice, methodId, true);
   });
   if (attempt) await collect(deps, attempt, now);

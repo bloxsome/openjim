@@ -1,6 +1,6 @@
 import type { api } from '@openjim/contracts';
 import type { ChargeResult, DeclineReason } from '@openjim/provider-kit';
-import { and, asc, eq, isNotNull } from 'drizzle-orm';
+import { and, asc, count, eq, gt } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
 import { invoices, payments, people, plans, subscriptions } from '../../db/schema.js';
@@ -8,7 +8,7 @@ import { badRequest, conflict, HttpError, notFound } from '../../lib/errors.js';
 import { addDays, localDate, zonedTimeToUtc } from '../../lib/time.js';
 import { usableMethod } from '../families/relations.js';
 import { orgTimezone } from '../timezone.js';
-import { collect, DECLINE_MESSAGES, interruptedAttempt, methodToCharge, startAttempt, type Attempt } from './charging.js';
+import { collect, DECLINE_MESSAGES, interruptedAttempt, isSettling, methodToCharge, startAttempt, type Attempt } from './charging.js';
 import { createInvoice, findTaxRate, priced, type Sale } from './invoices.js';
 import { addLocalDays } from './periods.js';
 import { providerUnavailable, type BillingDeps } from './provider.js';
@@ -208,6 +208,19 @@ export async function markInvoicePaid(deps: BillingDeps, orgId: string, invoiceI
   });
 }
 
+/** How many cards a member can try on an overdue membership in a day without staff. */
+const MEMBER_CARDS_PER_DAY = 5;
+
+/** Every change of the method of an overdue membership charges it at once. The membership must be locked. */
+export async function assertFewCardsTried(tx: Tx, subscriptionId: string, now: Date): Promise<void> {
+  const [recent] = await tx
+    .select({ n: count() })
+    .from(payments)
+    .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
+    .where(and(eq(invoices.subscriptionId, subscriptionId), eq(payments.methodChangedBy, 'member'), gt(payments.createdAt, new Date(now.getTime() - 86_400_000))));
+  if (recent!.n >= MEMBER_CARDS_PER_DAY) throw new HttpError(429, 'rate_limited', 'That was a lot of payment methods for one day. Try again tomorrow or ask the gym');
+}
+
 /**
  * Charge an open invoice now with the payment method of its subscription or appointment. Counts as
  * an attempt, so a failure moves the invoice along the retry schedule.
@@ -215,8 +228,11 @@ export async function markInvoicePaid(deps: BillingDeps, orgId: string, invoiceI
  * When an earlier charge was interrupted, its outcome is learned first, from
  * the method it was made with. Only once that is known to have failed is the
  * method the subscription has now charged; before that, both might go through.
+ *
+ * With `methodChangedBy` the method has just been changed, and a failure of it
+ * leaves the retry schedule alone.
  */
-export async function retryInvoice(deps: BillingDeps, orgId: string, invoiceId: string, now: Date): Promise<ChargeResult> {
+export async function retryInvoice(deps: BillingDeps, orgId: string, invoiceId: string, now: Date, methodChangedBy?: 'member' | 'staff'): Promise<ChargeResult> {
   const { attempt, replay } = await deps.db.withOrg(orgId, async (tx) => {
     const locked = await lockInvoice(tx, invoiceId);
     if (!locked) throw notFound('Invoice not found');
@@ -224,17 +240,16 @@ export async function retryInvoice(deps: BillingDeps, orgId: string, invoiceId: 
     if (invoice.status !== 'open') throw conflict(`This invoice is ${invoice.status}`);
     const methodId = await methodToCharge(tx, invoice, sub);
     if (!methodId) throw conflict('This invoice has no payment method to charge; mark it paid instead');
-    const [settling] = await tx
-      .select({ id: payments.id })
-      .from(payments)
-      .where(and(eq(payments.invoiceId, invoice.id), eq(payments.status, 'pending'), isNotNull(payments.providerPaymentId)));
-    if (settling) throw conflict('A payment for this invoice is still being processed');
+    if (await isSettling(tx, invoice.id)) throw conflict('A payment for this invoice is still being processed');
     const interrupted = await interruptedAttempt(tx, invoice);
-    return interrupted ? { attempt: interrupted, replay: true } : { attempt: await startAttempt(tx, invoice, methodId, true), replay: false };
+    if (interrupted) return { attempt: interrupted, replay: true };
+    // Checked again here: requests sent at once have all passed the check before the method was changed.
+    if (sub && methodChangedBy === 'member') await assertFewCardsTried(tx, sub.id, now);
+    return { attempt: await startAttempt(tx, invoice, methodId, true, methodChangedBy), replay: false };
   });
   const result = await collect(deps, attempt, now);
   if (!result) throw providerUnavailable();
   if (!replay || result.status !== 'failed') return result;
   const [after] = await deps.db.withOrg(orgId, (tx) => tx.select({ status: invoices.status }).from(invoices).where(eq(invoices.id, invoiceId)));
-  return after?.status === 'open' ? retryInvoice(deps, orgId, invoiceId, now) : result;
+  return after?.status === 'open' ? retryInvoice(deps, orgId, invoiceId, now, methodChangedBy) : result;
 }

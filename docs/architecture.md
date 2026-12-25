@@ -240,7 +240,7 @@ interface ProviderCapabilities {
 1. A job every 15 minutes selects the subscriptions whose period has ended. Periods end by the calendar of the gym's time zone.
 2. For each, it advances the period and writes an invoice from the plan, at the price agreed at the sale and today's tax, in one transaction.
 3. It then charges through the provider with an idempotency key.
-4. On failure it tries again after 3, 5 and 7 days, tells whoever pays, and ends the membership when the last try fails. Every step emits an event.
+4. On failure it tries again after 3, 5 and 7 days, and at once when the card is changed. It tells whoever pays, and ends the membership when the last try fails. Every step emits an event.
 5. Each cycle also grants plan credits. Holds have a job of their own.
 6. What the member bought at the till on their account is charged at the same time, with the membership's payment method. These stay invoices of their own rather than lines of the renewal: they are written when the goods leave, and a purchase that cannot be collected must not cost anyone their membership.
 
