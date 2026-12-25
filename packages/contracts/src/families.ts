@@ -1,6 +1,6 @@
 import { z } from 'zod';
+import { id } from './primitives.js';
 
-const id = z.uuid();
 const name = z.string().trim().min(1).max(80);
 
 /** A guardian acts for the children of the family. An adult has no rights over anyone. A child has no account. */

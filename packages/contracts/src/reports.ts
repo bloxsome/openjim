@@ -1,3 +1,5 @@
+import { keysOf } from './keys.js';
+
 /**
  * Every figure in the reports, defined once. The server takes the label, unit
  * and definition of each tile and column from here, and with them the web app,
@@ -258,7 +260,7 @@ export const REPORTS = {
 } as const;
 
 export type ReportKey = keyof typeof REPORTS;
-export const REPORT_KEYS = Object.keys(REPORTS) as [ReportKey, ...ReportKey[]];
+export const REPORT_KEYS = keysOf(REPORTS);
 
 export const REPORT_PERIODS = {
   last_7_days: 'Last 7 days',
@@ -284,4 +286,4 @@ export const CANCEL_REASONS = {
 } as const;
 
 export type CancelReason = keyof typeof CANCEL_REASONS;
-export const CANCEL_REASON_KEYS = Object.keys(CANCEL_REASONS) as [CancelReason, ...CancelReason[]];
+export const CANCEL_REASON_KEYS = keysOf(CANCEL_REASONS);
