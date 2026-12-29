@@ -62,7 +62,7 @@ The browser tests need Chromium once: `pnpm --filter @openjim/e2e exec playwrigh
 - A change and the events about it are written in one transaction.
 - Subscribers and jobs must survive running twice, late, and at the same time. One gym or person that fails must not hold up the others.
 - A request that creates money, bookings or messages carries a `requestId` made by the client, and sending it again changes nothing. With other content it is refused with `alreadySent()`. Compare what was asked for: the columns that never change afterwards, or where there are none, a `request_hash` (`apps/server/src/lib/requests.ts`).
-- Locks are taken in one order: a family before its people, and people before their memberships; people before the conversation with them; a recurring class before its dates, and a class before its coaches and the memberships of the people in it. Several memberships are locked in the order of their ids, and several classes by when they start.
+- Locks are taken in one order: a family before its people, and people before their memberships; people before the conversation with them, and whoever it is assigned to before both; the phones of an account before its messages; a recurring class before its dates, and a class before its coaches and the memberships of the people in it. Several memberships are locked in the order of their ids, and several classes by when they start.
 - Money is an integer in the currency's minor unit, whose decimals are those of `currencyDigits` in `packages/contracts/src/money.ts`; do not ask `Intl`.
 - Times are `timestamptz`. People see them in the location's time zone, also on the days clocks change.
 

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { addMemberWithAccount, addStaff, harnessForFile, registerOwner, unique, type Actor } from '../../test/harness.js';
+import { addMemberWithAccount, addStaff, harnessForFile, registerOwner, unique, whileLocked, type Actor } from '../../test/harness.js';
 import { membershipKit } from '../../test/memberships.js';
 
 /** What becomes of conversations and phones when someone deletes their account. The rest is in account-deletion.test.ts. */
@@ -194,6 +194,23 @@ describe('deleting an account', () => {
     expect(h.push.sent.filter((s) => [token, others].includes(s.input.token))).toEqual([]);
     expect(await tablesWith(token)).toEqual([]);
     expect(await rows('select 1 from push_preferences where user_id = $1', mia.userId)).toEqual([]);
+  });
+
+  it('waits for a notification that is being sent, which does not wait for it', async () => {
+    const g = await gym();
+    const mia = await member(g);
+    await register(mia);
+    await h.db.withOrg(g.orgId, (tx) =>
+      h.messenger.push.notify(tx, g.orgId, { to: { personId: mia.personId }, kind: 'bookings', title: 'Hello', body: 'x', opens: { as: 'member', to: 'bookings' }, key: 'a' }),
+    );
+    await whileLocked(
+      h,
+      (c) => c.query('select 1 from push_devices where user_id = $1 for key share', [mia.userId]),
+      () => deleted(mia),
+      (c) => c.query("update messages set status = 'sent' where user_id = $1", [mia.userId]),
+    );
+    expect(await rows('select 1 from push_devices where user_id = $1', mia.userId)).toEqual([]);
+    expect(await rows("select 1 from messages where user_id = $1 and recipient <> ''", mia.userId)).toEqual([]);
   });
 
   it('of someone on the staff leaves their answers to members, without saying whose they are', async () => {

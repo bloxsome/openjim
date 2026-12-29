@@ -6,6 +6,7 @@ import type { Db, Tx } from '../../db/client.js';
 import { messages, orgMembers, people, pushDevices, pushPreferences, pushReceipts, sessions, users } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
 import { guardiansOf, isGuardianOf, nameOf } from '../families/relations.js';
+import { isRead } from '../inbox/conversations.js';
 import { afterQuietHours } from './address.js';
 import { NOTIFICATIONS } from './catalogue.js';
 import type { MessageContent, MessageRow, Outgoing } from './messenger.js';
@@ -45,6 +46,7 @@ export const PUSH_SKIP = {
   noProvider: 'This server no longer sends notifications',
   gone: 'No longer belongs to the gym, or to the child it is about',
   late: 'It would have come too late',
+  read: 'Nothing was left to read there',
 } as const;
 
 export const PUSH_RECIPIENT = 'OpenJim app';
@@ -265,6 +267,7 @@ export function createPusher(deps: PusherDeps) {
     if (!service) return skip(PUSH_SKIP.noProvider);
     if ((m.relevantUntil && m.relevantUntil <= now) || now.getTime() - m.sendAfter.getTime() > OLD_NEWS_MS) return skip(PUSH_SKIP.late);
     if (!(await stillTheirs(m))) return skip(PUSH_SKIP.gone);
+    if (await isRead(db.system, m.orgId!, m.idempotencyKey)) return skip(PUSH_SKIP.read);
     if (!(await wants(db.system, m.orgId!, m.userId!, m.pushKind!))) return skip(PUSH_SKIP.off);
     if (!m.urgent) {
       const org = await orgContext(db.system, m.orgId!);
@@ -391,12 +394,13 @@ export function createPusher(deps: PusherDeps) {
       const answer = answers.get(c.receiptId);
       if (!answer && c.checks < CHECK_MINUTES.length) continue;
       if (answer?.status === 'rejected' && operatorsBusiness(answer)) log.error({ messageId: c.messageId, provider: service.id, reason: answer.reason }, answer.message);
+      // By itself, and then the receipt before the message: whoever signs out or deletes their account locks them in this order.
+      if (answer?.status === 'rejected' && answer.reason === 'device_gone' && c.deviceId) await forget(db.system, c.deviceId, c.sentAt);
       await db.system.transaction(async (tx) => {
-        const [m] = await tx.select().from(messages).where(eq(messages.id, c.messageId)).for('update');
         const [mine] = await tx.delete(pushReceipts).where(and(eq(pushReceipts.service, service.id), eq(pushReceipts.receiptId, c.receiptId))).returning();
-        if (!m || !mine || !answer) return;
-        if (answer.status === 'rejected' && answer.reason === 'device_gone' && mine.deviceId) await forget(tx, mine.deviceId, mine.sentAt);
-        if (m.status !== 'sent') return;
+        if (!mine || !answer) return;
+        const [m] = await tx.select().from(messages).where(eq(messages.id, c.messageId)).for('update');
+        if (m?.status !== 'sent') return;
         const base = { messageId: m.id, personId: m.personId, channel: m.channel };
         if (answer.status === 'delivered') {
           await tx.update(messages).set({ status: 'delivered', finishedAt: now }).where(eq(messages.id, m.id));

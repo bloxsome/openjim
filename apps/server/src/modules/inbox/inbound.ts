@@ -1,5 +1,5 @@
 import type { InboundEmail, InboundEmailText, InboundSms } from '@openjim/provider-kit';
-import { and, desc, eq, gt, isNotNull, isNull, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, notInArray, or, sql } from 'drizzle-orm';
 import type { Db, Tx } from '../../db/client.js';
 import { conversationMessages, conversationNumbers, conversations, messages, orgs } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
@@ -106,12 +106,14 @@ export async function takeText(tx: Tx, orgId: string, text: InboundSms, countryC
   if (text.keyword && ONLY_A_KEYWORD.test(body)) {
     // Not a conversation: a campaign can bring in hundreds of these. In one that there is, staff should see why texts stopped.
     await lockNumber(tx, orgId, text.from);
-    const [person] = await ownersOf(tx, orgId, text.from, countryCode);
+    const writer = await whoWrites(tx, orgId, text.from, countryCode);
+    const those = writer ? [writer] : (await ownersOf(tx, orgId, text.from, countryCode)).map((o) => o.id);
     const [there] = await tx
       .select()
       .from(conversations)
-      .where(and(eq(conversations.orgId, orgId), sql`(${conversations.phone} = ${text.from} or ${conversations.personId} = ${person?.id ?? null})`))
-      .orderBy(desc(conversations.lastMessageAt))
+      .where(and(eq(conversations.orgId, orgId), or(eq(conversations.phone, text.from), inArray(conversations.personId, those))))
+      // One that staff have only opened has no message yet.
+      .orderBy(sql`${conversations.lastMessageAt} desc nulls last`)
       .limit(1);
     if (!there) return received(tx, orgId, undefined, entry, text.from, false);
     // They may be deleting their account just now.

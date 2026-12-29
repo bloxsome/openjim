@@ -9,8 +9,8 @@ it('has a place for everything a notification can open', () => {
     Object.entries(all).map(([to, { id }]) => placeOf(readLink({ for: ID, org: ID, as, to, ...(id ? { id: ID } : {}) })!)),
   );
   expect(places).toEqual([
-    { tab: '/bookings' },
-    { tab: '/bookings', screen: `/class/${ID}` },
+    { tab: '/schedule?view=bookings' },
+    { tab: '/schedule?view=bookings', screen: `/class/${ID}` },
     { tab: '/membership' },
     { tab: '/profile', screen: `/document/${ID}` },
     { tab: '/profile', screen: '/messages' },

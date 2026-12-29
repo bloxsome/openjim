@@ -247,8 +247,12 @@ export async function emailSubject(tx: Tx, c: ConversationRow, gymName: string):
     .limit(1);
   if (!last?.subject) return `A message from ${gymName}`;
   // It may be the sender's own, who has no business with merge fields.
-  const subject = last.subject.replace(/\{\{|\}\}/g, '');
-  return (/^re:/i.test(subject) ? subject : `Re: ${subject}`).slice(0, 250).toWellFormed();
+  let subject = last.subject.replace(/\{\{|\}\}/g, '').trim();
+  const [person] = c.personId ? await tx.select({ firstName: people.firstName }).from(people).where(eq(people.id, c.personId)) : [];
+  // What goes to a guardian gets the child's name in front each time it is sent, and email programs add their "Re:".
+  const added = ['re:', ...(person?.firstName ? [`${person.firstName.toLowerCase()}:`] : [])];
+  for (let found; (found = added.find((a) => subject.toLowerCase().startsWith(a))); ) subject = subject.slice(found.length).trim();
+  return subject ? `Re: ${subject}`.slice(0, 250).toWellFormed() : `A message from ${gymName}`;
 }
 
 export async function readConversation(tx: Tx, messenger: Messenger, c: ConversationRow, opts: { withLog: boolean }): Promise<z.infer<typeof api.Conversation>> {

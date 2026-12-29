@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { ClassHeader } from '@/components/ClassHeader';
 import { availabilityLabel, myStateLabel } from '@/components/ClassState';
+import { NotificationOffer } from '@/components/NotificationOffer';
 import { WorkoutParts } from '@/components/WorkoutParts';
 import { Badge, Button, Capacity, Card, Empty, ErrorNotice, Loading, Muted, Notice, Row, Screen, SectionTitle } from '@/components/ui';
 import { toApiError, unwrap, type MyCheckinSettings, type MyReservation, type Ok } from '@/lib/api';
@@ -110,6 +111,11 @@ export default function ClassScreen() {
       {shownBelow ? null : <ErrorNotice error={error} action={errorAction} />}
 
       <NextStep session={session} rules={rules} reservation={reservation} now={now} busy={busy} act={act} />
+      {reservation && now < new Date(session.startsAt).getTime() ? (
+        <NotificationOffer title="Do not miss a change">
+          Your phone can remind you the day before, and tell you at once when a class is moved or canceled or a place opens up.
+        </NotificationOffer>
+      ) : null}
 
       {workout.data?.workout ? (
         <>

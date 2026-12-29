@@ -1,5 +1,6 @@
-import { PASSWORD, type Gym } from '../support/gym.ts';
-import { openPhone, type Phone } from '../support/phone.ts';
+import { ok, PASSWORD, unique, type Gym } from '../support/gym.ts';
+import { Handset } from '../support/handset.ts';
+import { openPhone, Phone } from '../support/phone.ts';
 import { apiPath, expect, test } from '../support/test.ts';
 
 const kept = (phone: Phone) => phone.page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('openjim.')));
@@ -45,6 +46,28 @@ test('a member deletes their account, and the phone forgets them', async ({ open
   await phone.button('Go to sign in').click();
   await phone.signIn(mia.email);
   await expect(phone.page.getByRole('alert').filter({ visible: true })).toBeVisible();
+});
+
+test('deleting an account ends the notifications on the phone, and leaves nothing about them there', async ({ open, gym }) => {
+  await gym.addLocation();
+  const mia = await gym.addMember('Mia', 'Member');
+  const page = await open(mia);
+  const handset = await Handset.in(page, unique('mia'));
+  const phone = new Phone(page);
+  await page.goto('/profile');
+  await phone.switch('Notifications on this phone').click();
+  await expect.poll(async () => (await ok(mia.api.GET('/v1/me/device'))).registered).toBe(true);
+  const link = { for: mia.userId, org: gym.id, as: 'member', to: 'bookings' };
+  expect(await handset.shows(link)).toBe(true);
+  expect(await kept(phone)).toContain(`openjim.notifications.${mia.userId}`);
+
+  await phone.button('Delete my account').click();
+  await phone.field('Password').fill(PASSWORD);
+  await phone.topButton('Delete my account').click();
+  await expect(phone.text('Your account is deleted')).toBeVisible();
+  await expect.poll(handset.silenced).toBe(1);
+  expect(await handset.shows(link)).toBe(false);
+  expect(await kept(phone)).toEqual([]);
 });
 
 test('a guardian is told what to do first', async ({ open, gym }) => {

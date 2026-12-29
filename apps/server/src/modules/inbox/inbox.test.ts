@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { FakeEmailProvider, type FakeReceivedEmail, type InboundSms, type MessagingWebhookRequest } from '@openjim/provider-kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addMemberWithAccount, addStaff, registerOwner, startHarness, unique, type Actor, type Harness } from '../../test/harness.js';
+import { addMemberWithAccount, addStaff, registerOwner, startHarness, unique, whileLocked, type Actor, type Harness } from '../../test/harness.js';
 import { replyAddress } from './inbound.js';
 import { withoutQuote } from './thread.js';
 
@@ -174,6 +174,26 @@ describe('texts', () => {
     expect(await refusal(reply(gym, after))).toEqual([409, 'This cannot be sent: Replied STOP']);
   });
 
+  it('that say only STOP show with the person staff linked the number to, not where nothing has been said yet', async () => {
+    const gym = await gymWith();
+    const [linked, profile] = [number(), number()];
+    const ann = await addPerson(gym, 'Ann', { phone: profile });
+    await text(gym, linked, 'My other phone');
+    await ok(call(gym, 'POST', `/conversations/${(await list(gym))[0]!.id}/link`, { personId: ann.id }));
+    await text(gym, linked, 'STOP', { keyword: 'stop' });
+    expect(bodies(await withPerson(gym, ann.id))).toEqual(['My other phone', 'STOP']);
+
+    // Two share this one, and staff have only looked at the conversation with the first.
+    const shared = number();
+    const [ben, eve] = [await addPerson(gym, 'Ben', { phone: shared }), await addPerson(gym, 'Eve', { phone: shared })];
+    await text(gym, shared, 'One of us');
+    await withPerson(gym, ben.id);
+    await text(gym, shared, 'STOP', { keyword: 'stop' });
+    expect(bodies(await withPerson(gym, ben.id))).toEqual([]);
+    expect(bodies(await withPerson(gym, eve.id))).toEqual([]);
+    expect(bodies(await read(gym, (await list(gym)).find((c) => c.phone === shared)!.id))).toEqual(['One of us', 'STOP']);
+  });
+
   it('to the server’s shared number go to the only gym that texted the person lately, and to nobody if there are two', async () => {
     const [one, two] = [await gymWith(), await gymWith()];
     const phone = number();
@@ -250,6 +270,22 @@ describe('a number nobody is known by', () => {
     const { id } = await ok(call(gym, 'POST', `/conversations/${(await list(gym))[0]!.id}/link`, { personId: ann.id, savePhone: true }));
     expect(await ok(call(gym, 'GET', `/people/${ann.id}`))).toMatchObject({ phone });
     expect(await refusal(call(gym, 'POST', `/conversations/${id}/unlink`, { phone }))).toEqual([409, 'The number is on the profile of Ann Lee. Change it there first.']);
+  });
+
+  it.each(['link', 'lead'])('goes through (%s) while whoever has the conversation is taken off the staff', async (how) => {
+    const gym = await gymWith();
+    const sam = await addStaff(h, gym, 'Front desk');
+    await text(gym, number(), 'Hello');
+    const { id } = (await list(gym))[0]!;
+    await ok(call(gym, 'PATCH', `/conversations/${id}`, { assignedTo: sam.userId }));
+    const body = how === 'link' ? { personId: (await addPerson(gym, 'Ann')).id } : { firstName: 'Ann', lastName: 'Lee' };
+    const into = await whileLocked(
+      h,
+      (c) => c.query('select 1 from org_members where org_id = $1 and user_id = $2 for update', [gym.orgId, sam.userId]),
+      () => ok(call(gym, 'POST', `/conversations/${id}/${how}`, body)),
+      (c) => c.query('delete from org_members where org_id = $1 and user_id = $2', [gym.orgId, sam.userId]),
+    );
+    expect(await read(gym, into.id)).toMatchObject({ assignedTo: null, person: { name: 'Ann Lee' } });
   });
 
   it('is not a child’s, whose messages go to a guardian', async () => {
@@ -551,6 +587,22 @@ describe('email', () => {
     expect((await read(gym, id)).thread.items.at(-1)).toMatchObject({ address: 'stranger@example.com', otherAddress: true });
   });
 
+  it('keeps its subject however often it goes back and forth about a child', async () => {
+    const gym = await gymWith();
+    const mia = await addMemberWithAccount(h, gym.orgId);
+    const { child } = await familyOf(gym, mia, 'Kim');
+    await ok(reply(gym, await withPerson(gym, child), { channel: 'email', subject: 'Shoes', body: 'Which size?' }));
+    for (let i = 0; i < 2; i++) {
+      await h.deliverMessages(gym.orgId);
+      const { subject } = h.email.sent.findLast((s) => s.input.to.address === mia.email)!.input;
+      expect(subject).toBe(i ? 'Kim: Re: Shoes' : 'Kim: Shoes');
+      await webhook('email/fake-email', h.email.signWebhook([email(replyTo(mia.email), { text: '36' }, { from: mia.email, subject: `RE: ${subject}` })]));
+      const c = await withPerson(gym, child);
+      expect(c.emailSubject).toBe('Re: Shoes');
+      await ok(reply(gym, c, { channel: 'email', body: 'Thanks' }));
+    }
+  });
+
   it('that a program wrote does not reopen anything, and one that cannot be read says why', async () => {
     const { gym, id, address } = await written();
     await webhook('email/fake-email', h.email.signWebhook([email(address, { text: 'I am away', automatic: true })]));
@@ -655,6 +707,26 @@ describe('email about new messages', () => {
     await ok(my(mia, 'POST', '/read', { upTo: (await ok(my(mia, 'GET'))).messages.at(-1).id }));
     expect(await answer('Three')).toBe(2);
   });
+
+  it('about a child goes to every guardian who can read it, and to none without an account', async () => {
+    const gym = await gymWith();
+    const [mia, pat] = [await addMemberWithAccount(h, gym.orgId), await addMemberWithAccount(h, gym.orgId)];
+    const first = await addPerson(gym, 'Ann', { email: `ann-${unique()}@example.com` });
+    const made = await ok(call(gym, 'POST', '/families', { personId: first.id, role: 'guardian', with: { newPerson: { firstName: 'Kim', lastName: 'Lee' }, role: 'child' } }));
+    for (const { personId } of [mia, pat]) await ok(call(gym, 'POST', `/families/${made.id}/members`, { personId, role: 'guardian' }));
+    const child = made.people.find((p: Json) => p.role === 'child').personId;
+    for (const who of [mia, pat]) await h.app.inject({ method: 'PUT', url: '/v1/me/device', headers: who.headers, payload: { service: 'fake-push', token: `FakePush[phone-${unique()}]`, platform: 'ios' } });
+    await ok(write(pat, 'Is Kim fine?', child));
+    for (const body of ['Yes', 'Very']) await ok(reply(gym, await withPerson(gym, child), { channel: 'app', body }));
+    await h.processEvents(gym.orgId);
+    const sent = await rows("select channel, person_id, about_person_id, body_text, push_link from messages where org_id = $1 and template_key like 'inbox.answer%'", [gym.orgId]);
+    expect(sent.map((m) => [m.channel, m.person_id]).toSorted()).toEqual(['email', 'push'].flatMap((channel) => [mia, pat].map((m) => [channel, m.personId])).toSorted());
+    for (const m of sent) {
+      expect(m.about_person_id).toBe(child);
+      if (m.channel === 'email') expect(m.body_text).toContain('/member/messages');
+      else expect(m.push_link).toMatchObject({ person: child });
+    }
+  });
 });
 
 describe('notifications about new messages', () => {
@@ -694,6 +766,35 @@ describe('notifications about new messages', () => {
     await ok(call(sam, 'PATCH', '/push-preferences', { inbox: false }));
     await next('Sam is off');
     expect((await pushes(gym)).slice(-2).map((p) => [p.user_id, p.status]).toSorted()).toEqual([[kim.userId, 'queued'], [sam.userId, 'skipped']].toSorted());
+  });
+
+  it('do not go out once it has been read, also when they waited for the morning', async () => {
+    const gym = await gymWith();
+    const mia = await addMemberWithAccount(h, gym.orgId);
+    for (const who of [gym, mia]) await phone(who);
+    const statuses = async () => {
+      await h.deliverMessages(gym.orgId);
+      return (await rows("select push_kind, status, detail from messages where org_id = $1 and channel = 'push' order by created_at", [gym.orgId])).map((m) => [m.push_kind, m.status, m.detail]);
+    };
+    const nothing = 'Nothing was left to read there';
+    const readByGym = async (c: Json) => ok(call(gym, 'POST', `/conversations/${c.id}/read`, { upTo: c.latestId }));
+    await ok(write(mia, 'Hi'));
+    await told(gym);
+    await readByGym(await withPerson(gym, mia.personId));
+    expect(await statuses()).toEqual([['inbox', 'skipped', nothing]]);
+
+    // Read, and then something new came, which has a notification of its own.
+    await ok(write(mia, 'Still there?'));
+    await told(gym);
+    await readByGym(await withPerson(gym, mia.personId));
+    await ok(write(mia, 'Hello?'));
+    await told(gym);
+    expect((await statuses()).slice(1)).toEqual([['inbox', 'skipped', nothing], ['inbox', 'sent', null]]);
+
+    await ok(reply(gym, await withPerson(gym, mia.personId), { channel: 'app', body: 'Yes' }));
+    await told(gym);
+    await ok(my(mia, 'POST', '/read', { upTo: (await ok(my(mia, 'GET'))).messages.at(-1).id }));
+    expect((await statuses()).at(-1)).toEqual(['messages', 'skipped', nothing]);
   });
 
   it('stop when very many people write at once', async () => {

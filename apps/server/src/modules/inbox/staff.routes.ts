@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { AppDeps } from '../../app.js';
 import type { OrgContext } from '../../auth.js';
 import type { Tx } from '../../db/client.js';
-import { conversationMessages, conversationNumbers, conversations, inboxNotices, orgMembers, people } from '../../db/schema.js';
+import { conversationMessages, conversationNumbers, conversations, inboxNotices, people } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
 import { badRequest, conflict, HttpError, notFound } from '../../lib/errors.js';
 import { isUniqueViolation } from '../../lib/pg.js';
@@ -17,7 +17,7 @@ import { toE164 } from '../messaging/address.js';
 import { COMMON_FIELDS } from '../messaging/catalogue.js';
 import { renderText } from '../messaging/render.js';
 import { checkContent } from '../messaging/templates.routes.js';
-import { addEntry, addSent, lockConversation, lockNumber, lockPerson, markRead, mergeInto, openConversation, splitNumber, tidy, type ConversationRow, type EntryRow } from './conversations.js';
+import { addEntry, addSent, holdStaff, lockConversation, lockNumber, lockPerson, markRead, mergeInto, openConversation, splitNumber, tidy, type ConversationRow, type EntryRow } from './conversations.js';
 import { countUnread, emailSubject, inboxStaff, listConversations, quietUntil, readConversation, readThread, replyChannels } from './thread.js';
 
 const OrgParams = z.object({ orgId: z.uuid() });
@@ -243,8 +243,7 @@ export const inboxRoutes =
         const ctx = await auth.orgContext(req, req.params.orgId, 'inbox.reply');
         const { status, assignedTo, unread } = req.body;
         await db.withOrg(ctx.orgId, async (tx) => {
-          // Before the conversation, as when they are taken off the staff.
-          if (assignedTo) await tx.select({ id: orgMembers.userId }).from(orgMembers).where(eq(orgMembers.userId, assignedTo)).for('key share');
+          if (assignedTo) await holdStaff(tx, ctx.orgId, assignedTo);
           const c = await lockConversation(tx, ctx.orgId, req.params.conversationId);
           if (assignedTo && !(await inboxStaff(tx, ctx.orgId, 'inbox.reply')).some((s) => s.userId === assignedTo)) {
             throw badRequest('Choose someone on the staff whose role lets them answer');
@@ -261,6 +260,11 @@ export const inboxRoutes =
       },
     );
 
+    /** Whoever a conversation is assigned to may get the one it becomes part of. */
+    const holdAssignee = async (tx: Tx, ctx: OrgContext, id: string): Promise<void> => {
+      const { assignedUserId } = await find(tx, id);
+      if (assignedUserId) await holdStaff(tx, ctx.orgId, assignedUserId);
+    };
     /** The number of a conversation that is with nobody yet, locked, so that nobody else says whose it is. */
     const numberOf = async (tx: Tx, ctx: OrgContext, id: string): Promise<string> => {
       const { phone } = await find(tx, id);
@@ -300,6 +304,7 @@ export const inboxRoutes =
         const { personId, savePhone } = req.body;
         if (savePhone) mayEdit(ctx);
         return db.withOrg(ctx.orgId, async (tx) => {
+          await holdAssignee(tx, ctx, req.params.conversationId);
           await requireCurrentPerson(tx, personId);
           const phone = await numberOf(tx, ctx, req.params.conversationId);
           const person = (await tx.select().from(people).where(eq(people.id, personId)))[0]!;
@@ -330,6 +335,7 @@ export const inboxRoutes =
         mayEdit(ctx);
         try {
           return await db.withOrg(ctx.orgId, async (tx) => {
+            await holdAssignee(tx, ctx, req.params.conversationId);
             const phone = await numberOf(tx, ctx, req.params.conversationId);
             const [person] = await tx.insert(people).values({ orgId: ctx.orgId, ...req.body, phone, status: 'lead', leadSource: 'Text message' }).returning();
             await emit(tx, ctx.orgId, 'person.created', { personId: person!.id, status: 'lead' });
