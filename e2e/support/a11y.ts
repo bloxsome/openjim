@@ -18,6 +18,8 @@ const RULES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 /** Fails with each broken rule and the elements that break it, e.g. text too faint to read. `where` names the screen. */
 export async function expectAccessible(page: Page, where: string): Promise<void> {
+  // A panel that is still fading in is too faint for a moment. What is replaced meanwhile never finishes, and what repeats never ends.
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished)));
   const { violations } = await new AxeBuilder({ page }).withTags(RULES).analyze();
   const found: string[] = [];
   for (const { id, help, nodes } of violations) {
