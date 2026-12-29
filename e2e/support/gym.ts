@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { createApiClient, type ApiClient, type paths } from '@openjim/api-client';
 import { API } from './env.ts';
 import { SQUARE } from './square.ts';
@@ -40,6 +40,18 @@ const actor = (session: { token: string; user: { id: string; name: string; email
   api: client(session.token),
 });
 
+/** Something the development providers report having received, signed as they sign it. */
+async function report(path: string, secret: string, event: object): Promise<void> {
+  const body = JSON.stringify({ events: [{ type: 'inbound', providerMessageId: randomUUID(), ...event }] });
+  const headers = { 'content-type': 'application/json', 'x-fake-signature': createHmac('sha256', secret).update(body).digest('hex') };
+  const { status } = await fetch(`${API}/v1/webhooks/${path}`, { method: 'POST', headers, body });
+  if (status !== 204) throw new Error(`${status} for a report to ${path}`);
+}
+
+let lastNumber = 1_000_000 + Math.floor(Math.random() * 8_000_000);
+/** A phone number no other test uses. */
+export const newPhone = () => `+1555${++lastNumber}`;
+
 export type Member = Actor & { personId: string };
 
 /** A gym of the test's own, set up through the API. Everything here is a shortcut for what the screens do. */
@@ -74,6 +86,11 @@ export class Gym {
   /** Takes payments through the made-up Square. */
   async connectSquare(): Promise<void> {
     await ok(this.owner.api.PUT('/v1/orgs/{orgId}/payment-provider', { params: { path: this.path }, body: { provider: 'square', credentials: SQUARE } }));
+  }
+
+  /** Someone texts the gym's number. */
+  receiveText(from: string, body: string): Promise<void> {
+    return report(`sms/fake-sms/${this.id}`, 'fake-sms-secret', { from, to: '+15559990000', body });
   }
 
   /** What marketing needs, and no quiet hours, so that nothing depends on the time of day. */

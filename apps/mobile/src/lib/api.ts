@@ -17,6 +17,11 @@ export type MyFamily = Ok<'/v1/my/orgs/{orgId}/family', 'get'>;
 export type Child = MyFamily['children'][number];
 export type PublicOrg = Ok<'/v1/public/orgs/{slug}', 'get'>;
 export type MessagePreferences = Ok<'/v1/my/orgs/{orgId}/message-preferences', 'get'>;
+export type MyMessage = Ok<'/v1/my/orgs/{orgId}/conversation', 'get'>['messages'][number];
+type MemberPush = Ok<'/v1/my/orgs/{orgId}/push-preferences', 'get'>;
+type StaffPush = Ok<'/v1/orgs/{orgId}/push-preferences', 'get'>;
+/** Of either side of the app: whichever kinds it has. */
+export type PushPreferences = Partial<MemberPush & StaffPush>;
 export type MyDocument = Ok<'/v1/my/orgs/{orgId}/documents', 'get'>[number];
 export type Plan = Ok<'/v1/my/orgs/{orgId}/plans', 'get'>[number];
 export type Subscription = Ok<'/v1/my/orgs/{orgId}/subscriptions', 'get'>[number];

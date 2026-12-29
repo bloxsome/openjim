@@ -5,7 +5,7 @@ import { api, failure, type MessagingProviderInfo, type MessagingSettings } from
 import { text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Card, ErrorNote, Field, Form, Loading, Notice, Textarea } from '@/app/ui';
+import { Badge, Card, ErrorNote, Field, Form, Loading, Notice, Switch, Textarea } from '@/app/ui';
 import type { Channel } from './messages';
 import { ProviderForm } from './provider-form';
 
@@ -30,6 +30,7 @@ export function MessagingCard() {
       {(!settings.data || !providers.data) && !settings.error && !providers.error && <Loading />}
       {settings.data && providers.data && (
         <div className="space-y-8">
+          <InboxSettings settings={settings.data} onSaved={settings.set} />
           <SenderForm settings={settings.data} onSaved={settings.set} />
           {(['email', 'sms'] as const).map((channel) => (
             <ChannelProvider
@@ -46,6 +47,59 @@ export function MessagingCard() {
         </div>
       )}
     </Card>
+  );
+}
+
+/** What reaches the inbox. */
+function InboxSettings({ settings, onSaved }: { settings: MessagingSettings; onSaved: (settings: MessagingSettings) => void }) {
+  const { orgId } = useStaff();
+  const [saved, setSaved] = useState(false);
+  const save = async (body: { memberMessages: boolean } | { emailReplyDomain: string | null }) => {
+    const result = await api.PATCH('/v1/orgs/{orgId}/messaging', { params: { path: { orgId } }, body });
+    const problem = failure(result, 'Could not save this');
+    if (problem) return problem;
+    onSaved(result.data!);
+  };
+  return (
+    <section aria-label="Inbox" className="space-y-4 border-b border-border pb-6">
+      <h3 className="font-semibold">Inbox</h3>
+      <Switch
+        label="Members can write to you in the app"
+        hint="And on the member page. Turn it on once somebody reads the inbox every day: a message nobody answers is worse than no way to write."
+        checked={settings.memberMessages}
+        onChange={(memberMessages) => save({ memberMessages })}
+      />
+      <p className="text-sm text-muted">
+        {settings.emailRepliesToInbox
+          ? 'Answers to email that staff write come into the inbox.'
+          : `Answers to email that staff write go to ${settings.replyTo ?? 'the reply-to address below'}, not into the inbox.`}
+      </p>
+      {settings.email.provider !== null && (
+        <Form
+          submit="Save domain"
+          onSubmit={async (form) => {
+            setSaved(false);
+            const problem = await save({ emailReplyDomain: text(form, 'emailReplyDomain') ?? null });
+            if (problem) return problem;
+            setSaved(true);
+          }}
+        >
+          <Field
+            label="Domain for answers (optional)"
+            name="emailReplyDomain"
+            maxLength={200}
+            placeholder="replies.yourgym.com"
+            defaultValue={settings.emailReplyDomain ?? ''}
+            hint="A domain whose email your own email account receives, used for nothing else. With it, answers come into the inbox."
+          />
+          {saved && (
+            <p role="status" className="text-sm text-green-800">
+              Domain saved.
+            </p>
+          )}
+        </Form>
+      )}
+    </section>
   );
 }
 

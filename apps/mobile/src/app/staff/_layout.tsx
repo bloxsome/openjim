@@ -90,6 +90,7 @@ function StaffArea({ gym, userId }: { gym: StaffGym; userId: string }) {
         <Stack.Screen name="class/[sessionId]/add" options={{ title: 'Add someone' }} />
         <Stack.Screen name="class/[sessionId]/results" options={{ title: 'Results' }} />
         <Stack.Screen name="class/[sessionId]/result" options={{ title: 'Result' }} />
+        <Stack.Screen name="conversation/[conversationId]" options={{ title: 'Conversation' }} />
         <Stack.Screen name="person/[personId]" options={{ title: 'Person' }} />
       </Stack>
     </StaffContext.Provider>

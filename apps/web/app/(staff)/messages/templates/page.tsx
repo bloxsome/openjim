@@ -10,8 +10,11 @@ import { Badge, Card, EmptyState, ErrorNote, LinkButton, Loading, Switch } from 
 /** Built-in templates by the first part of their key; one this page does not know yet lands under "Other". */
 const GROUPS = [
   { title: 'Invites', prefixes: ['staff', 'person'] },
-  { title: 'Billing', prefixes: ['billing'] },
+  { title: 'Billing', prefixes: ['billing', 'retail', 'hold'] },
   { title: 'Classes', prefixes: ['booking'] },
+  { title: 'Appointments', prefixes: ['appointment'] },
+  { title: 'Coaches', prefixes: ['coach', 'cover', 'time_off'] },
+  { title: 'Leads', prefixes: ['lead'] },
   { title: 'Waivers', prefixes: ['document'] },
 ];
 const groupOf = (t: MessageTemplate) => GROUPS.find((g) => g.prefixes.includes(t.key!.split('.')[0]!))?.title ?? 'Other';
@@ -25,7 +28,10 @@ export default function TemplatesPage() {
   if (templates.error) return <ErrorNote>{templates.error}</ErrorNote>;
   if (!data) return <Loading />;
   const own = data.filter((t) => t.key === null);
-  const builtIn = data.filter((t) => t.key !== null);
+  // The email, the text and the notification about one thing stand together.
+  const subjects = [...new Set(data.map((t) => t.key?.replace(/_(sms|push)$/, '')))];
+  const placeOf = (t: MessageTemplate) => subjects.indexOf(t.key!.replace(/_(sms|push)$/, ''));
+  const builtIn = data.filter((t) => t.key !== null).sort((a, b) => placeOf(a) - placeOf(b));
 
   async function setEnabled(template: MessageTemplate, enabled: boolean) {
     const result = await api.PATCH('/v1/orgs/{orgId}/message-templates/{template}', {

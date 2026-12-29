@@ -28,7 +28,7 @@ export default function MessagesLayout({ children }: { children: ReactNode }) {
   }
   return (
     <>
-      <PageHeader title="Messages" subtitle="Email and texts to members, leads and staff" />
+      <PageHeader title="Messages" subtitle="Email, texts and notifications to members, leads and staff" />
       <nav aria-label="Messages" className="mb-4 flex gap-1 overflow-x-auto border-b border-border">
         {SECTIONS.map((section) => (
           <Link

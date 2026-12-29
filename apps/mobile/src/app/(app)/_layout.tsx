@@ -123,6 +123,7 @@ function PersonArea({ gym, family }: { gym: Gym; family: FamilyAtGym }) {
         <Stack.Screen name="change-plan/[subscriptionId]" options={{ title: 'Change plan' }} />
         <Stack.Screen name="invoice/[invoiceId]" options={{ title: 'Invoice' }} />
         <Stack.Screen name="document/[documentId]" options={{ title: 'Document' }} />
+        <Stack.Screen name="messages" options={{ title: 'Messages' }} />
         <Stack.Screen name="payment-methods" options={{ title: 'Payment method', headerBackVisible: false }} />
       </Stack>
     </GymContext.Provider>

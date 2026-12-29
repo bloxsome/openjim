@@ -2,6 +2,7 @@ import { Text, View } from 'react-native';
 import { ConfirmEmail } from '@/components/ConfirmEmail';
 import { DeleteAccountLink } from '@/components/DeleteAccountLink';
 import { ModeSwitch } from '@/components/ModeSwitch';
+import { NotificationsCard } from '@/components/NotificationsCard';
 import { SourceLink } from '@/components/SourceLink';
 import { Button, Card, Choice, Muted, Row, Screen, SectionTitle } from '@/components/ui';
 import { useSession } from '@/lib/session';
@@ -36,6 +37,7 @@ export default function StaffAccountScreen() {
           </View>
         </>
       ) : null}
+      <NotificationsCard as="staff" orgId={orgId} gymName={gym.org.name} />
       <ModeSwitch to="member" />
       <View style={styles.signOut}>
         <Button label="Sign out" variant="secondary" busyLabel="Signing out…" busy={busy === 'sign-out'} onPress={() => void run('sign-out', signOut)} />
