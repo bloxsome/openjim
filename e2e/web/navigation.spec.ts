@@ -40,13 +40,14 @@ test('the keyboard skips the navigation and opens pages and people through searc
 test('the areas are grouped, and search offers nobody more than their navigation does', async ({ owner, open, gym }) => {
   await gym.addPerson('Alex', 'Member');
   await owner.goto('/');
-  await expect(group(owner, 'Today').getByRole('link')).toHaveText(['Dashboard', 'Front desk', 'Till']);
+  await expect(group(owner, 'Today').getByRole('link')).toHaveText(['Dashboard', 'Front desk', 'Till', 'Inbox']);
   await expect(group(owner, 'Business').getByRole('link')).toHaveText(['Plans', 'Billing', 'Shop', 'Reports']);
 
   const coach = await open(await gym.addStaff('Coach'));
   await coach.goto('/');
   await expect(nav(coach, 'Schedule')).toBeVisible();
   await expect(nav(coach, 'Billing')).toHaveCount(0);
+  await expect(nav(coach, 'Inbox')).toHaveCount(0);
   await coach.keyboard.press('Control+k');
   await coach.keyboard.type('billing');
   await expect(dialog(coach)).toContainText('Nothing matches “billing”');
