@@ -129,7 +129,7 @@ export async function refundPayment(deps: BillingDeps, input: RefundInput): Prom
     if (earlier) {
       if (earlier.paymentId !== input.paymentId) throw conflict('This request id was already used for something else');
       if (earlier.status === 'failed') throw conflict('The payment provider rejected the refund');
-      if (input.amount !== undefined && earlier.amount !== input.amount) throw alreadySent();
+      if ((input.amount !== undefined && earlier.amount !== input.amount) || earlier.reason !== (input.reason ?? null)) throw alreadySent();
       return earlier.status === 'pending' && !earlier.providerRefundId ? earlier.id : undefined;
     }
     return reserveRefund(tx, payment!, refunder, input);

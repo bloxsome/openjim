@@ -103,16 +103,22 @@ interface Started {
 
 export const declined = (reason: DeclineReason) => new HttpError(402, 'payment_failed', DECLINE_MESSAGES[reason]);
 
-/** Whether a repeated request asks for the sale it made. Read from the first charge, because the membership may be billed to another method by now. */
+/** Whether a repeated request asks for the sale it made. The payment is that of the first charge, because the membership may be billed to another method by now. */
 async function samePurchase(tx: Tx, sub: typeof subscriptions.$inferSelect, invoiceId: string, input: PurchaseInput): Promise<boolean> {
   if (sub.planId !== input.planId) return false;
   const day = (at: Date) => localDate(at, sub.billingTimezone);
   // Without a day it starts at once, so it cannot have been made for a day still to come.
   if (input.startsOn ? day(sub.startedAt) !== input.startsOn : day(sub.startedAt) > day(input.now)) return false;
+  return samePayment(tx, invoiceId, input.payment);
+}
+
+/** Whether a repeated request pays an invoice as the first one did. Read from its first charge. */
+export async function samePayment(tx: Tx, invoiceId: string, payment: PaymentChoice | undefined): Promise<boolean> {
   const [charge] = await tx.select().from(payments).where(eq(payments.invoiceId, invoiceId)).orderBy(asc(payments.createdAt)).limit(1);
   if (!charge) return true;
-  if (input.payment.type === 'manual') return charge.provider === MANUAL_PROVIDER && charge.note === (input.payment.note ?? null);
-  const [method] = await tx.select().from(paymentMethods).where(eq(paymentMethods.id, input.payment.paymentMethodId));
+  if (!payment) return false;
+  if (payment.type === 'manual') return charge.provider === MANUAL_PROVIDER && charge.note === (payment.note ?? null);
+  const [method] = await tx.select().from(paymentMethods).where(eq(paymentMethods.id, payment.paymentMethodId));
   // One removed since cannot be compared any more.
   return !method || (charge.provider === method.provider && charge.providerMethodId === method.providerMethodId);
 }
