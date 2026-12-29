@@ -6,6 +6,7 @@ import type { Tx } from '../../db/client.js';
 import { leadSettings, people, personActivities } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
 import { badRequest, HttpError, notFound } from '../../lib/errors.js';
+import { assertSameRequest, requestHash } from '../../lib/requests.js';
 import { localDate } from '../../lib/time.js';
 import type { Messenger } from '../messaging/messenger.js';
 import { orgTimezone } from '../timezone.js';
@@ -114,12 +115,17 @@ async function addLead(tx: Tx, messenger: Messenger, orgId: string, enquiry: Enq
   return person;
 }
 
+/** Says nothing about who is known: only whoever holds the token can have sent the first one. */
+const sentBefore = () => new HttpError(409, 'already_sent', 'We already received this form, with different details. To send it again as it is now, open the form anew');
+
 /** Take an enquiry. The caller answers the same whatever happens here, so that nobody can ask who is known to the gym. */
 export async function receiveEnquiry(tx: Tx, messenger: Messenger, orgId: string, body: Enquiry, now: Date): Promise<void> {
   // The lock also makes enquiries to one gym take turns, which keeps the limits and "one lead per address" exact.
   const [settings] = await tx.select().from(leadSettings).for('update');
   if (!settings?.formEnabled) throw notFound('This form is closed. Please contact the gym directly.');
-  const requestId = readFormToken(settings.formSecret, body.token, now);
+  const { token, ...sent } = body;
+  const requestId = readFormToken(settings.formSecret, token, now);
+  const hash = requestHash(sent);
   const phone = settings.phoneField === 'off' ? undefined : body.phone || undefined;
   const message = settings.messageField === 'off' ? undefined : body.message || undefined;
   if (settings.phoneField === 'required' && !phone) throw badRequest('Enter your phone number');
@@ -127,10 +133,10 @@ export async function receiveEnquiry(tx: Tx, messenger: Messenger, orgId: string
   if (body.website) return;
 
   const [repeat] = await tx
-    .select({ id: personActivities.id })
+    .select({ requestHash: personActivities.requestHash })
     .from(personActivities)
     .where(and(eq(personActivities.kind, 'enquiry'), eq(personActivities.requestId, requestId)));
-  if (repeat) return;
+  if (repeat) return assertSameRequest(repeat, hash, sentBefore);
   await assertBelowLimits(tx);
 
   const enquiry = { ...body, phone, message };
@@ -148,6 +154,7 @@ export async function receiveEnquiry(tx: Tx, messenger: Messenger, orgId: string
       body: message ?? null,
       data: { name: `${firstName} ${lastName}`, email, phone: phone ?? null, marketingOptIn, source: tidy(body.source) ?? null },
       requestId,
+      requestHash: hash,
     })
     .returning();
   if (!added) {

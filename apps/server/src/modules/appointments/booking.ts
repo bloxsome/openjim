@@ -5,6 +5,7 @@ import { emit } from '../../events/outbox.js';
 import { conflict, HttpError, notFound } from '../../lib/errors.js';
 import { formatDay } from '../../lib/format.js';
 import { isUniqueViolation } from '../../lib/pg.js';
+import { assertSameRequest, requestHash } from '../../lib/requests.js';
 import {
   admit,
   checkinOpensAt,
@@ -22,7 +23,7 @@ import { lockCoaches } from '../coaching/assignments.js';
 import { missingRequiredDocuments, stillPays } from '../eligibility.js';
 import { assertLocation } from '../schedule.service.js';
 import { asBooked, assertFree, findShared, insertAppointment, lockAppointment, relocate, removeIfEmpty, slotTaken, type BookedBy, type Place } from './calendar.js';
-import type { Attempt } from '../billing/charging.js';
+import { declineOf, type Attempt } from '../billing/charging.js';
 import {
   chargeFee,
   emitBooked,
@@ -72,6 +73,8 @@ export interface NewBooking extends Place {
   chosenBy?: string;
   /** Set for someone without an account, who signs what is required at the gym. */
   guestToken?: string;
+  /** What was sent, when that says more than the fields above: a repeated request has to say the same. */
+  sent?: object;
 }
 
 export interface Booked {
@@ -81,9 +84,12 @@ export interface Booked {
 }
 
 /** What an earlier request with this id has booked, with its charge if that still has to be asked about. */
-export async function repeatedBooking(tx: Tx, requestId: string, personId?: string): Promise<Booked | undefined> {
+async function repeatedBooking(tx: Tx, requestId: string, hash: string, personId?: string): Promise<Booked | undefined> {
   const [booking] = await tx.select().from(appointmentBookings).where(eq(appointmentBookings.requestId, requestId));
   if (!booking) return undefined;
+  // One whose charge was declined booked nothing, whatever is asked for now.
+  const declined = booking.status === 'canceled' && booking.invoiceId && (await declineOf(tx, booking.invoiceId));
+  if (!declined) assertSameRequest(booking, hash);
   if (personId && booking.personId !== personId) throw conflict('This request id was already used for something else');
   return { booking, attempt: await unfinishedAttempt(tx, booking) };
 }
@@ -94,7 +100,11 @@ export async function repeatedBooking(tx: Tx, requestId: string, personId?: stri
  * people after the last place one gets it and the other is told it is gone.
  */
 export async function bookAppointment(tx: Tx, input: NewBooking, now: Date): Promise<Booked> {
-  const earlier = await repeatedBooking(tx, input.requestId, input.personId);
+  const { startsAt, coachUserId, locationId } = input;
+  const place = { startsAt, coachUserId, locationId };
+  // What staff set aside is left out: it only decides whether the same booking can be made.
+  const hash = requestHash(input.sent ?? { typeId: input.typeId, personId: input.personId, payment: input.payment, ...place });
+  const earlier = await repeatedBooking(tx, input.requestId, hash, input.personId);
   if (earlier) return earlier;
   const type = await getType(tx, input.typeId);
   if (!type.active) throw conflict(`${type.name} is no longer offered`);
@@ -105,11 +115,9 @@ export async function bookAppointment(tx: Tx, input: NewBooking, now: Date): Pro
     if (missing.length) throw refusals.waiverRequired(missing.map((d) => d.name));
   }
 
-  const { startsAt, coachUserId, locationId } = input;
-  const place = { startsAt, coachUserId, locationId };
   await lockCoaches(tx, [coachUserId]);
   // The same request sent twice at once waited for the first here.
-  const meanwhile = await repeatedBooking(tx, input.requestId, input.personId);
+  const meanwhile = await repeatedBooking(tx, input.requestId, hash, input.personId);
   if (meanwhile) return meanwhile;
 
   const shared = await findShared(tx, type, place);
@@ -123,7 +131,7 @@ export async function bookAppointment(tx: Tx, input: NewBooking, now: Date): Pro
 
   const [booking] = await tx
     .insert(appointmentBookings)
-    .values({ orgId: type.orgId, appointmentId: appointment.id, personId: input.personId, requestId: input.requestId, bookedByUserId: input.byUserId, guestToken: input.guestToken ?? null, ...paidBy })
+    .values({ orgId: type.orgId, appointmentId: appointment.id, personId: input.personId, requestId: input.requestId, requestHash: hash, bookedByUserId: input.byUserId, guestToken: input.guestToken ?? null, ...paidBy })
     .returning()
     .catch((err: unknown) => {
       throw isUniqueViolation(err) ? conflict('This request id was already used for something else') : err;

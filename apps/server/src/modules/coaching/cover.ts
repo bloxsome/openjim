@@ -5,6 +5,7 @@ import type { Tx } from '../../db/client.js';
 import { classSessions, coachProfiles, coverInvitations, coverRequests, locations } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
 import { badRequest, conflict, HttpError, notFound } from '../../lib/errors.js';
+import { assertSameRequest, requestHash } from '../../lib/requests.js';
 import { lockSession } from '../schedule.service.js';
 import { coachesOfSession, everyone, lockCoaches, roleIn, setSessionCoaches } from './assignments.js';
 import { candidates, coachJudge, spanOf } from './issues.js';
@@ -34,7 +35,12 @@ export async function requestCover(
   const session = await lockSession(tx, input.sessionId);
   if (!session) throw notFound('Class not found');
   const [earlier] = await tx.select().from(coverRequests).where(eq(coverRequests.requestId, input.requestId));
-  if (earlier) return earlier.id;
+  const hash = requestHash({ userId: input.userId, note: input.note || null, respondBy: input.respondBy });
+  if (earlier) {
+    if (earlier.sessionId !== session.id) throw conflict('This request id was already used for something else');
+    assertSameRequest(earlier, hash);
+    return earlier.id;
+  }
   if (session.status === 'canceled') throw conflict('This class has been canceled');
   if (session.startsAt <= now) throw conflict('This class has already begun');
   const coaches = await coachesOfSession(tx, session);
@@ -60,6 +66,7 @@ export async function requestCover(
       note: input.note || null,
       respondBy,
       requestId: input.requestId,
+      requestHash: hash,
     })
     .returning();
   const askable = (await candidates(tx, [session], cover!.role)).filter((c) => !c.issues.length && !everyone(coaches).includes(c.userId));

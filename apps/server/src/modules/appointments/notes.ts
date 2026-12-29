@@ -4,6 +4,7 @@ import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
 import { clientNotes } from '../../db/schema.js';
 import { conflict, notFound } from '../../lib/errors.js';
+import { assertSameRequest, requestHash } from '../../lib/requests.js';
 
 type NoteRow = typeof clientNotes.$inferSelect;
 /** Notes are for whoever wrote them: every query here names the author, and there is no other way to read one. */
@@ -22,14 +23,16 @@ export async function listNotes(tx: Tx, author: Author, personId: string) {
 }
 
 export async function addNote(tx: Tx, author: Author, personId: string, { requestId, body }: z.infer<typeof api.CreateClientNoteBody>) {
+  const hash = requestHash({ body });
   const [row] = await tx
     .insert(clientNotes)
-    .values({ orgId: author.orgId, authorUserId: author.userId, personId, body, requestId })
+    .values({ orgId: author.orgId, authorUserId: author.userId, personId, body, requestId, requestHash: hash })
     .onConflictDoNothing({ target: [clientNotes.orgId, clientNotes.requestId] })
     .returning();
   if (row) return toNote(row);
   const [earlier] = await tx.select().from(clientNotes).where(and(eq(clientNotes.requestId, requestId), eq(clientNotes.authorUserId, author.userId), eq(clientNotes.personId, personId)));
   if (!earlier) throw conflict('This request id was already used for something else');
+  assertSameRequest(earlier, hash);
   return toNote(earlier);
 }
 

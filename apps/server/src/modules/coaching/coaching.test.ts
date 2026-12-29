@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { addDays, weekdayOf } from '../../lib/time.js';
 import { coachingKit } from '../../test/coaching.js';
-import { addMemberWithAccount, addStaff, registerOwner, harnessForFile, type Actor } from '../../test/harness.js';
+import { addMemberWithAccount, addStaff, refusal, registerOwner, harnessForFile, type Actor } from '../../test/harness.js';
 
 const h = harnessForFile();
 const kit = coachingKit(h);
@@ -333,7 +333,10 @@ describe('cover', () => {
     expect((await askCover(ben, sessionId, { userId: ann.userId })).statusCode).toBe(403);
     const requestId = randomUUID();
     const cover = (await askCover(ann, sessionId, { requestId, note: 'At a wedding' })).json();
-    expect((await askCover(ann, sessionId, { requestId })).json().id).toBe(cover.id);
+    expect((await askCover(ann, sessionId, { requestId, note: 'At a wedding' })).json().id).toBe(cover.id);
+    for (const change of [{ note: 'Ill' }, {}, { note: 'At a wedding', respondBy: noon(2) }]) {
+      expect(await refusal(askCover(ann, sessionId, { requestId, ...change }))).toEqual([409, 'already_sent']);
+    }
     expect((await askCover(ann, sessionId)).json().error.message).toBe('Cover has already been asked for');
     expect(cover.asked.map((a: { name: string }) => a.name)).toEqual(['Ben', 'Dan']); // Cat is teaching.
     expect((await sessionsOf(owner)).find((s) => s.id === sessionId)!.cover).toMatchObject({ id: cover.id, escalated: false });

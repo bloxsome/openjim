@@ -173,6 +173,11 @@ describe('booking a series', () => {
     expect(sent.map((r) => r.statusCode)).toEqual([201, 201, 201]);
     expect(new Set(sent.map((r) => r.json().id)).size).toBe(1);
     expect((await s.book(weekly(3, 6), { requestId })).json().id).toBe(sent[0]!.json().id);
+    for (const reply of [s.book(weekly(3, 5), { requestId }), s.book(weekly(4, 6), { requestId }), s.book(weekly(3, 6), { requestId, payment: { type: 'later' } })]) {
+      expect(await w.refusal(reply)).toEqual([409, 'already_sent']);
+    }
+    // Dates that are taken by now, by the first request itself, can be accepted without that being another request.
+    expect((await s.book(weekly(3, 6).map((d) => ({ ...d, accept: ['Busy'] })), { requestId })).statusCode).toBe(201);
     expect(await scheduled(g)).toBe(6);
     expect((await w.events(g.owner.orgId, 'appointment_series.')).length).toBe(1);
     const second = await g.addCoach('Bea Coach');

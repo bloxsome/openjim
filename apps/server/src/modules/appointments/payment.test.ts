@@ -211,6 +211,8 @@ describe('paying per session', () => {
     const requestId = randomUUID();
     const declined = method(await member.card(FAKE_METHODS.decline));
     for (let i = 0; i < 2; i++) expect(await w.refusal(g.book(member, w.at(3, '09:00'), declined, { requestId }))).toEqual([402, 'payment_failed']);
+    // Nothing was booked, so there is nothing to check first.
+    expect(await w.refusal(g.book(member, w.at(3, '10:00'), declined, { requestId }))).toEqual([402, 'payment_failed']);
     expect(await invoices(member.personId)).toMatchObject([{ status: 'void' }]);
     expect(await w.events(g.owner.orgId)).toEqual([]);
     expect(await w.created(w.my(member, 'GET', '/appointments'))).toEqual([]);

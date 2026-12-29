@@ -30,6 +30,9 @@ describe('booking without an account', () => {
     const booking = await w.created(g.ask(slots[0].startsAt, address, { requestId }));
     expect(booking).toMatchObject({ gymName: 'Iron Works', type: 'Free intro', coach: 'Alex Coach', status: 'booked', canCancel: true, dueAmount: 0 });
     expect((await w.created(g.ask(slots[0].startsAt, address, { requestId }))).token).toBe(booking.token);
+    for (const change of [{ firstName: 'Norah' }, { email: email() }, { startsAt: w.at(4, '09:00') }]) {
+      expect(await w.refusal(g.ask(slots[0].startsAt, address, { requestId, ...change }))).toEqual([409, 'already_sent']);
+    }
 
     const [lead] = await people(g.owner.orgId, address);
     expect(lead).toMatchObject({ first_name: 'Nora', status: 'lead', phone: '555 0101' });

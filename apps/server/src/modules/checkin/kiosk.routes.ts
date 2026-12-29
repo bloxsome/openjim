@@ -169,7 +169,7 @@ export const kioskRoutes =
         const kiosk = await kioskAuth.authenticate(req, reply);
         const now = new Date();
         return db.withOrg(kiosk.orgId, async (tx) =>
-          visitView(tx, kiosk, await openVisit(tx, kiosk, req.body.requestId, now, () => identify(tx, kiosk.orgId, req.body.value, now)), now),
+          visitView(tx, kiosk, await openVisit(tx, kiosk, req.body, now, () => identify(tx, kiosk.orgId, req.body.value, now)), now),
         );
       },
     );
@@ -189,11 +189,11 @@ export const kioskRoutes =
       },
       async (req, reply) => {
         const kiosk = await kioskAuth.authenticate(req, reply);
-        const { name, phoneDigits, requestId } = req.body;
+        const { name, phoneDigits } = req.body;
         const now = new Date();
         return db.withOrg(kiosk.orgId, async (tx) => {
           if (!(await getCheckinSettings(tx)).kioskLookup) throw new HttpError(403, 'lookup_off', 'Scan your code, or check in at the front desk');
-          return visitView(tx, kiosk, await openVisit(tx, kiosk, requestId, now, () => findByNameAndPhone(tx, name, phoneDigits)), now);
+          return visitView(tx, kiosk, await openVisit(tx, kiosk, req.body, now, () => findByNameAndPhone(tx, name, phoneDigits)), now);
         });
       },
     );

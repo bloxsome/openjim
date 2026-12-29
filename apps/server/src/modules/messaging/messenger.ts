@@ -35,6 +35,8 @@ export interface Outgoing {
   data?: MergeData;
   /** The same key never produces a second message in this organization. */
   key: string;
+  /** What a request asked for, to tell a repeated one from another with the same id. */
+  requestHash?: string;
   sendAfter?: Date;
   sentByUserId?: string;
   /** The automation run this is a step of. */
@@ -203,6 +205,7 @@ async function enqueue(deps: MessengerDeps, tx: Tx, orgId: string, m: Outgoing):
       sensitive: builtIn?.sensitive ?? false,
       urgent: builtIn?.urgent ?? false,
       idempotencyKey: m.key,
+      requestHash: m.requestHash ?? null,
       ...(m.sendAfter ? { sendAfter: m.sendAfter } : {}),
       sentByUserId: m.sentByUserId ?? null,
       automationId: m.automation?.id ?? null,

@@ -7,6 +7,7 @@ import type { Tx } from '../../db/client.js';
 import { broadcasts, messageTemplates } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
+import { assertSameRequest, requestHash } from '../../lib/requests.js';
 import { checkPlans, previewAudience } from './audience.js';
 import { cancelQueued, skipReasons } from './broadcasts.js';
 import { COMMON_FIELDS } from './catalogue.js';
@@ -68,12 +69,14 @@ export const broadcastRoutes =
           description: 'Always counts as marketing, so only people who agreed to marketing get it. Messages are written in the background; read the broadcast to follow it.',
           params: OrgParams,
           body: api.CreateBroadcastBody,
-          response: { 201: api.Broadcast, ...errors },
+          response: { 201: api.Broadcast, 409: api.ErrorResponse, ...errors },
         },
       },
       async (req, reply) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'message.send');
-        const { requestId, name, filter, templateId, message } = req.body;
+        const { requestId, ...asked } = req.body;
+        const { name, filter, templateId, message } = asked;
+        const hash = requestHash(asked);
         if ((templateId === undefined) === (message === undefined)) throw badRequest('Send either templateId or message');
         if (message) checkContent(message.channel, message.subject, message.body, COMMON_FIELDS);
         const view = await db.withOrg(ctx.orgId, async (tx) => {
@@ -87,12 +90,13 @@ export const broadcastRoutes =
             const { channel, subject, body } = text;
             [row] = await tx
               .insert(broadcasts)
-              .values({ orgId: ctx.orgId, requestId, name, filter, channel, subject: channel === 'email' ? subject! : null, body, createdByUserId: ctx.user.id })
+              .values({ orgId: ctx.orgId, requestId, requestHash: hash, name, filter, channel, subject: channel === 'email' ? subject! : null, body, createdByUserId: ctx.user.id })
               .onConflictDoNothing({ target: [broadcasts.orgId, broadcasts.requestId] })
               .returning();
             if (row) await emit(tx, ctx.orgId, 'broadcast.created', { broadcastId: row.id, name });
             else [row] = await existing();
           }
+          assertSameRequest(row!, hash);
           return (await toBroadcasts(tx, [row!]))[0]!;
         });
         return reply.code(201).send(view);

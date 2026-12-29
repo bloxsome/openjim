@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { registerOwner, harnessForFile } from '../../test/harness.js';
+import { refusal, registerOwner, harnessForFile } from '../../test/harness.js';
 import { leadKit } from '../../test/leads.js';
 
 const h = harnessForFile();
@@ -19,6 +19,10 @@ describe('working a lead', () => {
     const note = { requestId: randomUUID(), kind: 'note', body: 'Used to row' };
     await ok(g, 'POST', `/people/${lead.id}/activities`, note);
     expect((await ok(g, 'POST', `/people/${lead.id}/activities`, note)).stage).toBe('new');
+    for (const change of [{ body: 'Used to swim' }, { kind: 'call' }, { followUpOn: '2030-05-01' }]) {
+      expect(await refusal(call(g, 'POST', `/people/${lead.id}/activities`, { ...note, ...change }))).toEqual([409, 'already_sent']);
+    }
+    expect((await call(g, 'POST', `/people/${(await addLead(g)).id}/activities`, note)).statusCode).toBe(409);
     const called = await ok(g, 'POST', `/people/${lead.id}/activities`, { requestId: randomUUID(), kind: 'call', body: 'Will think about it', followUpOn: '2030-05-01' });
     expect(called).toMatchObject({ stage: 'contacted', followUpOn: '2030-05-01' });
 

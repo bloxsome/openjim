@@ -187,8 +187,14 @@ describe('selling', () => {
     expect(new Set(sent.map((r) => r.json().id)).size).toBe(1);
     expect(await left()).toBe(9);
     const bar = (await product({ name: 'Bar', variants: [{ priceAmount: 100 }] }, 1)).variants[0].id;
-    const other = await buy({ lines: [{ variantId: bar, quantity: 1 }] }, { type: 'cash' }, { requestId });
-    expect([other.statusCode, message(other)]).toEqual([409, 'This request id was already used for something else']);
+    const variantId = one.lines[0]!.variantId;
+    const changed = [
+      buy({ lines: [{ variantId: bar, quantity: 1 }] }, { type: 'cash' }, { requestId }),
+      buy({ lines: [{ variantId: bar, quantity: 5 }] }, { type: 'cash' }, { requestId }), // As much money.
+      buy({ lines: [{ variantId, quantity: 2 }] }, { type: 'cash' }, { requestId }),
+      buy(one, { type: 'terminal' }, { requestId }),
+    ];
+    for (const res of await Promise.all(changed)) expect([res.statusCode, res.json().error.code]).toEqual([409, 'already_sent']);
   });
 });
 
