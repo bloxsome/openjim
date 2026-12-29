@@ -617,6 +617,143 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What deleting my account would do
+         * @description Gym by gym: what ends, what the gym keeps, and what has to be settled first. Changes nothing.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            canDelete: boolean;
+                            confirmationEmail: boolean;
+                            gyms: {
+                                /** Format: uuid */
+                                orgId: string;
+                                orgName: string;
+                                isMember: boolean;
+                                isStaff: boolean;
+                                blockers: {
+                                    /** @enum {string} */
+                                    code: "sole_owner" | "payment_pending" | "invoice_open" | "sole_guardian" | "pays_for_others" | "late_appointment";
+                                    message: string;
+                                }[];
+                                ends: {
+                                    memberships: string[];
+                                    classes: number;
+                                    appointments: number;
+                                    paymentMethods: number;
+                                    toTeach: number;
+                                };
+                                keeps: {
+                                    invoices: number;
+                                    visits: number;
+                                    signatures: number;
+                                };
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Delete my account
+         * @description Cannot be undone. Ends memberships at once and without a refund, cancels bookings, removes saved payment methods and signs out everywhere. Gyms keep invoices, payments and visits without the name, and signed documents as they were signed. Refused with `deletion_blocked` while something has to be settled first. After any other failure the account still works, and the same request goes on where it stopped.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        password: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": null;
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/permissions": {
         parameters: {
             query?: never;
@@ -2331,6 +2468,8 @@ export interface paths {
                             hasAccount: boolean;
                             /** Format: date-time */
                             createdAt: string;
+                            /** Format: date-time */
+                            deletedAt: string | null;
                         }[];
                     };
                 };
@@ -2415,6 +2554,8 @@ export interface paths {
                             hasAccount: boolean;
                             /** Format: date-time */
                             createdAt: string;
+                            /** Format: date-time */
+                            deletedAt: string | null;
                         };
                     };
                 };
@@ -2509,6 +2650,8 @@ export interface paths {
                             hasAccount: boolean;
                             /** Format: date-time */
                             createdAt: string;
+                            /** Format: date-time */
+                            deletedAt: string | null;
                         };
                     };
                 };
@@ -2595,6 +2738,8 @@ export interface paths {
                             hasAccount: boolean;
                             /** Format: date-time */
                             createdAt: string;
+                            /** Format: date-time */
+                            deletedAt: string | null;
                         };
                     };
                 };
@@ -3056,6 +3201,8 @@ export interface paths {
                                 hasAccount: boolean;
                                 /** Format: date-time */
                                 createdAt: string;
+                                /** Format: date-time */
+                                deletedAt: string | null;
                             };
                             org: {
                                 /** Format: uuid */
@@ -3130,6 +3277,8 @@ export interface paths {
                                 hasAccount: boolean;
                                 /** Format: date-time */
                                 createdAt: string;
+                                /** Format: date-time */
+                                deletedAt: string | null;
                             };
                             org: {
                                 /** Format: uuid */
