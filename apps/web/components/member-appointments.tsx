@@ -1,16 +1,16 @@
 'use client';
 
+import { bookingKey } from '@openjim/api-client';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { appointmentWhen, BookingStatus, paymentWords } from '@/components/appointments';
 import { repeats } from '@/components/appointment-series';
 import { SlotPicker } from '@/components/appointment-slots';
 import { AddMyPaymentMethod, methodLabel, useTestLabels } from '@/components/billing';
 import { appointmentBooking, canCheckIn, MemberCheckInButton, opensAtLabel, opensToday } from '@/components/member-checkin';
 import { api, failure, type AppointmentSlot, type MyAppointment, type MyAppointmentType, type MyCheckinSettings, type PaymentMethod } from '@/lib/api';
-import { BookingRequest } from '@/lib/booking-request';
 import { formatDayTime, formatMoney } from '@/lib/format';
-import { useLoad, type Loaded } from '@/lib/hooks';
+import { useLoad, useRequestId, type Loaded } from '@/lib/hooks';
 import { useMembership } from '@/lib/session';
 import { ActionButton, Badge, Button, Card, ErrorNote, Form, LinkButton, Loading, Modal, Select } from '@/app/ui';
 
@@ -238,7 +238,7 @@ export function BookAppointment({ types, onBooked }: { types: Loaded<MyAppointme
   const [methodTick, setMethodTick] = useState(0);
   const labels = useTestLabels(methodTick);
   const methods = useLoad<PaymentMethod[]>(mayPay ? () => api.GET('/v1/my/orgs/{orgId}/payment-methods', { params: { path } }) : null, [orgId, methodTick]);
-  const request = useRef(new BookingRequest());
+  const request = useRequestId();
   const [booked, setBooked] = useState<MyAppointment>();
   const priced = !!type?.totalAmount;
   const covered = type?.coveredBy;
@@ -278,7 +278,7 @@ export function BookAppointment({ types, onBooked }: { types: Loaded<MyAppointme
             const result = await api.POST('/v1/my/orgs/{orgId}/appointments', {
               params: { path },
               body: {
-                requestId: request.current.idFor({ typeId: type.id, coachUserId, locationId, startsAt }),
+                requestId: request.idFor(bookingKey({ typeId: type.id, coachUserId, locationId, startsAt })),
                 typeId: type.id,
                 coachUserId,
                 locationId,
@@ -286,7 +286,7 @@ export function BookAppointment({ types, onBooked }: { types: Loaded<MyAppointme
                 ...(type.totalAmount === 0 ? {} : { payment: methodId && methodId !== 'plan' ? { type: 'method', paymentMethodId: String(methodId) } : { type: 'plan' } }),
               },
             });
-            request.current.answered(result.response.status);
+            request.settle(result);
             setTick(tick + 1);
             if (result.data) {
               setBooked(result.data);

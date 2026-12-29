@@ -223,3 +223,28 @@ test('change the plan at the renewal, withdraw that, and change at once instead'
   const invoices = await ok(mia.api.GET('/v1/my/orgs/{orgId}/invoices', { params: { path: { orgId: gym.id } } }));
   expect(invoices.map((i) => i.amount)).toEqual([6000, 6000]);
 });
+
+test('a plan change that an earlier try made is not made a second time', async ({ open, gym }) => {
+  await gym.takePayments();
+  await gym.setBilling({ memberPlanChanges: 'renewal' });
+  const basic = await gym.addMonthlyPlan('Basic', 6000);
+  await gym.addMonthlyPlan('Plus', 12_000, { membersMayChoose: true });
+  const mia = await gym.addMember();
+  await gym.addCard(mia.personId);
+  await gym.sell(mia.personId, basic.id);
+  const phone = await openPhone(open, mia);
+  await phone.tab('Membership').click();
+  await phone.button('Change plan').click();
+  await expect(phone.text(/^To pay on /)).toBeVisible();
+  const ids: string[] = [];
+  await phone.page.route('**/plan-switch', async (route) => {
+    ids.push(route.request().postDataJSON().requestId);
+    if (ids.length > 1) return route.continue();
+    await route.fulfill({ status: 409, json: { error: { code: 'already_sent', message: 'This was already sent' } } });
+  });
+  await phone.button('Change plan').click();
+  await expect(phone.text('This was already sent')).toBeVisible();
+  await phone.button('Change plan').click();
+  await expect(phone.text(/^Plus when it renews/)).toBeVisible();
+  expect(ids[1]).toBe(ids[0]);
+});

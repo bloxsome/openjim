@@ -1,17 +1,18 @@
+import { bookingKey } from '@openjim/api-client';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 import { AddMethodFlow } from '@/components/AddMethodFlow';
 import { useHostedSetupPending } from '@/components/HostedSetupReturn';
 import { SlotPicker } from '@/components/SlotPicker';
 import { Button, Card, Choice, Empty, ErrorNotice, Loading, Muted, Notice, Row, Screen, SectionTitle } from '@/components/ui';
-import { toApiError, unwrap, type AppointmentSlot, type AppointmentType, type MyAppointment, type PaymentMethod } from '@/lib/api';
-import { BookingRequest } from '@/lib/bookingRequest';
+import { unwrap, type AppointmentSlot, type AppointmentType, type MyAppointment, type PaymentMethod } from '@/lib/api';
 import { methodLabel, money, whenIn } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/useAction';
 import { useQuery, type Query } from '@/lib/useQuery';
+import { useRequestId } from '@/lib/useRequestId';
 
 const priceOf = (t: AppointmentType) => (t.totalAmount === null ? 'With a membership or pack' : t.totalAmount === 0 ? 'Free' : money(t.totalAmount, t.currency));
 const PLAN = 'plan';
@@ -57,7 +58,7 @@ function useSlotRequest() {
   const [slot, setSlot] = useState<AppointmentSlot | null>(null);
   const [tick, setTick] = useState(0);
   const [done, setDone] = useState<MyAppointment | null>(null);
-  const bookingRequest = useRef(new BookingRequest());
+  const bookingRequest = useRequestId();
 
   const send = (name: string, request: (slot: AppointmentSlot) => Promise<MyAppointment>) => {
     if (!slot) return;
@@ -66,9 +67,7 @@ function useSlotRequest() {
         setDone(await request(slot));
       } catch (err) {
         // Refused: the times may have changed. Without a clear answer the choice stays, to be sent again as it was.
-        const { status } = toApiError(err);
-        bookingRequest.current.answered(status);
-        if (status > 0 && status < 500) {
+        if (bookingRequest.failed(err)) {
           setSlot(null);
           setTick((n) => n + 1);
         }
@@ -80,7 +79,7 @@ function useSlotRequest() {
     setSlot(next);
     if (next) clearError();
   };
-  return { busy, error, clearError, slot, tick, done, send, pick, bookingRequest: bookingRequest.current };
+  return { busy, error, clearError, slot, tick, done, send, pick, bookingRequest };
 }
 type SlotRequest = ReturnType<typeof useSlotRequest>;
 
@@ -196,7 +195,7 @@ function BookNew({ types, methods, query, request, typeId: wanted }: BookNewProp
                   api.POST('/v1/my/orgs/{orgId}/appointments', {
                     params: { path: { orgId } },
                     body: {
-                      requestId: bookingRequest.idFor({ typeId: type.id, ...placeOf(s) }),
+                      requestId: bookingRequest.idFor(bookingKey({ typeId: type.id, ...placeOf(s) })),
                       typeId: type.id,
                       ...placeOf(s),
                       ...(type.totalAmount === 0 ? {} : { payment: choice === PLAN ? { type: 'plan' } : { type: 'method', paymentMethodId: choice! } }),

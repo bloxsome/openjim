@@ -1,12 +1,12 @@
 'use client';
 
+import { bookingKey } from '@openjim/api-client';
 import { useParams, useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { SlotPicker } from '@/components/appointment-slots';
 import { api, errorCode, failure, type AppointmentSlot, type PublicAppointmentType } from '@/lib/api';
-import { BookingRequest } from '@/lib/booking-request';
 import { formatMoney, text } from '@/lib/format';
-import { useLoad } from '@/lib/hooks';
+import { useLoad, useRequestId } from '@/lib/hooks';
 import { Card, ErrorNote, Field, Form, Loading } from '../../ui';
 import { AuthFrame } from '@/components/auth-frame';
 
@@ -20,7 +20,7 @@ export default function PublicBookingPage() {
   const [typeId, setTypeId] = useState<string>();
   const [slot, setSlot] = useState<AppointmentSlot>();
   const [tick, setTick] = useState(0);
-  const request = useRef(new BookingRequest());
+  const request = useRequestId();
   const types = offer.data?.types ?? [];
   const type = types.find((t) => t.id === typeId) ?? (types.length === 1 ? types[0] : undefined);
 
@@ -73,7 +73,7 @@ export default function PublicBookingPage() {
               const result = await api.POST('/v1/public/orgs/{slug}/appointments', {
                 params: { path: { slug } },
                 body: {
-                  requestId: request.current.idFor({ typeId: type.id, ...slot }),
+                  requestId: request.idFor(bookingKey({ typeId: type.id, ...slot })),
                   typeId: type.id,
                   coachUserId,
                   locationId,
@@ -84,7 +84,7 @@ export default function PublicBookingPage() {
                   ...(phone ? { phone } : {}),
                 },
               });
-              request.current.answered(result.response.status);
+              request.settle(result);
               if (result.data) return router.push(`/booking/${result.data.token}`);
               // Someone was faster: show what is left.
               if (errorCode(result.error) === 'slot_taken') setTick(tick + 1);

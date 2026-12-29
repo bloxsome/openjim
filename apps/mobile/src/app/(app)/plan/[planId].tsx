@@ -1,4 +1,3 @@
-import { uuid } from 'expo';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -6,13 +5,14 @@ import { AddMethodFlow } from '@/components/AddMethodFlow';
 import { useHostedSetupPending } from '@/components/HostedSetupReturn';
 import { DateField } from '@/components/DateField';
 import { Button, Card, Choice, Empty, ErrorNotice, Loading, Muted, Notice, Screen } from '@/components/ui';
-import { isOver, toApiError, unwrap, type Ok, type PaymentMethod, type Plan } from '@/lib/api';
+import { unwrap, type Ok, type PaymentMethod, type Plan } from '@/lib/api';
 import { dateIn, dayIn, methodLabel, money, planCredits, planLimits, planTax, planTerms, shiftDay } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
 import { theme } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { useQuery, type Query } from '@/lib/useQuery';
+import { useRequestId } from '@/lib/useRequestId';
 
 type Purchase = Ok<'/v1/my/orgs/{orgId}/subscriptions', 'post'>;
 type FirstCharge = Ok<'/v1/my/orgs/{orgId}/plans/{planId}/first-charge', 'get'>;
@@ -26,7 +26,7 @@ export default function BuyPlanScreen() {
   const [adding, setAdding] = useState(false);
   const [purchase, setPurchase] = useState<Purchase>();
   /** Kept until a definite answer: paying again after a lost one must not buy the plan twice. */
-  const requestId = useRef<string>(undefined);
+  const request = useRequestId();
   /** The member is on the payment provider's page, adding a method. */
   const awaitingProvider = useHostedSetupPending();
 
@@ -60,18 +60,17 @@ export default function BuyPlanScreen() {
   const buy = () => {
     if (!selected) return;
     void run('buy', async () => {
-      requestId.current ??= uuid.v4();
       try {
         setPurchase(
           await unwrap(
             api.POST('/v1/my/orgs/{orgId}/subscriptions', {
               params: { path: { orgId } },
-              body: { requestId: requestId.current, planId: plan.id, payment: { type: 'method', paymentMethodId: selected.id }, ...start },
+              body: { requestId: request.idFor(), planId: plan.id, payment: { type: 'method', paymentMethodId: selected.id }, ...start },
             }),
           ),
         );
       } catch (err) {
-        if (isOver(toApiError(err))) requestId.current = undefined;
+        request.failed(err);
         throw err;
       }
     });

@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestId } from '@openjim/api-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorCode, errorMessage, newRequestId, OFFLINE, type ApiResult } from './api';
 
@@ -173,23 +174,9 @@ export function useUnsavedWarning(dirty: boolean, question: string) {
   }, [dirty, question]);
 }
 
-/**
- * The request id of a command that must not be done twice. `idFor(what)` keeps giving the same id until `settle` hears a
- * definite answer or `what` changes: when an answer is lost, or the server could not tell how it went, sending again asks
- * about the same command instead of starting another.
- *
- * Leave `what` out of a form that can be corrected between two tries: the server compares the content, and answers
- * `already_sent` when an earlier try with other content went through. The id stays then too, so that pressing the button
- * once more cannot do it a second time. Whoever wants that closes the form, looks, and starts again.
- */
+/** The id of a command that must not be done twice, by the rule both apps share (`RequestId` says when to pass `what`). */
 export function useRequestId() {
-  const held = useRef<{ what: string; id: string }>(undefined);
-  const idFor = useCallback((what = ''): string => {
-    if (held.current?.what !== what) held.current = { what, id: newRequestId() };
-    return held.current.id;
-  }, []);
-  const settle = useCallback((result: ApiResult) => {
-    if (result.response.status < 500 && errorCode(result.error) !== 'already_sent') held.current = undefined;
-  }, []);
-  return { idFor, settle };
+  const [request] = useState(() => new RequestId(newRequestId));
+  const settle = useCallback((result: ApiResult) => request.answered(result.response.status, errorCode(result.error)), [request]);
+  return { idFor: request.idFor, settle };
 }
