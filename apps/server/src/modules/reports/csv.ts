@@ -1,20 +1,5 @@
+import { minorToDecimal } from '@openjim/contracts';
 import type { Row, Section } from './report.js';
-
-/** Decimal places of a currency, as in lib/format. */
-function digitsOf(currency: string): number {
-  try {
-    return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
-  } catch {
-    return 2;
-  }
-}
-
-/** Minor units as a plain decimal, worked out on the digits. */
-function majorUnits(minor: number, currency: string): string {
-  const digits = digitsOf(currency);
-  const text = String(Math.abs(minor)).padStart(digits + 1, '0');
-  return `${minor < 0 ? '-' : ''}${digits ? `${text.slice(0, -digits)}.${text.slice(-digits)}` : text}`;
-}
 
 /**
  * A spreadsheet runs a cell that begins with one of these as a formula, also
@@ -31,7 +16,7 @@ function cell(column: Section['columns'][number], row: Row): string {
   if (value === null || value === undefined) return '';
   if (typeof value === 'string') return textCell(value);
   // Numbers are the server's own, so a minus sign in front is one.
-  if (column.unit === 'money') return majorUnits(value, String(row.currency));
+  if (column.unit === 'money') return minorToDecimal(value, String(row.currency));
   if (column.unit === 'percent') return String(Number((value * 100).toFixed(2)));
   return String(Number(value.toFixed(2)));
 }

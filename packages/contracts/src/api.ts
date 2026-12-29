@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { keysOf } from './keys.js';
 import { InviteEmail, Person, PublicOrg } from './people.js';
-import { credentialFields, id, isoDate } from './primitives.js';
+import { credentialFields, currency, id, isoDate } from './primitives.js';
 import { METRICS, REPORT_KEYS, REPORT_PERIODS } from './reports.js';
 
 export * from './appointments.js';
@@ -78,7 +78,7 @@ export const RegisterBody = z.object({
   password: z.string().min(10).max(200),
   name: z.string().min(1).max(120),
   orgName: z.string().min(1).max(120),
-  defaultCurrency: z.string().length(3).toUpperCase().default('USD'),
+  defaultCurrency: currency.default('USD'),
 });
 
 export const LoginBody = z.object({

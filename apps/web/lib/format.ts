@@ -1,31 +1,8 @@
-/** Number of decimal places the currency uses (2 for USD, 0 for JPY, 3 for KWD). */
-export function currencyDigits(currency: string): number {
-  try {
-    return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
-  } catch {
-    return 2;
-  }
-}
+import { currencyDigits, formatMoney, minorToDecimal } from '@openjim/contracts/money';
+import { creditWords, planLimits, taxLabel } from '@openjim/contracts/plans';
+import { knownZone, zoneName, zoneNote } from '@openjim/contracts/zones';
 
-/** Minor units (cents) to a localized amount such as $49.00. */
-export function formatMoney(minor: number, currency: string): string {
-  const digits = currencyDigits(currency);
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(minor / 10 ** digits);
-  } catch {
-    return `${minorToInput(minor, currency)} ${currency}`;
-  }
-}
-
-/** Minor units to a plain decimal string for an input, e.g. 4900 -> "49.00". Uses no floating point. */
-export function minorToInput(minor: number, currency: string): string {
-  const digits = currencyDigits(currency);
-  const sign = minor < 0 ? '-' : '';
-  const whole = String(Math.abs(Math.trunc(minor)));
-  if (digits === 0) return sign + whole;
-  const padded = whole.padStart(digits + 1, '0');
-  return `${sign}${padded.slice(0, -digits)}.${padded.slice(-digits)}`;
-}
+export { currencyDigits, formatMoney, minorToDecimal as minorToInput, planLimits, taxLabel, zoneName as zoneAbbreviation, zoneNote };
 
 /**
  * A typed amount in major units ("49", "49.5", "1,234.56") to minor units, exactly.
@@ -49,18 +26,8 @@ export function moneyHint(currency: string): string {
 
 export const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-/** The zone, or UTC in a browser that does not have it, which `zoneNote` then says. Undefined stands for the browser's own. */
-function known(timeZone: string | undefined): string | undefined {
-  try {
-    new Intl.DateTimeFormat('en', { timeZone });
-    return timeZone;
-  } catch {
-    return 'UTC';
-  }
-}
-
 const fmt = (iso: string | Date, options: Intl.DateTimeFormatOptions, timeZone?: string): string =>
-  new Intl.DateTimeFormat(undefined, { ...options, timeZone: known(timeZone) }).format(new Date(iso));
+  new Intl.DateTimeFormat(undefined, { ...options, timeZone: knownZone(timeZone) }).format(new Date(iso));
 
 // People read the clock and calendar of the gym, wherever they are, so each of these asks for a zone: that of the class's or
 // appointment's location, or the gym's own for everything else. Undefined, the browser's, is for while neither is loaded.
@@ -71,14 +38,6 @@ export const formatTime = (iso: string | Date, timeZone: string | undefined) => 
 export const formatDate = (iso: string | Date, timeZone: string | undefined) => fmt(iso, { year: 'numeric', month: 'short', day: 'numeric' }, timeZone);
 const DATE_TIME = { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' } as const;
 const DAY_TIME = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' } as const;
-
-/** What the zone's clocks are called at that time, such as EST or GMT+1. */
-export const zoneAbbreviation = (iso: string | Date, timeZone: string | undefined): string =>
-  new Intl.DateTimeFormat('en', { timeZone: known(timeZone), timeZoneName: 'short' }).formatToParts(new Date(iso)).find((p) => p.type === 'timeZoneName')?.value ?? '';
-
-/** " EST", to put after a time, when the browser's own clock or calendar shows another; otherwise nothing. */
-export const zoneNote = (iso: string | Date, timeZone: string | undefined): string =>
-  fmt(iso, DATE_TIME, timeZone) === fmt(iso, DATE_TIME) ? '' : ` ${zoneAbbreviation(iso, timeZone)}`;
 
 // These name the zone themselves when it is not the browser's.
 
@@ -95,7 +54,7 @@ export const formatDayTimeRange = (at: { startsAt: string; endsAt: string }, tim
 
 function zonedParts(date: Date, timeZone: string | undefined) {
   const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: known(timeZone),
+    timeZone: knownZone(timeZone),
     hourCycle: 'h23',
     year: 'numeric',
     month: '2-digit',
@@ -220,7 +179,7 @@ export function planTerms(plan: {
   classTypes?: unknown[] | null;
   appointmentTypes?: unknown[];
 }): string {
-  const [one, many] = !plan.appointmentTypes?.length ? ['class', 'classes'] : plan.classTypes?.length === 0 ? ['session', 'sessions'] : ['visit', 'visits'];
+  const [one, many] = creditWords(plan);
   const credits = plan.classCredits === null ? `unlimited ${many}` : `${plan.classCredits} ${plan.classCredits === 1 ? one : many}`;
   if (plan.kind === 'recurring') {
     const n = plan.intervalCount ?? 1;
@@ -230,19 +189,6 @@ export function planTerms(plan: {
   const expiry = plan.expiresAfterDays === null ? 'never expires' : `expires after ${plan.expiresAfterDays} days`;
   return `${plan.kind === 'pack' ? (many === 'classes' ? 'Class pack' : 'Pack') : 'Drop-in'} · ${credits} · ${expiry}`;
 }
-
-/** What a plan admits to, or undefined for one that admits to every class and open gym. */
-export function planLimits(plan: { classTypes: Array<{ name: string }> | null; appointmentTypes: Array<{ name: string }>; openGym: boolean }): string | undefined {
-  const appointments = plan.appointmentTypes.map((t) => t.name);
-  if (!plan.classTypes) {
-    const all = ['All classes', ...appointments].join(', ');
-    return plan.openGym ? (appointments.length ? `${all} and open gym` : undefined) : `${all}, no open gym`;
-  }
-  return `Only ${[...plan.classTypes.map((t) => t.name), ...appointments].join(', ')}${plan.openGym ? ' and open gym' : ''}`;
-}
-
-/** "Sales tax (8.875%)" */
-export const taxLabel = (tax: { name: string; percentage: number }): string => `${tax.name} (${tax.percentage}%)`;
 
 /** How tax changes, or does not change, what a buyer pays for a plan; undefined when it is not taxed. */
 export function taxTerms(plan: {
