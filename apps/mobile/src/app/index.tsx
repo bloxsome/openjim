@@ -3,13 +3,15 @@ import { Text } from 'react-native';
 import { NoGym } from '@/components/NoGym';
 import { Button, Centered, Loading } from '@/components/ui';
 import { openingMode } from '@/lib/mode';
+import { useNotifications } from '@/lib/notifications';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/lib/theme';
 
 export default function Index() {
   const { color, type } = useTheme();
   const { me, mode, selectMode } = useSession();
-  if (me === undefined) return <Loading />;
+  const { opening } = useNotifications();
+  if (me === undefined || opening) return <Loading />;
   if (me === null) return <Redirect href="/sign-in" />;
   switch (openingMode(me, mode)) {
     case 'member':

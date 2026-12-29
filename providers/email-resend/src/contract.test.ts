@@ -14,6 +14,7 @@ describeEmailProviderContract('resend (in-memory Resend)', async () => {
     deliveredWebhook: async (emailId, messageId) => signedWebhook(resendEvent('email.delivered', emailId, messageId)),
     bouncedWebhook: async (emailId, messageId) =>
       signedWebhook(resendEvent('email.bounced', emailId, messageId, { bounce: { type: 'Permanent', subType: 'General', message: 'No such mailbox' } })),
+    inboundWebhook: async (email) => signedWebhook({ type: 'email.received', created_at: new Date().toISOString(), data: fake.receive(email) }),
     tamperedWebhook: async () => {
       const request = signedWebhook(resendEvent('email.delivered', 'original'));
       return { ...request, rawBody: Buffer.from(request.rawBody.toString('utf8').replace('original', 'replaced')) };

@@ -83,6 +83,13 @@ describe('event translation', () => {
     expect(await parse(resendEvent('email.delivered', 'em_1'))).toEqual([{ providerMessageId: 'em_1', type: 'delivered' }]);
   });
 
+  it('finds the address an email was delivered to, also behind a blind copy, and what came with it', async () => {
+    const received = { from: 'Mia <Mia@Example.com>', to: ['Desk <desk@gym.example>'], cc: ['x@y.example'], received_for: ['Reply+1@in.gym.example'], attachments: [{ id: 'a' }, { id: 'b' }] };
+    expect(await parse(resendEvent('email.received', 'em_1', undefined, received))).toEqual([
+      { type: 'inbound', providerMessageId: 'em_1', from: 'mia@example.com', to: ['reply+1@in.gym.example', 'desk@gym.example', 'x@y.example'], subject: 'Hello', attachments: 2 },
+    ]);
+  });
+
   it('ignores every other event', async () => {
     expect(await parse(resendEvent('email.opened', 'em_1', 'msg-1'))).toEqual([]);
     expect(await parse({ type: 'domain.updated', data: { id: 'd_1' } })).toEqual([]);

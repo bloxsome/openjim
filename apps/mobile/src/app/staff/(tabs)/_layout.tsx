@@ -1,11 +1,13 @@
 import { Tabs } from 'expo-router/js-tabs';
 import { ModeButton } from '@/components/ModeSwitch';
+import { useOpenOnTop } from '@/lib/onTop';
 import { useStaff } from '@/lib/staff';
 import { tabIcon, useTabOptions } from '@/lib/tabs';
 
 /** Each tab only for those who can do something there. */
 export default function StaffTabsLayout() {
   const { gym, can } = useStaff();
+  useOpenOnTop();
   return (
     <Tabs screenOptions={{ ...useTabOptions(), headerRight: () => <ModeButton to="member" /> }}>
       <Tabs.Screen name="index" options={{ title: 'Today', tabBarIcon: tabIcon('schedule') }} />

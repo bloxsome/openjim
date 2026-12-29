@@ -301,8 +301,8 @@ describe('replies and complaints', () => {
     const received = async (orgId: string) =>
       (await h.db.pool.query("select payload from outbox_events where org_id = $1 and type = 'message.received' order by occurred_at", [orgId])).rows.map((r) => r.payload);
     expect(await received(owner.orgId)).toEqual([
-      { personId: person.id, channel: 'sms', from: phone, body: 'Is the 6 pm class on?' },
-      { personId: null, channel: 'sms', from: '+15550009999', body: 'x'.repeat(2000) },
+      { personId: person.id, channel: 'sms', from: phone, body: 'Is the 6 pm class on?', conversationId: expect.any(String), needsAnswer: true },
+      { personId: null, channel: 'sms', from: '+15550009999', body: 'x'.repeat(2000), conversationId: expect.any(String), needsAnswer: true },
     ]);
     expect(await received(other.orgId)).toEqual([]);
   });

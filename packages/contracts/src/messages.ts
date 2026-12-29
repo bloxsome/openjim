@@ -16,6 +16,8 @@ const FIELDS = {
     sample: 'https://example.com/member',
     hint: 'The link to the member page only goes to people with an account. For everyone else its button, or the sentence that writes it out, is left out.',
   },
+  'conversation.with': { label: 'Who wrote', sample: 'Mia Member' },
+  'conversation.how': { label: 'How they wrote', sample: 'by text' },
   'link.url': { label: 'Link for this message', sample: 'https://example.com' },
   'link.expires': { label: 'How long the link works', sample: '14 days' },
   'invite.role': { label: 'Staff role', sample: 'Coach' },

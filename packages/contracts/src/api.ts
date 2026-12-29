@@ -10,6 +10,7 @@ export * from './billing.js';
 export * from './coaches.js';
 export * from './commerce.js';
 export * from './families.js';
+export * from './inbox.js';
 export * from './leads.js';
 export * from './messaging.js';
 export * from './people.js';

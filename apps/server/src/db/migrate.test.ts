@@ -52,9 +52,9 @@ describe('migrations', () => {
     expect(await migrate(database.url)).toEqual(files.slice(1));
     expect(await query('select slug from orgs')).toEqual([{ slug: `iron-works-${org.id.slice(0, 6)}` }]);
     expect(await query('select name, permissions from roles order by name')).toEqual([
-      { name: 'Admin', permissions: ['org.update', 'message.read', 'message.send', 'message.manage', 'checkin.manage', 'workout.manage', 'result.manage', 'retail.sell', 'retail.manage', 'report.read', 'report.money'] },
+      { name: 'Admin', permissions: ['org.update', 'message.read', 'message.send', 'message.manage', 'checkin.manage', 'workout.manage', 'result.manage', 'retail.sell', 'retail.manage', 'report.read', 'report.money', 'inbox.read', 'inbox.reply'] },
       { name: 'Coach', permissions: ['member.read'] },
-      { name: 'Front desk', permissions: ['people.manage', 'message.read', 'message.send', 'retail.sell'] },
+      { name: 'Front desk', permissions: ['people.manage', 'message.read', 'message.send', 'retail.sell', 'inbox.read', 'inbox.reply'] },
       { name: 'Owner', permissions: [] },
     ]);
   });
@@ -101,6 +101,31 @@ describe('migrations', () => {
       { first_name: 'Added', since: '2024-01-10' }, { first_name: 'Back', since: '2024-06-01' }, { first_name: 'Joined', since: '2024-01-10' }, { first_name: 'Member', since: null },
     ]);
     expect(await query('select source, message_id from message_consents order by source')).toEqual([{ source: 'signup', message_id: null }, { source: 'unsubscribe_link', message_id: last }]);
+  });
+
+  it('begin the inbox with what staff wrote so far, under the person it was about', async () => {
+    await applyUpTo(files.filter((f) => f < '0049').at(-1)!);
+    const [org] = await query("insert into orgs (name, slug) values ('Iron Works', 'iron') returning id");
+    const person = async (name: string) => (await query("insert into people (org_id, first_name, last_name) values ($1, $2, 'Lee') returning id", [org.id, name]))[0].id as string;
+    const [guardian, child] = [await person('Pat'), await person('Kim')];
+    const message = (key: string, channel: string, body: string, at: string) =>
+      query(
+        "insert into messages (org_id, person_id, channel, category, recipient, subject, body_text, idempotency_key, status, created_at) values ($1, $2, $3, 'transactional', 'x', $4, $5, $6, 'sent', $7)",
+        [org.id, guardian, channel, channel === 'email' ? 'Hello' : null, body, key, at],
+      );
+    await message(`direct:${child}:1`, 'email', 'First\n\n--\n\nstill mine\n\n--\n\nSent by Iron Works\n\nMain Street', '2024-05-01T12:00:00Z');
+    await message(`direct:${child}:2`, 'sms', 'Second', '2024-05-02T12:00:00Z');
+    await message('invoice.paid:3', 'email', 'Receipt', '2024-05-03T12:00:00Z');
+    // Somebody who has deleted their account since, which has emptied what they were sent.
+    const gone = await person('Zeb');
+    await message(`direct:${gone}:4`, 'sms', '', '2024-05-04T12:00:00Z');
+    await query("update messages set recipient = '' where idempotency_key like $1", [`direct:${gone}:%`]);
+    await query('update people set deleted_at = now() where id = $1', [gone]);
+    await migrate(database.url);
+    expect(await query("select c.person_id, c.status, c.unread_since, to_char(c.last_message_at at time zone 'UTC', 'YYYY-MM-DD') as last, m.body, m.for_guardians from conversations c join conversation_messages m on m.conversation_id = c.id order by m.created_at")).toEqual([
+      { person_id: child, status: 'done', unread_since: null, last: '2024-05-02', body: 'First\n\n--\n\nstill mine', for_guardians: true },
+      { person_id: child, status: 'done', unread_since: null, last: '2024-05-02', body: 'Second', for_guardians: true },
+    ]);
   });
 
   it('carry the records of gyms that have run since the first release through unchanged', async () => {

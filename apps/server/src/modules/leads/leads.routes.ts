@@ -89,7 +89,7 @@ const pipelineRoutes =
       },
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'people.read');
-        return db.withOrg(ctx.orgId, (tx) => timeline(tx, req.params.personId, { withMessages: ctx.permissions.has('message.read') }));
+        return db.withOrg(ctx.orgId, (tx) => timeline(tx, req.params.personId, { withMessages: ctx.permissions.has('message.read'), withInbox: ctx.permissions.has('inbox.read') }));
       },
     );
 

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { expectAccessible } from '../support/a11y.ts';
-import { ok, PASSWORD } from '../support/gym.ts';
+import { ok, PASSWORD, unique } from '../support/gym.ts';
+import { Handset } from '../support/handset.ts';
 import { openPhone, type Phone } from '../support/phone.ts';
-import { askForCover, addClassWithWorkout } from '../support/staff.ts';
+import { addClassWithWorkout, answer, askForCover } from '../support/staff.ts';
 import { expect, test } from '../support/test.ts';
 import { dateIn, inDays, inMinutes } from '../support/time.ts';
 
@@ -73,6 +74,25 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
       await phone.page.goto('/delete-account');
       await check(phone, 'an account that cannot be deleted yet', 'To do first');
+
+      const handset = await Handset.in(phone.page, unique('mia'));
+      await gym.setMessaging({ memberMessages: true });
+      await phone.page.goto('/messages');
+      await phone.field('Message').fill('Can I bring a friend?');
+      await phone.button('Send').click();
+      await answer(gym, mia.personId, 'Of course');
+      await check(phone, 'messages with the gym', 'Of course');
+      await answer(gym, mia.personId, 'And their dog');
+      await phone.page.goto(`/class/${booked.id}`);
+      await check(phone, 'the offer of notifications', 'Do not miss a change');
+      await phone.button('Turn on notifications').click();
+      await expect(phone.button('Turn on notifications')).toHaveCount(0);
+      await phone.page.goto('/profile');
+      await expect(phone.page.getByRole('tab', { name: 'Profile, new answer from the gym' })).toBeVisible();
+      await expect(phone.text('New answer', { exact: true })).toBeVisible();
+      await check(phone, 'the notifications to choose from', 'Changes to bookings');
+      await handset.open({ for: gym.owner.userId, org: gym.id, as: 'member', to: 'bookings' });
+      await check(phone, 'a notification that cannot be opened', 'This could not be opened');
 
       const signedOut = await openPhone(open, undefined, '/sign-in');
       await signedOut.page.emulateMedia({ colorScheme });
@@ -149,6 +169,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await owner.page.goto(`/staff/class/${session.id}/add`);
       await owner.field('Find a person').fill('Bob');
       await check(owner, 'someone to add to a class', 'On the roster');
+
+      await gym.setMessaging({ memberMessages: true });
+      const mia = await gym.addMember('Mia', 'Member');
+      await ok(mia.api.POST('/v1/my/orgs/{orgId}/conversation/messages', { params: { path: { orgId: gym.id } }, body: { requestId: randomUUID(), body: 'Did I leave my shoes?' } }));
+      await answer(gym, mia.personId, 'Yes, at the desk');
+      const [conversation] = await ok(gym.owner.api.GET('/v1/orgs/{orgId}/conversations', { params: { path: { orgId: gym.id } } }));
+      await owner.page.goto(`/staff/conversation/${conversation!.id}`);
+      await check(owner, 'a conversation', 'Yes, at the desk');
 
       const coach = await openPhone(open, kim, '/staff');
       await coach.page.emulateMedia({ colorScheme });

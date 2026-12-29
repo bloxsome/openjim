@@ -1,5 +1,5 @@
 import { api } from '@openjim/contracts';
-import { WebhookVerificationError, type DeliveryEvent, type SmsEvent } from '@openjim/provider-kit';
+import { WebhookVerificationError, type EmailEvent, type SmsEvent } from '@openjim/provider-kit';
 import type { FastifyPluginAsyncZod, ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppDeps } from '../../app.js';
@@ -24,7 +24,7 @@ export const providerWebhookRoutes =
       const receive = async (channel: Channel, id: string, orgId: string | null, req: Incoming): Promise<void> => {
         const adapter = providerOn(messaging, channel, id);
         if (!adapter) throw notFound('Unknown messaging provider');
-        let events: Array<DeliveryEvent | SmsEvent>;
+        let events: Array<EmailEvent | SmsEvent>;
         try {
           events = await adapter.parseWebhook({
             orgId,

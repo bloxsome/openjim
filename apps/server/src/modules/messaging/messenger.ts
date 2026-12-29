@@ -4,18 +4,20 @@ import type { Db, Tx } from '../../db/client.js';
 import { broadcasts, messages, messageTemplates, people } from '../../db/schema.js';
 import { guardiansOf, isChild, nameOf } from '../families/relations.js';
 import { toE164 } from './address.js';
-import { SYSTEM_TEMPLATES, wordingOf, type SystemTemplate } from './catalogue.js';
-import { deliverDue, handleEvent } from './delivery.js';
+import { NOTIFICATIONS, SYSTEM_TEMPLATES, wordingOf, type SystemTemplate } from './catalogue.js';
+import { deliverDue, finish, handleEvent, putOff, retryOrFail } from './delivery.js';
 import { accepts, objection, objections, preferences, setConsent, sharedBlocks, SKIP } from './objections.js';
+import { createPusher, type NotificationFacts } from './push.js';
 import { renderHtml, renderSubject, renderText, saysNothing, type MergeData } from './render.js';
-import { orgContext, senderFor, webhookUrl, type MessengerDeps, type OrgContext } from './sender.js';
+import { orgContext, replyDomain, senderFor, webhookUrl, type MessengerDeps, type OrgContext, type SendingDeps } from './sender.js';
 
 export type MessageRow = typeof messages.$inferSelect;
-export type Channel = MessageRow['channel'];
+/** What a gym or its staff write on. Notifications on phones are in push.ts. */
+export type Channel = Exclude<MessageRow['channel'], 'push'>;
 export type Category = MessageRow['category'];
 
 export interface MessageContent {
-  channel: Channel;
+  channel: MessageRow['channel'];
   category: Category;
   subject?: string | null;
   body: string;
@@ -23,7 +25,7 @@ export interface MessageContent {
 
 export interface Outgoing {
   /** A built-in template by key, one of the gym's own by id, or text written for this message. */
-  template: { key: string } | { id: string } | MessageContent;
+  template: { key: string } | { id: string } | (MessageContent & { channel: Channel });
   /**
    * Whom it is for. Their address on the channel is looked up unless `to` is given. A child has none of its own:
    * what is for a child goes to a guardian, by the guardian's address and preferences.
@@ -31,7 +33,8 @@ export interface Outgoing {
   personId?: string;
   /** Whom it is about, when that is somebody else. The message says so, unless it goes to an address (`to`): then its own words do. */
   aboutPersonId?: string;
-  to?: { address: string; name?: string };
+  /** `userId` is for someone on the staff, whose phone hears of it too. */
+  to?: { address: string; name?: string; userId?: string };
   data?: MergeData;
   /** The same key never produces a second message in this organization. */
   key: string;
@@ -39,8 +42,12 @@ export interface Outgoing {
   requestHash?: string;
   sendAfter?: Date;
   sentByUserId?: string;
+  /** Not held by quiet hours: staff were told and chose to send it now. */
+  urgent?: boolean;
   /** The automation run this is a step of. */
   automation?: { id: string; runId: string };
+  /** For the notification that goes along with it, if this email has one. */
+  push?: NotificationFacts;
 }
 
 type Wording = { content: MessageContent; builtIn: SystemTemplate | undefined };
@@ -118,6 +125,11 @@ const withoutMemberPage = (deps: Web, data: MergeData): MergeData => {
 
 /** The finished text of a message, as the recipient will see it. */
 function compose({ config }: Web, org: OrgContext, wording: MessageContent, data: MergeData, messageId: string) {
+  if (wording.channel === 'push') {
+    // The first name alone, as others can read a locked phone.
+    const title = `${data['about'] ? '{{about.firstName}}: ' : ''}${wording.subject ?? ''}`;
+    return { subject: renderSubject(title, data), text: renderSubject(wording.body, data), html: null };
+  }
   const content = data['about'] ? { ...wording, subject: `{{about.firstName}}: ${wording.subject ?? ''}`, body: `About {{about.fullName}}:${wording.channel === 'sms' ? ' ' : '\n\n'}${wording.body}` } : wording;
   const marketing = content.category === 'marketing';
   if (content.channel === 'sms') {
@@ -154,13 +166,27 @@ function drafted(deps: Web, org: OrgContext, content: MessageContent, data: Merg
   };
 }
 
+/** Who gets what is for this person on a channel: they do, or for a child the first guardian who has an address there. */
+async function addressee(tx: Tx, org: OrgContext, channel: Channel, person: typeof people.$inferSelect) {
+  const guardians = await guardiansOf(tx, org.id, person.id);
+  return guardians.find((g) => addressOn(channel, org, contactOn(channel, g))) ?? guardians[0] ?? person;
+}
+
+/** Where something written to a person or number would go on a channel, and why it cannot, if so. */
+async function reach(deps: MessengerDeps, tx: Tx, org: OrgContext, channel: Channel, who: { person: typeof people.$inferSelect } | { phone: string }) {
+  const person = 'person' in who ? await addressee(tx, org, channel, who.person) : undefined;
+  const raw = person ? contactOn(channel, person) : channel === 'sms' && 'phone' in who ? who.phone : undefined;
+  const address = addressOn(channel, org, raw);
+  const reason = address ? await objection(deps, tx, org, { channel, category: 'transactional', personId: person?.id ?? null, recipient: address }) : noAddress(channel);
+  return { to: person ? nameOf(person) : null, address: address ?? null, reason: reason ?? null };
+}
+
 /** Who gets a message, and whom it says it is about when that is somebody else. */
 async function addresseesOf(tx: Tx, org: OrgContext, channel: Channel, m: Outgoing) {
   const load = async (id: string) => (await tx.select().from(people).where(and(eq(people.orgId, org.id), eq(people.id, id))))[0];
   const addressed = m.personId ? await load(m.personId) : undefined;
   if (m.personId && !addressed) throw new Error(`No person ${m.personId}`);
-  const guardians = addressed && !m.to ? await guardiansOf(tx, org.id, addressed.id) : [];
-  const person = guardians.find((g) => addressOn(channel, org, contactOn(channel, g))) ?? guardians[0] ?? addressed;
+  const person = addressed && !m.to ? await addressee(tx, org, channel, addressed) : addressed;
   const aboutId = m.aboutPersonId ?? m.personId;
   if (!aboutId || aboutId === person?.id) return { person, aboutId: null };
   if (m.to) return { person, aboutId };
@@ -176,7 +202,9 @@ const byKey = (orgId: string, key: string) => and(eq(messages.orgId, orgId), eq(
  * row (status `queued`, or `skipped` with the reason), the earlier row when
  * the key was used before, or undefined when the gym switched the template off or the person has deleted their account.
  */
-async function enqueue(deps: MessengerDeps, tx: Tx, orgId: string, m: Outgoing): Promise<MessageRow | undefined> {
+async function enqueue(deps: SendingDeps, tx: Tx, orgId: string, m: Outgoing): Promise<MessageRow | undefined> {
+  // First, as it has a key of its own and goes out even when the gym has switched the email off.
+  await deps.push.queueBeside(tx, orgId, m);
   const [earlier] = await tx.select().from(messages).where(byKey(orgId, m.key));
   if (earlier) return earlier;
 
@@ -185,6 +213,7 @@ async function enqueue(deps: MessengerDeps, tx: Tx, orgId: string, m: Outgoing):
   if (!wording) return undefined;
   const { content, builtIn } = wording;
   const { channel, category } = content;
+  if (channel === 'push') throw new Error('A notification goes out with its email, or by notify');
   const { person, aboutId, about } = await addresseesOf(tx, org, channel, m);
   // News of what happened before, such as a refund, can come after they have gone.
   if (person?.deletedAt) return undefined;
@@ -197,10 +226,14 @@ async function enqueue(deps: MessengerDeps, tx: Tx, orgId: string, m: Outgoing):
   const data = signsIn ? all : withoutMemberPage(deps, all);
   const refused = recipient ? await objection(deps, tx, org, { channel, category, personId: person?.id ?? null, recipient }) : noAddress(channel);
 
+  const draft = drafted(deps, org, content, data, refused);
+  const sparedBy =
+    draft.status === 'queued' && builtIn?.sparedBy ? await deps.push.sparing(tx, orgId, { key: builtIn.key, sparedBy: builtIn.sparedBy }, m, person?.userId, new Date()) : undefined;
+
   const [row] = await tx
     .insert(messages)
     .values({
-      ...drafted(deps, org, content, data, refused),
+      ...draft,
       orgId,
       personId: person?.id ?? null,
       aboutPersonId: aboutId,
@@ -209,11 +242,12 @@ async function enqueue(deps: MessengerDeps, tx: Tx, orgId: string, m: Outgoing):
       recipient: recipient ?? raw ?? '',
       recipientName: m.to?.name ?? (person ? nameOf(person) : null),
       sensitive: builtIn?.sensitive ?? false,
-      urgent: builtIn?.urgent ?? false,
+      urgent: m.urgent ?? builtIn?.urgent ?? false,
       idempotencyKey: m.key,
       requestHash: m.requestHash ?? null,
       ...(m.sendAfter ? { sendAfter: m.sendAfter } : {}),
       sentByUserId: m.sentByUserId ?? null,
+      sparedBy: sparedBy ?? null,
       automationId: m.automation?.id ?? null,
       automationRunId: m.automation?.runId ?? null,
     })
@@ -295,18 +329,39 @@ async function enqueueAccount(
     .onConflictDoNothing({ target: [messages.orgId, messages.idempotencyKey] });
 }
 
+/** Whether anything goes out for this key: the email, or the notification that goes along with it. */
+async function sends({ push }: SendingDeps, tx: Tx, orgId: string, key: string): Promise<boolean> {
+  if (await loadTemplate(tx, orgId, { key })) return true;
+  const notification = push.provider() && NOTIFICATIONS.get(key);
+  return notification !== undefined && (await loadTemplate(tx, orgId, { key: notification.key })) !== undefined;
+}
+
 export type Messenger = ReturnType<typeof createMessenger>;
 
 /** Everything that queues, sends and accounts for messages, for one set of providers and one database. */
-export function createMessenger(deps: MessengerDeps) {
+export function createMessenger(given: MessengerDeps) {
+  const push = createPusher({
+    ...given,
+    loadTemplate,
+    commonData: (org, person, name) => commonData(given, org, person, name),
+    compose: (org, content, data) => compose(given, org, content, data, ''),
+    finish: (m, set, now) => finish(given.db, m, set, now),
+    retryOrFail: (m, detail, now) => retryOrFail(given.db, m, detail, now),
+    putOff: (m, until) => putOff(given.db, m, until),
+  });
+  const deps: SendingDeps = { ...given, push };
   const bound =
-    <A extends unknown[], R>(fn: (deps: MessengerDeps, ...args: A) => R) =>
+    <A extends unknown[], R>(fn: (deps: SendingDeps, ...args: A) => R) =>
     (...args: A): R =>
       fn(deps, ...args);
   return {
+    push,
     orgContext,
     senderFor: bound(senderFor),
+    replyDomain: bound(replyDomain),
+    reach: bound(reach),
     loadTemplate,
+    sends: bound(sends),
     commonData: bound(commonData),
     compose: bound(compose),
     screen: bound(screen),

@@ -52,7 +52,7 @@ async function loadCover(tx: Tx, coverId: string) {
   const [cover] = await tx.select().from(coverRequests).where(eq(coverRequests.id, coverId));
   const [first] = cover ? await upcoming(tx, [cover.sessionId]) : [];
   if (!cover || !first) return;
-  return { cover, data: { ...(await describe(tx, first, 1)), cover: { coach: await nameOf(tx, cover.userId), by: cover.acceptedBy ? await nameOf(tx, cover.acceptedBy) : '' } } };
+  return { cover, push: { id: cover.sessionId, until: first.session.startsAt }, data: { ...(await describe(tx, first, 1)), cover: { coach: await nameOf(tx, cover.userId), by: cover.acceptedBy ? await nameOf(tx, cover.acceptedBy) : '' } } };
 }
 
 /** Whether they are off this class because someone covers for them, which they hear about separately. */
@@ -93,10 +93,11 @@ export function coachMessages({ db, config, messenger }: SubscriberDeps): EventS
         const [first] = classes;
         if (!first) return;
         const data = await describe(tx, first, classes.length);
+        const push = { until: classes.at(-1)!.session.startsAt };
         const assigned = async (userId: string) => (await tx.select({ id: classSessions.id }).from(classSessions).where(and(eq(classSessions.id, first.session.id), isCoachOf(userId)))).length > 0;
         // Nobody needs to be told what they did themselves.
-        for (const userId of p.added) if (userId !== p.byUserId && (await assigned(userId))) await send(tx, event.orgId, [userId], 'coach.assigned', event.id, { ...data, ...link('/coaching') });
-        for (const userId of p.removed) if (userId !== p.byUserId && !(await assigned(userId)) && !(await covered(tx, event.orgId, p, userId))) await send(tx, event.orgId, [userId], 'coach.unassigned', event.id, { ...data, ...link('/coaching') });
+        for (const userId of p.added) if (userId !== p.byUserId && (await assigned(userId))) await send(tx, event.orgId, [userId], 'coach.assigned', event.id, { ...data, ...link('/coaching') }, { push });
+        for (const userId of p.removed) if (userId !== p.byUserId && !(await assigned(userId)) && !(await covered(tx, event.orgId, p, userId))) await send(tx, event.orgId, [userId], 'coach.unassigned', event.id, { ...data, ...link('/coaching') }, { push });
       }),
 
     'class_session.canceled': (event, p) =>
@@ -114,7 +115,7 @@ export function coachMessages({ db, config, messenger }: SubscriberDeps): EventS
           const theirs = classes.filter((c) => c.session.coachUserId === userId || assistants.some((a) => a.userId === userId && a.sessionId === c.session.id));
           const [first] = theirs;
           if (!first) continue;
-          await send(tx, event.orgId, [userId], 'coach.class_canceled', `${canceled.seriesId ?? canceled.id}:${canceled.canceledAt!.toISOString()}`, { ...(await describe(tx, first, theirs.length)), ...link('/coaching') });
+          await send(tx, event.orgId, [userId], 'coach.class_canceled', `${canceled.seriesId ?? canceled.id}:${canceled.canceledAt!.toISOString()}`, { ...(await describe(tx, first, theirs.length)), ...link('/coaching') }, { push: { until: theirs.at(-1)!.session.startsAt } });
         }
       }),
 
@@ -123,7 +124,7 @@ export function coachMessages({ db, config, messenger }: SubscriberDeps): EventS
         const found = await loadCover(tx, p.coverId);
         if (found?.cover.status !== 'open') return;
         const asked = await tx.select({ userId: coverInvitations.userId }).from(coverInvitations).where(and(eq(coverInvitations.coverId, p.coverId), isNull(coverInvitations.answer)));
-        await send(tx, event.orgId, asked.map((a) => a.userId), 'cover.requested', p.coverId, { ...found.data, ...link('/coaching?tab=cover') });
+        await send(tx, event.orgId, asked.map((a) => a.userId), 'cover.requested', p.coverId, { ...found.data, ...link('/coaching?tab=cover') }, { push: found.push });
       }),
 
     'cover.accepted': (event, p) =>
@@ -133,14 +134,14 @@ export function coachMessages({ db, config, messenger }: SubscriberDeps): EventS
         const { cover } = found;
         // Managers who were told that nobody had accepted also hear that somebody has.
         const told = [cover.userId, ...(cover.requestedBy ? [cover.requestedBy] : []), ...(cover.escalatedAt ? await staffWith(tx, 'schedule.manage') : [])];
-        await send(tx, event.orgId, told.filter((id) => id !== p.acceptedBy), 'cover.accepted', p.coverId, { ...found.data, ...link('/coaching') });
+        await send(tx, event.orgId, told.filter((id) => id !== p.acceptedBy), 'cover.accepted', p.coverId, { ...found.data, ...link('/coaching') }, { push: found.push });
       }),
 
     'cover.unanswered': (event, p) =>
       db.withOrg(event.orgId, async (tx) => {
         const found = await loadCover(tx, p.coverId);
         if (found?.cover.status !== 'open') return;
-        await send(tx, event.orgId, [...(await staffWith(tx, 'schedule.manage')), found.cover.userId], 'cover.unanswered', p.coverId, { ...found.data, ...link(`/schedule/sessions/${p.sessionId}`) });
+        await send(tx, event.orgId, [...(await staffWith(tx, 'schedule.manage')), found.cover.userId], 'cover.unanswered', p.coverId, { ...found.data, ...link(`/schedule/sessions/${p.sessionId}`) }, { push: found.push });
       }),
 
     'time_off.requested': (event, p) =>

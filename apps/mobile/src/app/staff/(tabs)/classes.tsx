@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { ClassCard } from '@/components/staff/ClassCard';
+import { NotificationOffer } from '@/components/NotificationOffer';
 import { Badge, Button, Card, Empty, ErrorNotice, Loading, Muted, Notice, Screen, SectionTitle } from '@/components/ui';
 import { toApiError, unwrap, type CoverRequest } from '@/lib/api';
 import { calendarLong, dayIn, whenIn } from '@/lib/format';
@@ -31,6 +32,7 @@ export default function MyClassesScreen() {
 
   return (
     <Screen refreshing={query.refreshing} onRefresh={() => void Promise.all([query.refresh(), cover.reload()])}>
+      <NotificationOffer title="Hear about your classes">Your phone can tell you when a colleague needs cover, or when someone changes a class you coach.</NotificationOffer>
       <ErrorNotice error={cover.error} />
       <CoverAsked asked={cover.data ?? []} onAnswered={() => Promise.all([cover.reload(), query.reload()])} />
       {cover.error ? null : <ErrorNotice error={query.error} />}

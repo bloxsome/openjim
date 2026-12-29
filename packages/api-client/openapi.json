@@ -3735,6 +3735,333 @@
           "reader"
         ]
       },
+      "Conversation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "person": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "name": {
+                "type": "string"
+              },
+              "status": {
+                "$ref": "#/components/schemas/PersonStatus"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "done"
+            ]
+          },
+          "unread": {
+            "type": "boolean"
+          },
+          "assignedTo": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "userId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "userId",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "lastMessageAt": {
+            "nullable": true,
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "last": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "fromGym": {
+                "type": "boolean"
+              },
+              "channel": {
+                "$ref": "#/components/schemas/InboxChannel"
+              },
+              "excerpt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fromGym",
+              "channel",
+              "excerpt"
+            ],
+            "additionalProperties": false
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplyChannel"
+            }
+          },
+          "quietUntil": {
+            "nullable": true,
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "emailSubject": {
+            "type": "string"
+          },
+          "sharedNumbers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "phone": {
+                  "type": "string"
+                },
+                "people": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "phone",
+                "people"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "linkedNumbers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dropped": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "latestId": {
+            "nullable": true,
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/Thread"
+          }
+        },
+        "required": [
+          "id",
+          "person",
+          "phone",
+          "status",
+          "unread",
+          "assignedTo",
+          "lastMessageAt",
+          "last",
+          "channels",
+          "quietUntil",
+          "emailSubject",
+          "sharedNumbers",
+          "linkedNumbers",
+          "dropped",
+          "latestId",
+          "thread"
+        ],
+        "additionalProperties": false
+      },
+      "ConversationLeadBody": {
+        "type": "object",
+        "properties": {
+          "firstName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "lastName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          }
+        },
+        "required": [
+          "firstName",
+          "lastName"
+        ]
+      },
+      "ConversationRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "ConversationSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "person": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "name": {
+                "type": "string"
+              },
+              "status": {
+                "$ref": "#/components/schemas/PersonStatus"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "done"
+            ]
+          },
+          "unread": {
+            "type": "boolean"
+          },
+          "assignedTo": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "userId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "userId",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "lastMessageAt": {
+            "nullable": true,
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "last": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "fromGym": {
+                "type": "boolean"
+              },
+              "channel": {
+                "$ref": "#/components/schemas/InboxChannel"
+              },
+              "excerpt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fromGym",
+              "channel",
+              "excerpt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "person",
+          "phone",
+          "status",
+          "unread",
+          "assignedTo",
+          "lastMessageAt",
+          "last"
+        ],
+        "additionalProperties": false
+      },
       "CopyWorkoutsBody": {
         "type": "object",
         "properties": {
@@ -5223,6 +5550,14 @@
         ],
         "additionalProperties": false
       },
+      "DeliveryChannel": {
+        "type": "string",
+        "enum": [
+          "email",
+          "sms",
+          "push"
+        ]
+      },
       "DistanceUnit": {
         "type": "string",
         "enum": [
@@ -6100,6 +6435,81 @@
         "required": [
           "startTime",
           "endTime"
+        ]
+      },
+      "Inbox": {
+        "type": "object",
+        "properties": {
+          "unread": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "staff": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "userId",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "emailMe": {
+            "type": "boolean"
+          },
+          "memberMessages": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "unread",
+          "staff",
+          "emailMe",
+          "memberMessages"
+        ],
+        "additionalProperties": false
+      },
+      "InboxChannel": {
+        "type": "string",
+        "enum": [
+          "email",
+          "sms",
+          "app"
+        ]
+      },
+      "InboxNotices": {
+        "type": "object",
+        "properties": {
+          "emailMe": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "emailMe"
+        ],
+        "additionalProperties": false
+      },
+      "InboxNoticesInput": {
+        "type": "object",
+        "properties": {
+          "emailMe": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "emailMe"
         ]
       },
       "IntervalUnit": {
@@ -7430,6 +7840,23 @@
         ],
         "additionalProperties": false
       },
+      "LinkConversationBody": {
+        "type": "object",
+        "properties": {
+          "personId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "savePhone": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "personId"
+        ]
+      },
       "Load": {
         "type": "object",
         "properties": {
@@ -7861,6 +8288,30 @@
         ],
         "additionalProperties": false
       },
+      "MemberPushPreferences": {
+        "type": "object",
+        "properties": {
+          "reminders": {
+            "type": "boolean"
+          },
+          "bookings": {
+            "type": "boolean"
+          },
+          "membership": {
+            "type": "boolean"
+          },
+          "messages": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reminders",
+          "bookings",
+          "membership",
+          "messages"
+        ],
+        "additionalProperties": false
+      },
       "MemberSwitchPlanBody": {
         "type": "object",
         "properties": {
@@ -7950,7 +8401,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "channel": {
-            "$ref": "#/components/schemas/MessageChannel"
+            "$ref": "#/components/schemas/DeliveryChannel"
           },
           "category": {
             "$ref": "#/components/schemas/MessageCategory"
@@ -8089,7 +8540,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "channel": {
-            "$ref": "#/components/schemas/MessageChannel"
+            "$ref": "#/components/schemas/DeliveryChannel"
           },
           "category": {
             "$ref": "#/components/schemas/MessageCategory"
@@ -8249,7 +8700,7 @@
             "type": "string"
           },
           "channel": {
-            "$ref": "#/components/schemas/MessageChannel"
+            "$ref": "#/components/schemas/DeliveryChannel"
           },
           "category": {
             "$ref": "#/components/schemas/MessageCategory"
@@ -8424,11 +8875,23 @@
             "type": "string",
             "pattern": "^[1-9]\\d{0,2}$"
           },
+          "memberMessages": {
+            "type": "boolean"
+          },
+          "emailReplyDomain": {
+            "nullable": true,
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z][a-z0-9-]*[a-z0-9]$"
+          },
           "email": {
             "$ref": "#/components/schemas/MessagingChannelStatus"
           },
           "sms": {
             "$ref": "#/components/schemas/MessagingChannelStatus"
+          },
+          "emailRepliesToInbox": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -8439,8 +8902,11 @@
           "quietStart",
           "quietEnd",
           "countryCode",
+          "memberMessages",
+          "emailReplyDomain",
           "email",
-          "sms"
+          "sms",
+          "emailRepliesToInbox"
         ],
         "additionalProperties": false
       },
@@ -9679,6 +10145,70 @@
         ],
         "additionalProperties": false
       },
+      "MyConversation": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "boolean"
+          },
+          "unread": {
+            "type": "boolean"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyMessage"
+            }
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "open",
+          "unread",
+          "messages",
+          "more"
+        ],
+        "additionalProperties": false
+      },
+      "MyConversationState": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "boolean"
+          },
+          "unread": {
+            "type": "boolean"
+          },
+          "started": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "open",
+          "unread",
+          "started"
+        ],
+        "additionalProperties": false
+      },
+      "MyDevice": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "nullable": true,
+            "type": "string"
+          },
+          "registered": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "service",
+          "registered"
+        ],
+        "additionalProperties": false
+      },
       "MyDocument": {
         "type": "object",
         "properties": {
@@ -9774,6 +10304,39 @@
         "required": [
           "children",
           "payer"
+        ],
+        "additionalProperties": false
+      },
+      "MyMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "fromGym": {
+            "type": "boolean"
+          },
+          "by": {
+            "nullable": true,
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "fromGym",
+          "by",
+          "body",
+          "at"
         ],
         "additionalProperties": false
       },
@@ -11860,7 +12423,7 @@
         "type": "object",
         "properties": {
           "channel": {
-            "$ref": "#/components/schemas/MessageChannel"
+            "$ref": "#/components/schemas/DeliveryChannel"
           },
           "category": {
             "$ref": "#/components/schemas/MessageCategory"
@@ -13061,6 +13624,19 @@
           "lines"
         ]
       },
+      "ReadConversationBody": {
+        "type": "object",
+        "properties": {
+          "upTo": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "upTo"
+        ]
+      },
       "RecordMade": {
         "type": "object",
         "properties": {
@@ -13162,6 +13738,34 @@
           "orgName"
         ]
       },
+      "RegisterDeviceBody": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ios",
+              "android",
+              "web"
+            ]
+          }
+        },
+        "required": [
+          "service",
+          "token",
+          "platform"
+        ]
+      },
       "Registration": {
         "type": "object",
         "properties": {
@@ -13189,6 +13793,75 @@
         "required": [
           "reps",
           "lift"
+        ],
+        "additionalProperties": false
+      },
+      "ReplyBody": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/InboxChannel"
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 5000
+          },
+          "seen": {
+            "nullable": true,
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "quietHours": {
+            "type": "string",
+            "enum": [
+              "send",
+              "wait"
+            ]
+          }
+        },
+        "required": [
+          "requestId",
+          "channel",
+          "body",
+          "seen"
+        ]
+      },
+      "ReplyChannel": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/InboxChannel"
+          },
+          "to": {
+            "nullable": true,
+            "type": "string"
+          },
+          "address": {
+            "nullable": true,
+            "type": "string"
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "to",
+          "address",
+          "reason"
         ],
         "additionalProperties": false
       },
@@ -16318,6 +16991,26 @@
           "personId"
         ]
       },
+      "StaffPushPreferences": {
+        "type": "object",
+        "properties": {
+          "cover": {
+            "type": "boolean"
+          },
+          "coaching": {
+            "type": "boolean"
+          },
+          "inbox": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cover",
+          "coaching",
+          "inbox"
+        ],
+        "additionalProperties": false
+      },
       "StaffSignBody": {
         "type": "object",
         "properties": {
@@ -17177,6 +17870,132 @@
           "body"
         ]
       },
+      "Thread": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThreadItem"
+            }
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "more"
+        ],
+        "additionalProperties": false
+      },
+      "ThreadItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "message",
+              "automatic"
+            ]
+          },
+          "fromGym": {
+            "type": "boolean"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/InboxChannel"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "by": {
+            "nullable": true,
+            "type": "string"
+          },
+          "subject": {
+            "nullable": true,
+            "type": "string"
+          },
+          "body": {
+            "nullable": true,
+            "type": "string"
+          },
+          "address": {
+            "nullable": true,
+            "type": "string"
+          },
+          "otherAddress": {
+            "type": "boolean"
+          },
+          "attachments": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "delivery": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "messageId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "status": {
+                "$ref": "#/components/schemas/MessageStatus"
+              },
+              "detail": {
+                "nullable": true,
+                "type": "string"
+              },
+              "sendAfter": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": [
+              "messageId",
+              "status",
+              "detail",
+              "sendAfter"
+            ],
+            "additionalProperties": false
+          },
+          "read": {
+            "nullable": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "fromGym",
+          "channel",
+          "at",
+          "by",
+          "subject",
+          "body",
+          "address",
+          "otherAddress",
+          "attachments",
+          "note",
+          "delivery",
+          "read"
+        ],
+        "additionalProperties": false
+      },
       "Till": {
         "type": "object",
         "properties": {
@@ -17483,6 +18302,7 @@
               "stage",
               "converted",
               "message",
+              "received",
               "booking",
               "checkin"
             ]
@@ -17561,7 +18381,9 @@
                 "type": "string",
                 "enum": [
                   "email",
-                  "sms"
+                  "sms",
+                  "app",
+                  "push"
                 ]
               },
               "subject": {
@@ -17903,6 +18725,18 @@
           "timezone"
         ],
         "additionalProperties": false
+      },
+      "UnlinkNumberBody": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "maxLength": 20
+          }
+        },
+        "required": [
+          "phone"
+        ]
       },
       "UnsubscribeInfo": {
         "type": "object",
@@ -18277,6 +19111,30 @@
           "body"
         ]
       },
+      "UpdateConversationBody": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "done"
+            ]
+          },
+          "assignedTo": {
+            "nullable": true,
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "unread": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        }
+      },
       "UpdateDocumentBody": {
         "type": "object",
         "properties": {
@@ -18488,6 +19346,15 @@
           "countryCode": {
             "type": "string",
             "pattern": "^[1-9]\\d{0,2}$"
+          },
+          "memberMessages": {
+            "type": "boolean"
+          },
+          "emailReplyDomain": {
+            "nullable": true,
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z][a-z0-9-]*[a-z0-9]$"
           }
         }
       },
@@ -19348,6 +20215,25 @@
           "movementId",
           "benchmarkId",
           "levels"
+        ]
+      },
+      "WriteToGymBody": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "requestId",
+          "body"
         ]
       }
     },
@@ -39712,7 +40598,7 @@
             "schema": {
               "allOf": [
                 {
-                  "$ref": "#/components/schemas/MessageChannel"
+                  "$ref": "#/components/schemas/DeliveryChannel"
                 }
               ]
             },
@@ -40349,6 +41235,1314 @@
             }
           },
           "400": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/inbox": {
+      "get": {
+        "summary": "How many conversations are unread, and who answers them",
+        "tags": [
+          "inbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inbox"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "403": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "409": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/inbox/notices": {
+      "put": {
+        "summary": "Whether I get an email when somebody writes",
+        "tags": [
+          "inbox"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboxNoticesInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxNotices"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "403": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "409": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/conversations": {
+      "get": {
+        "summary": "Conversations, the latest first",
+        "tags": [
+          "inbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "default": "open",
+              "type": "string",
+              "enum": [
+                "open",
+                "done",
+                "all"
+              ]
+            },
+            "in": "query",
+            "name": "status",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "in": "query",
+            "name": "unread",
+            "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "me",
+                    "none"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              ]
+            },
+            "in": "query",
+            "name": "assigned",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "in": "query",
+            "name": "q",
+            "required": false
+          },
+          {
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "in": "query",
+            "name": "offset",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConversationSummary"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "403": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "409": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/people/{personId}/conversation": {
+      "put": {
+        "summary": "The conversation with a person",
+        "tags": [
+          "inbox"
+        ],
+        "description": "There is one for everybody. It appears in the inbox once something is written in it.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "personId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationRef"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "403": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "409": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/conversations/{conversationId}": {
+      "get": {
+        "summary": "A conversation with its latest messages",
+        "tags": [
+          "inbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "conversationId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conversation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "403": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "409": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Close, reopen, assign or mark as unread",
+        "tags": [
+          "inbox"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConversationBody"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "conversationId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "403": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "409": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/conversations/{conversationId}/messages": {
+      "get": {
+        "summary": "Earlier messages of a conversation",
+        "tags": [
+          "inbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "query",
+            "name": "before",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "conversationId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "403": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "409": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/conversations/{conversationId}/replies": {
+      "post": {
+        "summary": "Answer",
+        "tags": [
+          "inbox"
+        ],
+        "description": "Refused with `answered_meanwhile` (409) if a colleague has written since `seen`, and with `quiet_hours` (409) for a text during quiet hours that does not say whether to send it now or wait.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplyBody"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "conversationId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationRef"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "403": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "409": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/conversations/{conversationId}/read": {
+      "post": {
+        "summary": "Mark what came in as read, for everyone who answers",
+        "tags": [
+          "inbox"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadConversationBody"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "conversationId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "403": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "409": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/conversations/{conversationId}/link": {
+      "post": {
+        "summary": "Say whose number this is",
+        "tags": [
+          "inbox"
+        ],
+        "description": "Moves the messages into the conversation with that person, whose id is returned. Later texts from the number go there too.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkConversationBody"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "conversationId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationRef"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "403": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "409": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/conversations/{conversationId}/lead": {
+      "post": {
+        "summary": "Add whoever writes from this number as a lead",
+        "tags": [
+          "inbox"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationLeadBody"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "conversationId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationRef"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "403": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "409": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/conversations/{conversationId}/unlink": {
+      "post": {
+        "summary": "Say that a number is not this person’s",
+        "tags": [
+          "inbox"
+        ],
+        "description": "Takes the texts from and to it out again, into a conversation of their own, whose id is returned.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlinkNumberBody"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "conversationId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationRef"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "403": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "409": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/v1/my/orgs/{orgId}/conversation/state": {
+      "get": {
+        "summary": "Whether I can write to this gym, and have something unread",
+        "tags": [
+          "my"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "header",
+            "name": "x-person-id",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyConversationState"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/v1/my/orgs/{orgId}/conversation": {
+      "get": {
+        "summary": "What I and the gym have written to each other in the app",
+        "tags": [
+          "my"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "query",
+            "name": "before",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "header",
+            "name": "x-person-id",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyConversation"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/v1/my/orgs/{orgId}/conversation/messages": {
+      "post": {
+        "summary": "Write to the gym",
+        "tags": [
+          "my"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteToGymBody"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "header",
+            "name": "x-person-id",
+            "required": false
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationRef"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "403": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "409": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "429": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/v1/my/orgs/{orgId}/conversation/read": {
+      "post": {
+        "summary": "Mark what the gym wrote as read",
+        "tags": [
+          "my"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadConversationBody"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "header",
+            "name": "x-person-id",
+            "required": false
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/v1/me/device": {
+      "get": {
+        "summary": "Whether this session’s phone gets notifications",
+        "tags": [
+          "auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyDevice"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Send notifications to the phone this session is signed in on",
+        "tags": [
+          "auth"
+        ],
+        "description": "Call it at every start of the app: tokens change. The phone belongs to this session from then on, and to nobody who was signed in on it before. Signing out ends it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDeviceBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyDevice"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "401": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Stop notifications on the phone this session is signed in on",
+        "tags": [
+          "auth"
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/my/orgs/{orgId}/push-preferences": {
+      "get": {
+        "summary": "Which notifications I want from this gym",
+        "tags": [
+          "my"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "header",
+            "name": "x-person-id",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberPushPreferences"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Choose which notifications I want from this gym",
+        "tags": [
+          "my"
+        ],
+        "description": "They are the account’s own, and also hold for what it gets about its children.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reminders": {
+                    "type": "boolean"
+                  },
+                  "bookings": {
+                    "type": "boolean"
+                  },
+                  "membership": {
+                    "type": "boolean"
+                  },
+                  "messages": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "header",
+            "name": "x-person-id",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberPushPreferences"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/push-preferences": {
+      "get": {
+        "summary": "Which notifications I want as one of the staff",
+        "tags": [
+          "messaging"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffPushPreferences"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Refusal"
+          },
+          "404": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Choose which notifications I want as one of the staff",
+        "tags": [
+          "messaging"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "cover": {
+                    "type": "boolean"
+                  },
+                  "coaching": {
+                    "type": "boolean"
+                  },
+                  "inbox": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffPushPreferences"
+                }
+              }
+            }
+          },
+          "403": {
             "$ref": "#/components/responses/Refusal"
           },
           "404": {

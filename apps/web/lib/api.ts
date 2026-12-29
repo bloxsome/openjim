@@ -110,6 +110,8 @@ export type MessagingSettings = Ok<'/v1/orgs/{orgId}/messaging', 'get'>;
 export type MessagingProviderInfo = Ok<'/v1/orgs/{orgId}/messaging/providers', 'get'>[number];
 export type PersonMessaging = Ok<'/v1/orgs/{orgId}/people/{personId}/messaging', 'get'>;
 export type MessagePreferences = Ok<'/v1/my/orgs/{orgId}/message-preferences', 'get'>;
+export type PushPreferences = Ok<'/v1/my/orgs/{orgId}/push-preferences', 'get'>;
+export type StaffPushPreferences = Ok<'/v1/orgs/{orgId}/push-preferences', 'get'>;
 export type StaffInvite = Ok<'/v1/orgs/{orgId}/invites', 'get'>[number];
 export type StaffInviteIssued = Ok<'/v1/orgs/{orgId}/invites', 'post', 201>;
 export type StaffInviteLookup = Ok<'/v1/public/invites/lookup', 'post'>;
@@ -165,6 +167,13 @@ export type Sale = Ok<'/v1/orgs/{orgId}/sales', 'get'>[number];
 export type SaleDetail = Ok<'/v1/orgs/{orgId}/sales/{saleId}', 'get'>;
 export type SalesSummary = Ok<'/v1/orgs/{orgId}/sales/summary', 'get'>;
 export type CardReaders = Ok<'/v1/orgs/{orgId}/card-readers', 'get'>;
+export type Inbox = Ok<'/v1/orgs/{orgId}/inbox', 'get'>;
+export type ConversationSummary = Ok<'/v1/orgs/{orgId}/conversations', 'get'>[number];
+export type Conversation = Ok<'/v1/orgs/{orgId}/conversations/{conversationId}', 'get'>;
+export type ThreadItem = Conversation['thread']['items'][number];
+export type ReplyChannel = Conversation['channels'][number];
+export type MyConversation = Ok<'/v1/my/orgs/{orgId}/conversation', 'get'>;
+export type MyConversationState = Ok<'/v1/my/orgs/{orgId}/conversation/state', 'get'>;
 
 /** What every call through the client resolves to, as far as the helpers here care. */
 export type ApiResult<T = unknown> = { data?: T; error?: unknown; response: Response };

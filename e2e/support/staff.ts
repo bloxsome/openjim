@@ -7,6 +7,15 @@ import { wallClock } from './time.ts';
 export const askForCover = (gym: Gym, coach: Actor, sessionId: string, note: string) =>
   ok(coach.api.POST('/v1/orgs/{orgId}/class-sessions/{sessionId}/cover', { params: { path: { orgId: gym.id, sessionId } }, body: { requestId: randomUUID(), note } }));
 
+/** Staff write to someone in the app. */
+export async function answer(gym: Gym, personId: string, body: string): Promise<void> {
+  const { api } = gym.owner;
+  const { id } = await ok(api.PUT('/v1/orgs/{orgId}/people/{personId}/conversation', { params: { path: { orgId: gym.id, personId } } }));
+  const path = { orgId: gym.id, conversationId: id };
+  const { latestId } = await ok(api.GET('/v1/orgs/{orgId}/conversations/{conversationId}', { params: { path } }));
+  await ok(api.POST('/v1/orgs/{orgId}/conversations/{conversationId}/replies', { params: { path }, body: { requestId: randomUUID(), channel: 'app', body, seen: latestId } }));
+}
+
 /** A class today whose program has a published workout with a scaled timed part and a lift. Returns the class. */
 export async function addClassWithWorkout(gym: Gym, locationId: string, name: string, startsAt: Date, coachUserId: string) {
   const path = { orgId: gym.id };

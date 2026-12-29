@@ -24,6 +24,7 @@
     "@openjim/payments-square": "workspace:*",
     "@openjim/payments-stripe": "workspace:*",
     "@openjim/provider-kit": "workspace:*",
+    "@openjim/push-expo": "workspace:*",
     "@openjim/sms-twilio": "workspace:*",
     "@openjim/training": "workspace:*",
     "drizzle-orm": "^0.45.4",

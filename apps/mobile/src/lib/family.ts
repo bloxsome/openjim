@@ -30,6 +30,15 @@ export async function forgetFamily(orgId: string): Promise<void> {
   await Promise.all([storage.remove(keyFor(orgId)).catch(() => {}), forgetCredential(orgId), ...children.map((c) => forgetCredential(orgId, c.personId))]);
 }
 
+/** The members' area on screen, which has to hear that a notification is about someone else. */
+const showing = new Set<(orgId: string, childId: string | undefined) => void>();
+
+/** From now on, the app is about this child at a gym, or about the signed-in person themselves. */
+export async function showPerson(orgId: string, children: Child[], childId: string | undefined): Promise<void> {
+  await keep(orgId, { children, childId: childId ?? null });
+  for (const tell of showing) tell(orgId, childId);
+}
+
 export interface FamilyAtGym {
   children: Child[];
   payer: MyFamily['payer'];
@@ -68,6 +77,14 @@ export function useFamilyAtGym(api: ApiClient, { orgId }: Gym): FamilyAtGym | un
       await refresh();
     })();
   }, [orgId, refresh]);
+
+  useEffect(() => {
+    const told = (gymId: string, chosen: string | undefined) => {
+      if (gymId === orgId) setChildId(chosen);
+    };
+    showing.add(told);
+    return () => void showing.delete(told);
+  }, [orgId]);
 
   const choose = useCallback(
     async (chosen: string | undefined) => {

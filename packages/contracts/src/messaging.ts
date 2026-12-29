@@ -1,20 +1,25 @@
 import { z } from 'zod';
 import { PersonStatus } from './people.js';
 import { brandColor, credentialFields, id, localTime, page, providerCredentials } from './primitives.js';
+import { PUSH_KINDS } from './push.js';
 
 // Messaging -----------------------------------------------------------------
 
+/** What staff can write on. */
 export const MessageChannel = z.enum(['email', 'sms']);
+/** What a message can go out on: notifications in the app are only sent by OpenJim itself. */
+export const DeliveryChannel = z.enum(['email', 'sms', 'push']);
 export const MessageCategory = z.enum(['transactional', 'marketing']);
 export const MessageStatus = z.enum(['queued', 'sending', 'sent', 'delivered', 'bounced', 'complained', 'failed', 'skipped', 'canceled']);
 
 export const Message = z.object({
   id,
   personId: id.nullable(),
-  channel: MessageChannel,
+  channel: DeliveryChannel,
   category: MessageCategory,
   /** The built-in template it came from, if any. */
   templateKey: z.string().nullable(),
+  /** The address it goes to. For a notification, words saying that it goes to the app. */
   recipient: z.string(),
   recipientName: z.string().nullable(),
   subject: z.string().nullable(),
@@ -39,13 +44,13 @@ export const ListMessagesQuery = z.object({
   personId: id.optional(),
   broadcastId: id.optional(),
   automationId: id.optional(),
-  channel: MessageChannel.optional(),
+  channel: DeliveryChannel.optional(),
   status: MessageStatus.optional(),
   ...page,
 });
 
 const templateText = {
-  /** Email only. */
+  /** The title of a notification; texts have none. */
   subject: z.string().max(250).optional(),
   body: z.string().min(1).max(20_000),
 };
@@ -58,7 +63,7 @@ export const MessageTemplate = z.object({
   name: z.string(),
   /** When a built-in template goes out. */
   description: z.string().nullable(),
-  channel: MessageChannel,
+  channel: DeliveryChannel,
   category: MessageCategory,
   subject: z.string().nullable(),
   body: z.string(),
@@ -80,7 +85,7 @@ export const UpdateTemplateBody = z.object({
 });
 
 export const PreviewMessageBody = z.object({
-  channel: MessageChannel,
+  channel: DeliveryChannel,
   category: MessageCategory,
   /** Key of the built-in template being edited; decides which merge fields are allowed. */
   templateKey: z.string().max(80).optional(),
@@ -103,10 +108,10 @@ export const SendMessageBody = z.object({
 });
 
 export const TestMessageBody = PreviewMessageBody.extend({
+  channel: MessageChannel,
   /** Where to send it. Defaults to the caller's own email address. */
   to: z.string().min(3).max(254).optional(),
 });
-
 
 const messagingSettings = {
   /** The address email comes from. Needed once the gym uses its own email account. */
@@ -120,6 +125,16 @@ const messagingSettings = {
   quietEnd: localTime,
   /** Calling code assumed for phone numbers written without one, e.g. "1" or "44". */
   countryCode: z.string().regex(/^[1-9]\d{0,2}$/),
+  /** Whether members can write to the gym in the app and on the member page. */
+  memberMessages: z.boolean(),
+  /** A domain whose email the gym's own provider takes in. Answers to what staff write then arrive in the inbox. */
+  emailReplyDomain: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(200)
+    .regex(/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/, 'Enter a domain, such as replies.yourgym.com')
+    .nullable(),
 };
 
 export const MessagingChannelStatus = z.object({
@@ -135,7 +150,13 @@ export const MessagingChannelStatus = z.object({
   webhookUrl: z.string().nullable(),
 });
 
-export const MessagingSettings = z.object({ ...messagingSettings, email: MessagingChannelStatus, sms: MessagingChannelStatus });
+export const MessagingSettings = z.object({
+  ...messagingSettings,
+  email: MessagingChannelStatus,
+  sms: MessagingChannelStatus,
+  /** Whether answers to email from staff arrive in the inbox; otherwise they go to `replyTo`. */
+  emailRepliesToInbox: z.boolean(),
+});
 export const UpdateMessagingSettingsBody = z.object(messagingSettings).partial();
 
 export const MessagingProviderInfo = z.object({
@@ -166,13 +187,31 @@ export const MessagePreferences = z.object({
 });
 export const UpdateMessagePreferencesBody = MessagePreferences.partial();
 
+const switches = <K extends string>(kinds: Record<K, unknown>) => z.object(Object.fromEntries(Object.keys(kinds).map((k) => [k, z.boolean()])) as Record<K, z.ZodBoolean>);
+
+/** Which notifications an account wants on its phones, as a member of a gym and as one of its staff. */
+export const MemberPushPreferences = switches(PUSH_KINDS.member);
+export const StaffPushPreferences = switches(PUSH_KINDS.staff);
+
+/** The phone that a session is signed in on. */
+export const MyDevice = z.object({
+  /** The push service this server uses, which says what kind of token it needs. Null when it sends no notifications. */
+  service: z.string().nullable(),
+  registered: z.boolean(),
+});
+export const RegisterDeviceBody = z.object({
+  service: z.string().min(1).max(40),
+  /** Write-only: whoever has it can write to that phone. */
+  token: z.string().min(1).max(300),
+  platform: z.enum(['ios', 'android', 'web']),
+});
+
 export const PersonMessaging = MessagePreferences.extend({
   /** Addresses that will not be used, and why. */
   blocked: z.array(z.object({ channel: MessageChannel, address: z.string(), reason: z.enum(['bounce', 'complaint', 'stop', 'manual']) })),
 });
 
 export const UnsubscribeInfo = z.object({ orgName: z.string(), brandColor, channel: MessageChannel, subscribed: z.boolean() });
-
 
 // Broadcasts ----------------------------------------------------------------
 

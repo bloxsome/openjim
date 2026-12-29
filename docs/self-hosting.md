@@ -101,6 +101,8 @@ Try a restore on another machine before you need one. Leave this setting in ther
 
 **Accounts deleted after the backup** are back, with everything that was erased. Those people have to delete them again: tell them, or keep a list outside the database of who left since the last backup.
 
+**Messages.** Email and texts that were waiting when the backup was made are sent, a second time if they had gone out since. Resend recognizes those it got within the last day. Notifications in the app that were due more than 12 hours before the start are left out. A phone whose owner signed out after the backup gets their notifications again, until somebody signs in on it. What people wrote to the gym after the backup is missing from the inbox.
+
 **With a PostgreSQL server of your own**, whose user is not a superuser, create the role as that user in step 2, with `create role openjim_app nologin` and `grant openjim_app to <user>`. The user needs the right to create roles. Add `--no-owner` to `pg_restore`.
 
 ## Upgrade

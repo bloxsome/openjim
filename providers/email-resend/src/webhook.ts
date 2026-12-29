@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { WebhookVerificationError, type DeliveryEvent, type MessagingWebhookRequest } from '@openjim/provider-kit';
+import { bareAddress, WebhookVerificationError, type EmailEvent, type MessagingWebhookRequest } from '@openjim/provider-kit';
 import { record } from './json.js';
 
 /** Tag that carries OpenJim's message id through Resend and back in webhooks. */
@@ -45,7 +45,9 @@ function messageIdFrom(tags: unknown): string | undefined {
 
 const withDetail = (detail: string | undefined) => (detail ? { detail } : {});
 
-export function translateEvent(payload: unknown): DeliveryEvent[] {
+const addresses = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v) => typeof v === 'string').map(bareAddress) : []);
+
+export function translateEvent(payload: unknown): EmailEvent[] {
   const { type, data: rawData } = record(payload);
   const data = record(rawData);
   const providerMessageId = text(data.email_id);
@@ -68,6 +70,18 @@ export function translateEvent(payload: unknown): DeliveryEvent[] {
       return [{ ...base, type: 'complained' }];
     case 'email.failed':
       return [{ ...base, type: 'failed', ...withDetail(text(record(data.failed).reason)) }];
+    case 'email.received':
+      return [
+        {
+          type: 'inbound',
+          providerMessageId,
+          from: bareAddress(text(data.from) ?? ''),
+          // `received_for` holds the address it was delivered to, which a blind copy or a forward leaves out of the others.
+          to: [...new Set([...addresses(data.received_for), ...addresses(data.to), ...addresses(data.cc)])],
+          subject: text(data.subject) ?? '',
+          attachments: Array.isArray(data.attachments) ? data.attachments.length : 0,
+        },
+      ];
     default:
       return [];
   }

@@ -4,9 +4,10 @@ Resend adapter for OpenJim's `EmailProvider` port.
 
 OpenJim owns templates, consent, suppression, quiet hours, retries and the
 message log. This adapter hands one finished email at a time to Resend
-(`POST /emails`) and translates Resend's delivery webhooks. It calls the REST
-API with `fetch`; the official SDK is only a development dependency, used to
-check request and event shapes.
+(`POST /emails`), translates Resend's delivery webhooks, and fetches the text of
+email that comes in (`GET /emails/receiving/{id}`). It calls the REST
+API with `fetch`; the official SDK is not a dependency. Its published types
+were read to check request and event shapes.
 
 ## Status
 
@@ -43,8 +44,9 @@ const resend = new ResendEmailProvider({
    separate), and add the DNS records shown there. Wait until the domain is
    listed as verified. The sender address in OpenJim must be on this domain.
 2. **Create an API key.** Open API Keys and create one with "Sending access",
-   limited to that domain if you like. A full-access key also works but can do
-   far more than OpenJim needs.
+   limited to that domain if you like. To have answers come into OpenJim's inbox
+   it must be "Full access" instead: a sending-only key may not read received
+   email, and the inbox then shows that an answer came but not what it says.
 3. **Add the webhook.** Open Webhooks and add the address shown in OpenJim's
    settings (it is specific to the organization). Subscribe it to:
 
@@ -55,6 +57,7 @@ const resend = new ResendEmailProvider({
    | `email.suppressed` | `bounced`, permanent: Resend no longer sends to this address |
    | `email.complained` | `complained` |
    | `email.failed` | `failed` |
+   | `email.received` | an email that came in; only needed for the inbox |
 
    Every other event is acknowledged and ignored.
 4. **Enter both values in OpenJim**: the API key (`re_…`) and the webhook's
@@ -62,6 +65,19 @@ const resend = new ResendEmailProvider({
    call (`GET /domains`). A sending-only key may not read; Resend's answer
    saying so counts as proof that the key works. The signing secret can only be
    checked for format until the first webhook arrives.
+5. **For answers in the inbox**, turn on receiving in Resend for a subdomain used
+   for nothing else, such as `replies.yourgym.com`, and add the MX record shown
+   there. Mail to the whole subdomain then goes to Resend, so never use the domain
+   the gym reads its own email at. Enter the subdomain in OpenJim's settings.
+
+## Email that comes in
+
+The webhook says only who wrote to whom. The adapter asks Resend for the text, takes
+the plain part, or the words of the HTML part when there is no other, and never
+passes on HTML. Files are counted, not fetched. An answer that a program sent
+(`Auto-Submitted`, `Precedence` and similar headers) is marked as such.
+A key that may not read, or an email Resend no longer has, is reported as a text that
+cannot be read. Any other failure is thrown, so that Resend delivers the webhook again.
 
 ## How a send is reported
 
@@ -95,7 +111,7 @@ before Resend is called.
 Confirmed from the SDK's types and code (6.51.2): the address, field names,
 `Authorization` and `Idempotency-Key` headers, error names, event names and
 payload shapes, tags arriving as an object in webhooks, and the signature
-algorithm. The rest was written from memory.
+algorithm, and the event and address for received email. The rest was written from memory.
 
 - [ ] A full-access and a sending-only key both pass `verifyCredentials`; the
       latter is answered with the name `restricted_api_key`. A deleted key gives
@@ -118,6 +134,10 @@ algorithm. The rest was written from memory.
 - [ ] `delivered@resend.dev`, `bounced@resend.dev`, `complained@resend.dev` and
       `suppressed@resend.dev` each produce the expected event, with the
       `openjim_message_id` tag. Note the exact spelling of `bounce.type`.
+- [ ] An answer to an email staff sent arrives as `email.received`, with the
+      address it was sent to in `to` or `received_for`, and its text can be read
+      with a full-access key. With a sending-only key it is refused as
+      `restricted_api_key`. An out-of-office answer is marked as automatic.
 
 ## Development
 

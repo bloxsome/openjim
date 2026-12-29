@@ -2,7 +2,7 @@
 
 ## Set up
 
-You need Node.js 22.13+, pnpm 10 and PostgreSQL 16. The [README](README.md#develop) shows how to install, build and start the API, the web app and the mobile app. In development, payments, email and texts go to fake providers; http://localhost:4000/v1/dev/outbox shows what would have been sent.
+You need Node.js 22.13+, pnpm 10 and PostgreSQL 16. The [README](README.md#develop) shows how to install, build and start the API, the web app and the mobile app. In development, payments, email, texts and notifications go to fake providers; http://localhost:4000/v1/dev/outbox shows what would have been sent.
 
 The tests write to databases of their own. With the bundled PostgreSQL (`pnpm db:up`), create them once:
 
@@ -23,7 +23,7 @@ The database user must be allowed to create databases, because every test file g
 | `apps/mobile` | Expo (React Native) app for iOS and Android |
 | `packages/contracts` | Permission catalogue, domain event catalogue, API schemas (Zod), currencies, and words both apps use for plans, tax and time zones |
 | `packages/api-client` | Typed client generated from the server's OpenAPI document, and the rule for request ids both apps follow |
-| `packages/provider-kit` | Payment, outside till, email and SMS provider interfaces, fake providers, and the contract tests every adapter must pass |
+| `packages/provider-kit` | Payment, outside till, email, SMS and push provider interfaces, fake providers, and the contract tests every adapter must pass |
 | `packages/checkin-code` | The members' rotating check-in code (made and verified by the same code), and drawing and reading QR codes |
 | `packages/training` | Workout rules shared by the server and both apps: units, scoring and ranking, rep maxes, chart data |
 | `packages/ui` | Design tokens shared by web and mobile: colors for light and dark, type, spacing, radii, shadows and motion |
@@ -31,6 +31,7 @@ The database user must be allowed to create databases, because every test file g
 | `providers/payments-square` | Square adapter (cards; products and stock of Square's register) |
 | `providers/email-resend` | Resend adapter (email) |
 | `providers/sms-twilio` | Twilio adapter (SMS) |
+| `providers/push-expo` | Expo adapter (notifications in the app) |
 | `e2e` | Browser tests of the web app and the mobile app's web build |
 
 ## Check your change
@@ -61,7 +62,7 @@ The browser tests need Chromium once: `pnpm --filter @openjim/e2e exec playwrigh
 - A change and the events about it are written in one transaction.
 - Subscribers and jobs must survive running twice, late, and at the same time. One gym or person that fails must not hold up the others.
 - A request that creates money, bookings or messages carries a `requestId` made by the client, and sending it again changes nothing. With other content it is refused with `alreadySent()`. Compare what was asked for: the columns that never change afterwards, or where there are none, a `request_hash` (`apps/server/src/lib/requests.ts`).
-- Locks are taken in one order: a family before its people, and people before their memberships; a recurring class before its dates, and a class before its coaches and the memberships of the people in it. Several memberships are locked in the order of their ids, and several classes by when they start.
+- Locks are taken in one order: a family before its people, and people before their memberships; people before the conversation with them, and whoever it is assigned to before both; the phones of an account before its messages; a recurring class before its dates, and a class before its coaches and the memberships of the people in it. Several memberships are locked in the order of their ids, and several classes by when they start.
 - Money is an integer in the currency's minor unit, whose decimals are those of `currencyDigits` in `packages/contracts/src/money.ts`; do not ask `Intl`.
 - Times are `timestamptz`. People see them in the location's time zone, also on the days clocks change.
 
@@ -108,11 +109,11 @@ pnpm openapi && pnpm --filter @openjim/api-client build
 
 **A report.** Add its figures to `METRICS` and the report to `REPORTS`, with the permission it needs, in `packages/contracts/src/reports.ts`. Write a `ReportDefinition` in `apps/server/src/modules/reports` and add it to `index.ts` there. The page, the CSV files, the dashboard and the summary email follow from that. A new kind of invoice line only needs a label in `CATEGORIES` in `revenue.ts`. Test the figures against a gym worked out by hand, as in `money.test.ts`.
 
-**A message.** Add a template to `SYSTEM_TEMPLATES` in `apps/server/src/modules/messaging/catalogue.ts` and queue it from a subscriber or job with `messenger.enqueue` and a key made from the fact it announces. A new merge field needs a label and a sample in `packages/contracts/src/messages.ts`. A message about a child goes to a guardian, and links to the member page are left out for people without an account, without the caller doing anything.
+**A message.** Add a template to `SYSTEM_TEMPLATES` in `apps/server/src/modules/messaging/catalogue.ts` and queue it from a subscriber or job with `messenger.enqueue` and a key made from the fact it announces. A new merge field needs a label and a sample in `packages/contracts/src/messages.ts`. A message about a child goes to a guardian, and links to the member page are left out for people without an account, without the caller doing anything. If it belongs on a phone too, add a template with `channel: 'push'` and `beside` naming the email; it goes out with it. For a notification without an email there is `messenger.push.notify`. A new kind of notification needs a switch in `packages/contracts/src/push.ts`.
 
-**A provider** for payments, email or texts:
+**A provider** for payments, email, texts or notifications:
 
-1. Create `providers/<payments|email|sms>-<name>` like the ones next to it, implementing `PaymentProvider`, `EmailProvider` or `SmsProvider` from `@openjim/provider-kit`.
+1. Create `providers/<payments|email|sms|push>-<name>` like the ones next to it, implementing `PaymentProvider`, `EmailProvider`, `SmsProvider` or `PushProvider` from `@openjim/provider-kit`.
 2. Run the matching contract suite from `@openjim/provider-kit/testing` in its tests.
 3. Register it in `apps/server/src/main.ts`. `vitest.config.mts` finds its tests by itself.
 4. Say in its README which checks against the real service have been done.

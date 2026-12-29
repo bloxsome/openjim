@@ -39,6 +39,17 @@ describe('working a lead', () => {
     expect(entries.map((e) => e.stage)).toContainEqual({ from: 'contacted', to: 'lost', reason: 'Too expensive' });
   });
 
+  it('takes messages from several staff at once', async () => {
+    const g = await gym();
+    for (let round = 0; round < 5; round++) {
+      const lead = await addLead(g);
+      const write = () => call(g, 'POST', `/people/${lead.id}/messages`, { requestId: randomUUID(), message: { channel: 'email', subject: 'Hello', body: 'Come and visit' } });
+      expect((await Promise.all([write(), write(), write()])).map((r) => r.statusCode)).toEqual([202, 202, 202]);
+      const changes = (await eventsOf(g, 'lead.stage_changed')).filter((e) => e.personId === lead.id);
+      expect(changes).toHaveLength(1);
+    }
+  });
+
   it('counts a personal message as contact', async () => {
     const g = await gym();
     const lead = await addLead(g);

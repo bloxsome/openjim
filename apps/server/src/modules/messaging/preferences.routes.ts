@@ -51,8 +51,9 @@ async function marketingMessage(db: Database, messageId: string) {
     .from(messages)
     .innerJoin(orgs, eq(orgs.id, messages.orgId))
     .where(and(eq(messages.id, messageId), eq(messages.category, 'marketing')));
-  if (!row?.personId) throw notFound('This link is not valid');
-  return { ...row, personId: row.personId };
+  // Notifications are never marketing.
+  if (!row?.personId || row.channel === 'push') throw notFound('This link is not valid');
+  return { ...row, channel: row.channel, personId: row.personId };
 }
 
 export const preferenceRoutes =

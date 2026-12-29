@@ -15036,7 +15036,7 @@ export interface paths {
                     personId?: string;
                     broadcastId?: string;
                     automationId?: string;
-                    channel?: components["schemas"]["MessageChannel"];
+                    channel?: components["schemas"]["DeliveryChannel"];
                     status?: components["schemas"]["MessageStatus"];
                     limit?: number;
                     offset?: number;
@@ -15506,6 +15506,968 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many conversations are unread, and who answers them */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Inbox"];
+                    };
+                };
+                400: components["responses"]["Refusal"];
+                403: components["responses"]["Refusal"];
+                404: components["responses"]["Refusal"];
+                409: components["responses"]["Refusal"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/inbox/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Whether I get an email when somebody writes */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["InboxNoticesInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InboxNotices"];
+                    };
+                };
+                400: components["responses"]["Refusal"];
+                403: components["responses"]["Refusal"];
+                404: components["responses"]["Refusal"];
+                409: components["responses"]["Refusal"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Conversations, the latest first */
+        get: {
+            parameters: {
+                query?: {
+                    status?: "open" | "done" | "all";
+                    unread?: "true";
+                    assigned?: ("me" | "none") | string;
+                    q?: string;
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path: {
+                    orgId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConversationSummary"][];
+                    };
+                };
+                400: components["responses"]["Refusal"];
+                403: components["responses"]["Refusal"];
+                404: components["responses"]["Refusal"];
+                409: components["responses"]["Refusal"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/people/{personId}/conversation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * The conversation with a person
+         * @description There is one for everybody. It appears in the inbox once something is written in it.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: string;
+                    personId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConversationRef"];
+                    };
+                };
+                400: components["responses"]["Refusal"];
+                403: components["responses"]["Refusal"];
+                404: components["responses"]["Refusal"];
+                409: components["responses"]["Refusal"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/conversations/{conversationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A conversation with its latest messages */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: string;
+                    conversationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Conversation"];
+                    };
+                };
+                400: components["responses"]["Refusal"];
+                403: components["responses"]["Refusal"];
+                404: components["responses"]["Refusal"];
+                409: components["responses"]["Refusal"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Close, reopen, assign or mark as unread */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: string;
+                    conversationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateConversationBody"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": null;
+                    };
+                };
+                400: components["responses"]["Refusal"];
+                403: components["responses"]["Refusal"];
+                404: components["responses"]["Refusal"];
+                409: components["responses"]["Refusal"];
+            };
+        };
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/conversations/{conversationId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Earlier messages of a conversation */
+        get: {
+            parameters: {
+                query?: {
+                    before?: string;
+                };
+                header?: never;
+                path: {
+                    orgId: string;
+                    conversationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Thread"];
+                    };
+                };
+                400: components["responses"]["Refusal"];
+                403: components["responses"]["Refusal"];
+                404: components["responses"]["Refusal"];
+                409: components["responses"]["Refusal"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/conversations/{conversationId}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer
+         * @description Refused with `answered_meanwhile` (409) if a colleague has written since `seen`, and with `quiet_hours` (409) for a text during quiet hours that does not say whether to send it now or wait.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: string;
+                    conversationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReplyBody"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConversationRef"];
+                    };
+                };
+                400: components["responses"]["Refusal"];
+                403: components["responses"]["Refusal"];
+                404: components["responses"]["Refusal"];
+                409: components["responses"]["Refusal"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/conversations/{conversationId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark what came in as read, for everyone who answers */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: string;
+                    conversationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReadConversationBody"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": null;
+                    };
+                };
+                400: components["responses"]["Refusal"];
+                403: components["responses"]["Refusal"];
+                404: components["responses"]["Refusal"];
+                409: components["responses"]["Refusal"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/conversations/{conversationId}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say whose number this is
+         * @description Moves the messages into the conversation with that person, whose id is returned. Later texts from the number go there too.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: string;
+                    conversationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LinkConversationBody"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConversationRef"];
+                    };
+                };
+                400: components["responses"]["Refusal"];
+                403: components["responses"]["Refusal"];
+                404: components["responses"]["Refusal"];
+                409: components["responses"]["Refusal"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/conversations/{conversationId}/lead": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add whoever writes from this number as a lead */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: string;
+                    conversationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ConversationLeadBody"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConversationRef"];
+                    };
+                };
+                400: components["responses"]["Refusal"];
+                403: components["responses"]["Refusal"];
+                404: components["responses"]["Refusal"];
+                409: components["responses"]["Refusal"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/conversations/{conversationId}/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say that a number is not this person’s
+         * @description Takes the texts from and to it out again, into a conversation of their own, whose id is returned.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: string;
+                    conversationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UnlinkNumberBody"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConversationRef"];
+                    };
+                };
+                400: components["responses"]["Refusal"];
+                403: components["responses"]["Refusal"];
+                404: components["responses"]["Refusal"];
+                409: components["responses"]["Refusal"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/my/orgs/{orgId}/conversation/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether I can write to this gym, and have something unread */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "x-person-id"?: string;
+                };
+                path: {
+                    orgId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyConversationState"];
+                    };
+                };
+                403: components["responses"]["Refusal"];
+                404: components["responses"]["Refusal"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/my/orgs/{orgId}/conversation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What I and the gym have written to each other in the app */
+        get: {
+            parameters: {
+                query?: {
+                    before?: string;
+                };
+                header?: {
+                    "x-person-id"?: string;
+                };
+                path: {
+                    orgId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyConversation"];
+                    };
+                };
+                403: components["responses"]["Refusal"];
+                404: components["responses"]["Refusal"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/my/orgs/{orgId}/conversation/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Write to the gym */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "x-person-id"?: string;
+                };
+                path: {
+                    orgId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WriteToGymBody"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConversationRef"];
+                    };
+                };
+                400: components["responses"]["Refusal"];
+                403: components["responses"]["Refusal"];
+                404: components["responses"]["Refusal"];
+                409: components["responses"]["Refusal"];
+                429: components["responses"]["Refusal"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/my/orgs/{orgId}/conversation/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark what the gym wrote as read */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "x-person-id"?: string;
+                };
+                path: {
+                    orgId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReadConversationBody"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": null;
+                    };
+                };
+                403: components["responses"]["Refusal"];
+                404: components["responses"]["Refusal"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether this session’s phone gets notifications */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyDevice"];
+                    };
+                };
+            };
+        };
+        /**
+         * Send notifications to the phone this session is signed in on
+         * @description Call it at every start of the app: tokens change. The phone belongs to this session from then on, and to nobody who was signed in on it before. Signing out ends it.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RegisterDeviceBody"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyDevice"];
+                    };
+                };
+                400: components["responses"]["Refusal"];
+                401: components["responses"]["Refusal"];
+            };
+        };
+        post?: never;
+        /** Stop notifications on the phone this session is signed in on */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": null;
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/my/orgs/{orgId}/push-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which notifications I want from this gym */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "x-person-id"?: string;
+                };
+                path: {
+                    orgId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MemberPushPreferences"];
+                    };
+                };
+                404: components["responses"]["Refusal"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Choose which notifications I want from this gym
+         * @description They are the account’s own, and also hold for what it gets about its children.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "x-person-id"?: string;
+                };
+                path: {
+                    orgId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        reminders?: boolean;
+                        bookings?: boolean;
+                        membership?: boolean;
+                        messages?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MemberPushPreferences"];
+                    };
+                };
+                404: components["responses"]["Refusal"];
+            };
+        };
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/push-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which notifications I want as one of the staff */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StaffPushPreferences"];
+                    };
+                };
+                403: components["responses"]["Refusal"];
+                404: components["responses"]["Refusal"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Choose which notifications I want as one of the staff */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        cover?: boolean;
+                        coaching?: boolean;
+                        inbox?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StaffPushPreferences"];
+                    };
+                };
+                403: components["responses"]["Refusal"];
+                404: components["responses"]["Refusal"];
+            };
+        };
         trace?: never;
     };
     "/v1/orgs/{orgId}/broadcasts/audience": {
@@ -17164,6 +18126,85 @@ export interface components {
                 providerReaderId: string;
             };
         };
+        Conversation: {
+            /** Format: uuid */
+            id: string;
+            person: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                status: components["schemas"]["PersonStatus"];
+            } | null;
+            phone: string | null;
+            /** @enum {string} */
+            status: "open" | "done";
+            unread: boolean;
+            assignedTo: {
+                /** Format: uuid */
+                userId: string;
+                name: string;
+            } | null;
+            /** Format: date-time */
+            lastMessageAt: string | null;
+            last: {
+                fromGym: boolean;
+                channel: components["schemas"]["InboxChannel"];
+                excerpt: string;
+            } | null;
+            channels: components["schemas"]["ReplyChannel"][];
+            /** Format: date-time */
+            quietUntil: string | null;
+            emailSubject: string;
+            sharedNumbers: {
+                phone: string;
+                people: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                }[];
+            }[];
+            linkedNumbers: string[];
+            dropped: number;
+            /** Format: uuid */
+            latestId: string | null;
+            thread: components["schemas"]["Thread"];
+        };
+        ConversationLeadBody: {
+            firstName: string;
+            lastName: string;
+            /** Format: email */
+            email?: string;
+        };
+        ConversationRef: {
+            /** Format: uuid */
+            id: string;
+        };
+        ConversationSummary: {
+            /** Format: uuid */
+            id: string;
+            person: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                status: components["schemas"]["PersonStatus"];
+            } | null;
+            phone: string | null;
+            /** @enum {string} */
+            status: "open" | "done";
+            unread: boolean;
+            assignedTo: {
+                /** Format: uuid */
+                userId: string;
+                name: string;
+            } | null;
+            /** Format: date-time */
+            lastMessageAt: string | null;
+            last: {
+                fromGym: boolean;
+                channel: components["schemas"]["InboxChannel"];
+                excerpt: string;
+            } | null;
+        };
         CopyWorkoutsBody: {
             /** Format: uuid */
             fromProgramId: string;
@@ -17531,6 +18572,8 @@ export interface components {
             message: string;
         };
         /** @enum {string} */
+        DeliveryChannel: "email" | "sms" | "push";
+        /** @enum {string} */
         DistanceUnit: "m" | "km" | "mi" | "ft" | "in" | "cm";
         Division: {
             /** Format: uuid */
@@ -17743,6 +18786,24 @@ export interface components {
         HourRangeInput: {
             startTime: string;
             endTime: string;
+        };
+        Inbox: {
+            unread: number;
+            staff: {
+                /** Format: uuid */
+                userId: string;
+                name: string;
+            }[];
+            emailMe: boolean;
+            memberMessages: boolean;
+        };
+        /** @enum {string} */
+        InboxChannel: "email" | "sms" | "app";
+        InboxNotices: {
+            emailMe: boolean;
+        };
+        InboxNoticesInput: {
+            emailMe: boolean;
         };
         /** @enum {string} */
         IntervalUnit: "week" | "month" | "year";
@@ -18052,6 +19113,12 @@ export interface components {
             manualLiftId: string | null;
             workoutTitle: string | null;
         };
+        LinkConversationBody: {
+            /** Format: uuid */
+            personId: string;
+            /** @default false */
+            savePhone?: boolean;
+        };
         Load: {
             grams: number;
             unit: components["schemas"]["LoadUnit"];
@@ -18157,6 +19224,12 @@ export interface components {
                 timezone: string;
             }[];
         };
+        MemberPushPreferences: {
+            reminders: boolean;
+            bookings: boolean;
+            membership: boolean;
+            messages: boolean;
+        };
         MemberSwitchPlanBody: {
             /** Format: uuid */
             planId: string;
@@ -18179,7 +19252,7 @@ export interface components {
             id: string;
             /** Format: uuid */
             personId: string | null;
-            channel: components["schemas"]["MessageChannel"];
+            channel: components["schemas"]["DeliveryChannel"];
             category: components["schemas"]["MessageCategory"];
             templateKey: string | null;
             recipient: string;
@@ -18212,7 +19285,7 @@ export interface components {
             id: string;
             /** Format: uuid */
             personId: string | null;
-            channel: components["schemas"]["MessageChannel"];
+            channel: components["schemas"]["DeliveryChannel"];
             category: components["schemas"]["MessageCategory"];
             templateKey: string | null;
             recipient: string;
@@ -18249,7 +19322,7 @@ export interface components {
             key: string | null;
             name: string;
             description: string | null;
-            channel: components["schemas"]["MessageChannel"];
+            channel: components["schemas"]["DeliveryChannel"];
             category: components["schemas"]["MessageCategory"];
             subject: string | null;
             body: string;
@@ -18289,8 +19362,11 @@ export interface components {
             quietStart: string;
             quietEnd: string;
             countryCode: string;
+            memberMessages: boolean;
+            emailReplyDomain: string | null;
             email: components["schemas"]["MessagingChannelStatus"];
             sms: components["schemas"]["MessagingChannelStatus"];
+            emailRepliesToInbox: boolean;
         };
         MethodSetupBody: {
             /**
@@ -18615,6 +19691,21 @@ export interface components {
             } | null;
             roster: components["schemas"]["CoachRosterEntry"][];
         };
+        MyConversation: {
+            open: boolean;
+            unread: boolean;
+            messages: components["schemas"]["MyMessage"][];
+            more: boolean;
+        };
+        MyConversationState: {
+            open: boolean;
+            unread: boolean;
+            started: boolean;
+        };
+        MyDevice: {
+            service: string | null;
+            registered: boolean;
+        };
         MyDocument: {
             /** Format: uuid */
             id: string;
@@ -18638,6 +19729,15 @@ export interface components {
                 name: string;
                 isMe: boolean;
             } | null;
+        };
+        MyMessage: {
+            /** Format: uuid */
+            id: string;
+            fromGym: boolean;
+            by: string | null;
+            body: string;
+            /** Format: date-time */
+            at: string;
         };
         MyPaymentOptions: {
             provider: string | null;
@@ -19113,7 +20213,7 @@ export interface components {
             percent: number | null;
         };
         PreviewMessageBody: {
-            channel: components["schemas"]["MessageChannel"];
+            channel: components["schemas"]["DeliveryChannel"];
             category: components["schemas"]["MessageCategory"];
             templateKey?: string;
             subject?: string;
@@ -19401,6 +20501,10 @@ export interface components {
                 reason: string;
             };
         };
+        ReadConversationBody: {
+            /** Format: uuid */
+            upTo: string;
+        };
         RecordMade: {
             /** @enum {string} */
             kind: "first" | "improved";
@@ -19426,12 +20530,35 @@ export interface components {
             /** @default USD */
             defaultCurrency?: string;
         };
+        RegisterDeviceBody: {
+            service: string;
+            token: string;
+            /** @enum {string} */
+            platform: "ios" | "android" | "web";
+        };
         Registration: {
             open: boolean;
         };
         RepMax: {
             reps: number;
             lift: components["schemas"]["Lift"];
+        };
+        ReplyBody: {
+            /** Format: uuid */
+            requestId: string;
+            channel: components["schemas"]["InboxChannel"];
+            subject?: string;
+            body: string;
+            /** Format: uuid */
+            seen: string | null;
+            /** @enum {string} */
+            quietHours?: "send" | "wait";
+        };
+        ReplyChannel: {
+            channel: components["schemas"]["InboxChannel"];
+            to: string | null;
+            address: string | null;
+            reason: string | null;
         };
         Report: {
             range: components["schemas"]["DateRange"];
@@ -20144,6 +21271,11 @@ export interface components {
             /** Format: uuid */
             personId: string;
         };
+        StaffPushPreferences: {
+            cover: boolean;
+            coaching: boolean;
+            inbox: boolean;
+        };
         StaffSignBody: {
             signedName: string;
             version: number;
@@ -20357,6 +21489,36 @@ export interface components {
             body: string;
             to?: string;
         };
+        Thread: {
+            items: components["schemas"]["ThreadItem"][];
+            more: boolean;
+        };
+        ThreadItem: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "message" | "automatic";
+            fromGym: boolean;
+            channel: components["schemas"]["InboxChannel"];
+            /** Format: date-time */
+            at: string;
+            by: string | null;
+            subject: string | null;
+            body: string | null;
+            address: string | null;
+            otherAddress: boolean;
+            attachments: number;
+            note: string | null;
+            delivery: {
+                /** Format: uuid */
+                messageId: string;
+                status: components["schemas"]["MessageStatus"];
+                detail: string | null;
+                /** Format: date-time */
+                sendAfter: string;
+            } | null;
+            read: boolean | null;
+        };
         Till: {
             items: components["schemas"]["TillItem"][];
             bestSellers: string[];
@@ -20427,7 +21589,7 @@ export interface components {
         TimelineEntry: {
             id: string;
             /** @enum {string} */
-            kind: "note" | "call" | "enquiry" | "stage" | "converted" | "message" | "booking" | "checkin";
+            kind: "note" | "call" | "enquiry" | "stage" | "converted" | "message" | "received" | "booking" | "checkin";
             /** Format: date-time */
             at: string;
             by: string | null;
@@ -20446,7 +21608,7 @@ export interface components {
             } | null;
             message: {
                 /** @enum {string} */
-                channel: "email" | "sms";
+                channel: "email" | "sms" | "app" | "push";
                 subject: string | null;
                 status: string;
             } | null;
@@ -20523,6 +21685,9 @@ export interface components {
             endsAt: string;
             location: string;
             timezone: string;
+        };
+        UnlinkNumberBody: {
+            phone: string;
         };
         UnsubscribeInfo: {
             orgName: string;
@@ -20608,6 +21773,14 @@ export interface components {
         UpdateClientNoteBody: {
             body: string;
         };
+        UpdateConversationBody: {
+            /** @enum {string} */
+            status?: "open" | "done";
+            /** Format: uuid */
+            assignedTo?: string | null;
+            /** @enum {boolean} */
+            unread?: true;
+        };
         UpdateDocumentBody: {
             name?: string;
             body?: string;
@@ -20659,6 +21832,8 @@ export interface components {
             quietStart?: string;
             quietEnd?: string;
             countryCode?: string;
+            memberMessages?: boolean;
+            emailReplyDomain?: string | null;
         };
         UpdateMovementBody: {
             name?: string;
@@ -20867,6 +22042,11 @@ export interface components {
                 levelId: string;
                 description: string | null;
             }[];
+        };
+        WriteToGymBody: {
+            /** Format: uuid */
+            requestId: string;
+            body: string;
         };
     };
     responses: {

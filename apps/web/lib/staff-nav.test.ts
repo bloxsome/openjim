@@ -35,6 +35,8 @@ describe('groupsFor', () => {
 
   it('shows an area to holders of any one of its permissions', () => {
     expect(labels(groupsFor(viewer(['payroll.read'])).flatMap((g) => g.areas))).toContain('Coaches');
+    expect(labels(groupsFor(viewer(['inbox.read'])).flatMap((g) => g.areas))).toContain('Inbox');
+    expect(labels(groupsFor(viewer(['message.read', 'inbox.reply'])).flatMap((g) => g.areas))).not.toContain('Inbox');
     expect(labels(groupsFor(viewer(['report.money'])).flatMap((g) => g.areas))).toContain('Reports');
   });
 });
@@ -42,6 +44,12 @@ describe('groupsFor', () => {
 describe('shortcutsFor', () => {
   it('gives an owner the desk, the schedule and people', () => {
     expect(labels(shortcutsFor(groupsFor(owner)))).toEqual(['Dashboard', 'Front desk', 'Schedule', 'People']);
+  });
+
+  it('has room for the inbox before people, but not in front of a coach’s own schedule', () => {
+    const permissions = ['attendance.manage', 'people.read', 'inbox.read'];
+    expect(labels(shortcutsFor(groupsFor(viewer(permissions))))).toEqual(['Dashboard', 'Front desk', 'Schedule', 'Inbox']);
+    expect(labels(shortcutsFor(groupsFor(viewer(permissions, true))))).toEqual(['Dashboard', 'Front desk', 'My schedule', 'Schedule']);
   });
 
   it('fills up with what is left when the preferred areas are not allowed', () => {

@@ -3,16 +3,19 @@ import {
   FakeCommerceProvider,
   FakeEmailProvider,
   FakePaymentProvider,
+  FakePushProvider,
   FakeSmsProvider,
   MessagingRegistry,
   PaymentProviderRegistry,
   type CommerceProvider,
   type EmailProvider,
   type PaymentProvider,
+  type PushProvider,
   type SmsProvider,
 } from '@openjim/provider-kit';
 import type { DomainEvent } from '@openjim/contracts';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import type { PoolClient } from 'pg';
 import { afterAll, beforeAll, expect } from 'vitest';
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
@@ -35,6 +38,7 @@ export interface Harness {
   /** Everything "sent" through the server's shared sender. */
   email: FakeEmailProvider;
   sms: FakeSmsProvider;
+  push: FakePushProvider;
   messenger: Messenger;
   /** The till outside OpenJim that every gym could connect. */
   register: FakeCommerceProvider;
@@ -58,7 +62,7 @@ export interface HarnessOptions {
   /** Extra payment providers to install next to the fake one. */
   providers?: PaymentProvider[];
   commerceProviders?: CommerceProvider[];
-  messagingProviders?: Array<EmailProvider | SmsProvider>;
+  messagingProviders?: Array<EmailProvider | SmsProvider | PushProvider>;
   /** Extra settings, e.g. SECRETS_KEY. */
   env?: Record<string, string>;
   /** Another server of the test, to run this one on its database, e.g. with other settings. Close this one first. */
@@ -75,7 +79,8 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   for (const provider of options.providers ?? []) payments.register(provider);
   const email = new FakeEmailProvider();
   const sms = new FakeSmsProvider();
-  const messaging = new MessagingRegistry().register(email).register(sms);
+  const push = new FakePushProvider();
+  const messaging = new MessagingRegistry().register(email).register(sms).register(push);
   for (const provider of options.messagingProviders ?? []) messaging.register(provider);
   const register = new FakeCommerceProvider();
   const commerce = new CommerceRegistry().register(register);
@@ -96,6 +101,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     payments,
     email,
     sms,
+    push,
     messenger,
     register,
     errors,
@@ -306,4 +312,29 @@ export async function creditsOf(h: Harness, subscriptionId: string): Promise<num
 export async function eventsOf(h: Harness, orgId: string, type: string): Promise<Array<Record<string, unknown>>> {
   const { rows } = await h.db.pool.query('select payload from outbox_events where org_id = $1 and type = $2 order by occurred_at, id', [orgId, type]);
   return rows.map((r) => r.payload);
+}
+
+/**
+ * Run `work` while another transaction holds what `lock` takes, and once it waits for that, let the other go on with `then`
+ * and commit. Fails when the two lock things in opposite order: they would wait for each other.
+ */
+export async function whileLocked<T>(h: Pick<Harness, 'db'>, lock: (c: PoolClient) => Promise<unknown>, work: () => Promise<T>, then: (c: PoolClient) => Promise<unknown>): Promise<T> {
+  const c = await h.db.pool.connect();
+  try {
+    await c.query('begin');
+    await lock(c);
+    const { rows } = await c.query('select pg_backend_pid() as pid');
+    const done = work();
+    // Looked at once the other has gone on.
+    done.catch(() => {});
+    await expect
+      .poll(async () => (await h.db.pool.query('select 1 from pg_stat_activity where $1 = any(pg_blocking_pids(pid))', [rows[0].pid])).rowCount, { timeout: 5000 })
+      .toBeGreaterThan(0);
+    await then(c);
+    await c.query('commit');
+    return await done;
+  } finally {
+    await c.query('rollback');
+    c.release();
+  }
 }

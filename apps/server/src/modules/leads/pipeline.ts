@@ -46,10 +46,11 @@ export async function setStage(tx: Tx, person: PersonRow, to: Stage, opts: { byU
 
 /** Staff have called or written to someone; a new lead is not new any more. */
 export async function leadContacted(tx: Tx, personId: string, byUserId: string): Promise<void> {
+  // The weaker lock, as callers hold the person against being deleted: two at once would otherwise wait for each other.
   const [person] = await tx
     .select()
     .from(people)
     .where(and(eq(people.id, personId), eq(people.status, 'lead'), eq(people.leadStage, 'new')))
-    .for('update');
+    .for('no key update');
   if (person) await setStage(tx, person, 'contacted', { byUserId });
 }

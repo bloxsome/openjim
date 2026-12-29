@@ -6,6 +6,7 @@ import { DeleteAccountLink } from '@/components/DeleteAccountLink';
 import { ModeSwitch } from '@/components/ModeSwitch';
 import { SourceLink } from '@/components/SourceLink';
 import { MessagePreferencesCard } from '@/components/MessagePreferencesCard';
+import { NotificationsCard } from '@/components/NotificationsCard';
 import { TrainingPreferencesCard } from '@/components/TrainingPreferencesCard';
 import { Badge, Button, Card, Choice, Empty, ErrorNotice, Field, Loading, Notice, Row, Screen, SectionTitle } from '@/components/ui';
 import { unwrap, type MyDocument } from '@/lib/api';
@@ -14,9 +15,11 @@ import { useSession } from '@/lib/session';
 import { spoken } from '@/lib/spoken';
 import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
+import { useGymMessages } from '@/lib/useGymMessages';
 import { useQuery } from '@/lib/useQuery';
 
 export default function ProfileScreen() {
+  const router = useRouter();
   const styles = useStyles();
   const { api, me, selectGym, signOut, refreshMe } = useSession();
   const { orgId, gym, child, family } = useGym();
@@ -36,6 +39,8 @@ export default function ProfileScreen() {
   const preferences = useQuery(`message-preferences:${orgId}`, () =>
     unwrap(api.GET('/v1/my/orgs/{orgId}/message-preferences', { params: { path: { orgId } } })),
   );
+
+  const messages = useGymMessages();
 
   const training = useQuery(`training:${orgId}`, () => unwrap(api.GET('/v1/my/orgs/{orgId}/training', { params: { path: { orgId } } })));
 
@@ -61,7 +66,7 @@ export default function ProfileScreen() {
   };
 
   return (
-    <Screen refreshing={query.refreshing} onRefresh={() => void Promise.all([query.refresh(), preferences.reload(), training.reload(), refreshMe(), family.refresh()])}>
+    <Screen refreshing={query.refreshing} onRefresh={() => void Promise.all([query.refresh(), preferences.reload(), messages.reload(), training.reload(), refreshMe(), family.refresh()])}>
       <ErrorNotice error={query.error} />
       {done && !error ? <Notice tone="success">{done}</Notice> : null}
 
@@ -111,10 +116,19 @@ export default function ProfileScreen() {
 
       {me?.emailVerified === false && !child ? <ConfirmEmail email={me.user.email} /> : null}
 
+      {messages.data?.open || messages.data?.started ? (
+        <Card>
+          <Text style={styles.documentName}>{child ? `Messages about ${child.firstName}` : `Messages with ${gym.orgName}`}</Text>
+          {messages.data.unread ? <Badge label="New answer" tone="brand" /> : null}
+          <Button label={messages.data.unread ? 'Read the answer' : messages.data.open ? 'Write to the gym' : 'Read messages'} variant="secondary" onPress={() => router.push('/messages')} />
+        </Card>
+      ) : null}
+
       {child ? null : (
         <>
           <SectionTitle>Messages</SectionTitle>
           <MessagePreferencesCard query={preferences} orgId={orgId} />
+          <NotificationsCard as="member" orgId={orgId} gymName={gym.orgName} />
         </>
       )}
 

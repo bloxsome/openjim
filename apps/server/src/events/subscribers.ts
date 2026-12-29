@@ -5,6 +5,7 @@ import { appointmentMessages } from '../modules/appointments/messages.js';
 import { membershipMessages } from '../modules/billing/membership-messages.js';
 import { coachMessages } from '../modules/coaching/messages.js';
 import { commerceSubscriber } from '../modules/commerce/sync.js';
+import { inboxMessages } from '../modules/inbox/notices.js';
 import { enquiryMessages } from '../modules/leads/enquiry-messages.js';
 import { automationSubscriber } from '../modules/messaging/automations.js';
 import { broadcastSubscriber } from '../modules/messaging/broadcasts.js';
@@ -50,6 +51,7 @@ export function builtInSubscribers(deps: SubscriberDeps): EventSubscriber[] {
     systemMessages(deps),
     coachMessages(deps),
     enquiryMessages(deps),
+    inboxMessages(deps),
     appointmentMessages(deps),
     commerceSubscriber(deps),
     membershipMessages(deps),

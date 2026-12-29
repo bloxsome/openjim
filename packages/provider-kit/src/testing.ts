@@ -288,4 +288,5 @@ export function describePaymentProviderContract(name: string, makeHarness: () =>
 }
 
 export * from './messaging-testing.js';
+export * from './push-testing.js';
 export * from './commerce-testing.js';

@@ -2,6 +2,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { setBackgroundColorAsync } from 'expo-system-ui';
 import { useEffect, useMemo } from 'react';
+import { NotificationsProvider } from '@/lib/notifications';
 import { SessionProvider } from '@/lib/session';
 import { useStackOptions, useTheme } from '@/lib/theme';
 
@@ -10,7 +11,9 @@ export { Failure as ErrorBoundary } from '@/components/Failure';
 export default function RootLayout() {
   return (
     <SessionProvider>
-      <Root />
+      <NotificationsProvider>
+        <Root />
+      </NotificationsProvider>
     </SessionProvider>
   );
 }
@@ -36,6 +39,7 @@ function Root() {
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="sign-in" options={{ title: 'Sign in', headerBackVisible: false, headerLeft: () => null }} />
         <Stack.Screen name="join" options={{ title: 'Join a gym' }} />
+        <Stack.Screen name="open" options={{ headerShown: false }} />
         <Stack.Screen name="(app)" options={{ headerShown: false }} />
         <Stack.Screen name="staff" options={{ headerShown: false }} />
       </Stack>

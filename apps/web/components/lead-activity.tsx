@@ -6,8 +6,10 @@ import { formatCalendarDate, formatDateTime, formatDayTime } from '@/lib/format'
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { Badge, Card, Details, EmptyState, LoadError, Loading } from '@/app/ui';
+import { inboxChannels } from './inbox';
 import { LeadActions, StageBadge, stageName } from './leads';
-import { channelLabels } from './messages';
+
+const channels = { ...inboxChannels, push: 'Notification in the app' };
 
 export function ActivityTab({ personId, onChanged }: { personId: string; onChanged: () => void }) {
   const { orgId, timezone } = useStaff();
@@ -91,10 +93,18 @@ function Entry({ entry }: { entry: TimelineEntry }) {
   if (kind === 'converted') return <p className="font-medium">Became a member</p>;
   if (kind === 'booking') return <p>{bookingVerbs[session?.status ?? 'booked']} {classLink}</p>;
   if (kind === 'checkin') return <p>{session ? <>Checked in to {classLink}</> : 'Checked in to open gym'}</p>;
+  if (kind === 'received' && message) {
+    return (
+      <>
+        <p className="font-medium">Wrote to the gym: {channels[message.channel].toLowerCase()}</p>
+        {written}
+      </>
+    );
+  }
   if (kind === 'message' && message) {
     return (
       <p className="break-words">
-        <span className="font-medium">{channelLabels[message.channel]}</span>
+        <span className="font-medium">{channels[message.channel]}</span>
         {message.subject && `: ${message.subject}`} <span className="text-muted">({message.status})</span>
       </p>
     );

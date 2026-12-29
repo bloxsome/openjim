@@ -6,8 +6,8 @@ import type { AppDeps } from '../../app.js';
 import type { Tx } from '../../db/client.js';
 import { automations, messageTemplates } from '../../db/schema.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
-import { COMMON_FIELDS, GYM_TEMPLATES, PRIVATE_FIELDS, wordingOf, type SystemTemplate } from './catalogue.js';
-import type { Channel } from './messenger.js';
+import { COMMON_FIELDS, fieldsOf, GYM_TEMPLATES, PRIVATE_FIELDS, wordingOf, type SystemTemplate } from './catalogue.js';
+import type { MessageRow } from './messenger.js';
 import { fieldsIn, misplacedField } from './render.js';
 
 const OrgParams = z.object({ orgId: z.uuid() });
@@ -28,7 +28,7 @@ const builtInView = (t: SystemTemplate, row: TemplateRow | undefined, wording = 
   enabled: t.locked === true || (row?.enabled ?? t.enabledByDefault),
   locked: t.locked === true,
   customized: wording.body !== t.body || (wording.subject ?? undefined) !== t.subject,
-  fields: [...COMMON_FIELDS, ...t.fields],
+  fields: fieldsOf(t),
 });
 
 const ownView = (row: TemplateRow) => ({
@@ -47,9 +47,15 @@ const ownView = (row: TemplateRow) => ({
 });
 
 /** Refuse a text that would go out with a hole in it, or give away what is meant for its recipient alone. */
-export function checkContent(channel: Channel, subject: string | null | undefined, body: string, fields: readonly string[]): void {
+export function checkContent(channel: MessageRow['channel'], subject: string | null | undefined, body: string, fields: readonly string[]): void {
   if (channel === 'email' && !subject?.trim()) throw badRequest('An email needs a subject');
   if (channel === 'sms' && body.length > 1000) throw badRequest('A text message can be at most 1000 characters');
+  if (channel === 'push') {
+    if (!subject?.trim()) throw badRequest('A notification needs a title');
+    // Phones cut off what is longer.
+    if (subject.length > 80) throw badRequest('The title of a notification can be at most 80 characters');
+    if (body.length > 240) throw badRequest('A notification can be at most 240 characters');
+  }
   const unknown = fieldsIn(subject, body).filter((f) => !fields.includes(f));
   if (unknown.length) throw badRequest(`Unknown merge field${unknown.length > 1 ? 's' : ''}: ${unknown.map((f) => `{{${f}}}`).join(', ')}`);
   const misplaced = misplacedField(subject, body, PRIVATE_FIELDS);
@@ -72,11 +78,11 @@ async function saveBuiltIn(tx: Tx, orgId: string, builtIn: SystemTemplate, { sub
   const [row] = await tx.select().from(messageTemplates).where(eq(messageTemplates.key, builtIn.key));
   const current = wordingOf(builtIn, row);
   const next = {
-    subject: builtIn.channel === 'email' ? (subject ?? current.subject) : null,
+    subject: builtIn.channel !== 'sms' ? (subject ?? current.subject) : null,
     body: body ?? current.body,
     enabled: enabled ?? row?.enabled ?? builtIn.enabledByDefault,
   };
-  checkContent(builtIn.channel, next.subject, next.body, [...COMMON_FIELDS, ...builtIn.fields]);
+  checkContent(builtIn.channel, next.subject, next.body, fieldsOf(builtIn));
   if (builtIn.locked && !fieldsIn(next.body).includes('link.url')) throw badRequest('This message must contain {{link.url}}');
   const [saved] = await tx
     .insert(messageTemplates)
@@ -91,7 +97,7 @@ async function saveOwn(tx: Tx, id: string, { name, subject, body, enabled }: Cha
   if (!row) throw notFound('Template not found');
   const next = {
     name: name ?? row.name,
-    subject: row.channel === 'email' ? (subject ?? row.subject) : null,
+    subject: row.channel !== 'sms' ? (subject ?? row.subject) : null,
     body: body ?? row.body,
     enabled: enabled ?? row.enabled,
   };

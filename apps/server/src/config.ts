@@ -1,3 +1,4 @@
+import { api } from '@openjim/contracts';
 import { z } from 'zod';
 
 const Settings = z.object({
@@ -40,7 +41,13 @@ const Settings = z.object({
    */
   SYSTEM_EMAIL_PROVIDER: z.string().optional(),
   SYSTEM_EMAIL_FROM: z.string().optional(),
+  /** A domain whose email the shared email account takes in. Answers to what staff write then arrive in the inbox. */
+  SYSTEM_EMAIL_REPLY_DOMAIN: api.MessagingSettings.shape.emailReplyDomain.unwrap().optional(),
   SYSTEM_SMS_PROVIDER: z.string().optional(),
+  /** Sends notifications to the app; without it there are none. It belongs to whoever publishes the app, so gyms have no say in it. */
+  SYSTEM_PUSH_PROVIDER: z.string().optional(),
+  /** Only for an Expo account with "enhanced security for push notifications". */
+  EXPO_ACCESS_TOKEN: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   RESEND_WEBHOOK_SECRET: z.string().optional(),
   TWILIO_ACCOUNT_SID: z.string().optional(),
@@ -79,6 +86,9 @@ const Env = Settings.superRefine((e, ctx) => {
       if (!e[needed]) refuse(needed, `Required because ${chosen} is "${e[chosen]}"`);
     }
   }
+  if (e.NODE_ENV === 'production' && e.SYSTEM_EMAIL_REPLY_DOMAIN && !e.SYSTEM_EMAIL_PROVIDER) {
+    refuse('SYSTEM_EMAIL_PROVIDER', 'Required because SYSTEM_EMAIL_REPLY_DOMAIN is set: it is the account that takes the answers in');
+  }
   if (e.NODE_ENV) return;
   // Development accepts pretended payments, which must not happen unnoticed where others can reach the server.
   const elsewhere = [...listOf(e.WEB_ORIGINS), e.PUBLIC_WEB_URL, e.PUBLIC_API_URL].find((url) => url && !isLocal(url));
@@ -116,7 +126,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     systemSender: {
       emailProvider: e.SYSTEM_EMAIL_PROVIDER ?? (production ? undefined : 'fake-email'),
       emailFrom: e.SYSTEM_EMAIL_FROM ?? (production ? undefined : 'openjim@localhost.test'),
+      emailReplyDomain: e.SYSTEM_EMAIL_REPLY_DOMAIN ?? (production ? undefined : 'replies.localhost.test'),
       smsProvider: e.SYSTEM_SMS_PROVIDER ?? (production ? undefined : 'fake-sms'),
+      pushProvider: e.SYSTEM_PUSH_PROVIDER ?? (production ? undefined : 'fake-push'),
+      expoAccessToken: e.EXPO_ACCESS_TOKEN,
       resend: { apiKey: e.RESEND_API_KEY, webhookSecret: e.RESEND_WEBHOOK_SECRET } as Record<string, string | undefined>,
       twilio: { accountSid: e.TWILIO_ACCOUNT_SID, authToken: e.TWILIO_AUTH_TOKEN, sender: e.TWILIO_SENDER } as Record<string, string | undefined>,
       allowsMarketing: e.SYSTEM_SENDER_ALLOWS_MARKETING ? e.SYSTEM_SENDER_ALLOWS_MARKETING === 'true' : !production,

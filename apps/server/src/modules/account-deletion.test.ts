@@ -277,7 +277,7 @@ it('keeps no hash of what someone asked for, from which their words could be gue
   const mia = await g.member();
   const { rows: tables } = await h.db.pool.query("select table_name as name from information_schema.columns where table_schema = 'public' and column_name = 'request_hash'");
   // Of a broadcast, a sale and a series it is of ids, times and prices, or of words to everyone.
-  const decided = ['appointment_bookings', 'appointment_series', 'broadcasts', 'client_notes', 'cover_requests', 'kiosk_visits', 'messages', 'person_activities', 'sales'];
+  const decided = ['appointment_bookings', 'appointment_series', 'broadcasts', 'client_notes', 'conversation_messages', 'cover_requests', 'kiosk_visits', 'messages', 'person_activities', 'sales'];
   expect(tables.map((t) => t.name).sort()).toEqual(decided);
 
   await world.created(g.staffBook(mia.personId, world.at(3, '10:00')));
@@ -286,11 +286,13 @@ it('keeps no hash of what someone asked for, from which their words could be gue
   const sessionId = await kit.addClass(g.owner, g.locationId, new Date(Date.now() + 50 * HOUR), { coachUserId: g.coach.userId });
   await ok(g.coach, 'POST', `/class-sessions/${sessionId}/cover`, { requestId: randomUUID(), note: 'Dentist' });
   const hashes = async () =>
-    (await Promise.all(['appointment_bookings', 'messages', 'person_activities', 'cover_requests'].map((name) => rows(`select request_hash from ${name} where org_id = $1 and request_hash is not null`, g.owner.orgId)))).map((r) => r.length);
-  expect(await hashes()).toEqual([1, 1, 1, 1]);
+    (await Promise.all(['appointment_bookings', 'messages', 'person_activities', 'cover_requests', 'conversation_messages'].map((name) => rows(`select request_hash from ${name} where org_id = $1 and request_hash is not null`, g.owner.orgId)))).map((r) => r.length);
+  await ok(g.owner, 'PATCH', '/messaging', { memberMessages: true });
+  expect((await my(mia, 'POST', '/conversation/messages', { requestId: randomUUID(), body: 'I have the flu' })).statusCode).toBe(201);
+  expect(await hashes()).toEqual([1, 1, 1, 1, 1]);
   await deleted(mia);
   await deleted(g.coach, 'another long password');
-  expect(await hashes()).toEqual([0, 0, 0, 0]);
+  expect(await hashes()).toEqual([0, 0, 0, 0, 0]);
 });
 
 describe('what is left afterwards', () => {
@@ -429,6 +431,9 @@ describe('what is left afterwards', () => {
       'message_suppressions.address': removed, 'payment_methods.person_id': removed, 'people.user_id': unlinked, 'people.email': emptied, 'people.phone': emptied,
       'person_activities.person_id': removed, 'person_divisions.person_id': removed, 'provider_customers.person_id': removed, 'reservations.person_id': kept,
       'results.person_id': removed, 'signatures.person_id': kept, 'signatures.guardian_id': kept, 'signatures.signed_by_user_id': unlinked,
+      'conversations.person_id': removed, 'conversations.phone': removed, 'conversations.assigned_user_id': unlinked, 'conversation_messages.author_person_id': removed,
+      'conversation_messages.author_user_id': unlinked, 'conversation_messages.address': removed, 'conversation_numbers.person_id': removed, 'conversation_numbers.phone': removed,
+      'inbox_notices.user_id': removed, 'push_devices.user_id': removed, 'push_preferences.user_id': removed,
       'staff_invites.email': removed, 'subscriptions.person_id': emptied, 'training_preferences.person_id': removed, 'trial_links.person_id': removed,
       'trial_links.email': removed, 'trials.person_id': emptied, 'trials.email_key': emptied,
       'users.email': removed, 'sessions.user_id': removed, 'user_tokens.user_id': removed, 'org_members.user_id': removed, 'report_summaries.user_id': removed,
@@ -452,7 +457,7 @@ describe('what is left afterwards', () => {
             and c.column_name <> 'org_id'))
       order by 1`);
     /** Of the gym itself, or of a provider. */
-    const NOT_PEOPLE = ['cover_requests.respond_by', 'org_messaging_settings.postal_address', 'payments.method_changed_by', 'payments.provider_customer_id', 'provider_customers.provider_customer_id'];
+    const NOT_PEOPLE = ['cover_requests.respond_by', 'messages.spared_by', 'org_messaging_settings.postal_address', 'payments.method_changed_by', 'payments.provider_customer_id', 'provider_customers.provider_customer_id'];
     const undecided = columns.filter((c) => !BY.test(c.name) && !NOT_PEOPLE.includes(c.at) && !(c.at in DECIDED)).map((c) => c.at);
     expect(undecided, 'Decide in account-deletion.service.ts what happens to these when someone deletes their account, then list them here and in docs/architecture.md').toEqual([]);
     expect(Object.keys(DECIDED).filter((at) => !columns.some((c) => c.at === at))).toEqual([]);

@@ -1,5 +1,6 @@
-import { CANCEL_REASON_KEYS, HOLD_REASON_KEYS, type api, type EventPayload, type EventType } from '@openjim/contracts';
+import { CANCEL_REASON_KEYS, HOLD_REASON_KEYS, type api, type EventPayload, type EventType, type PushKind, type PushLink } from '@openjim/contracts';
 import { DISTANCE_UNITS, LOAD_UNITS, PART_KINDS, SCORINGS } from '@openjim/training';
+import { sql } from 'drizzle-orm';
 import { bigint, boolean, char, date, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import type { z } from 'zod';
 
@@ -502,6 +503,7 @@ export const paymentProviderCredentials = pgTable(
 // Messaging -------------------------------------------------------------------
 
 const channel = () => text('channel', { enum: ['email', 'sms'] }).notNull();
+const anyChannel = () => text('channel', { enum: ['email', 'sms', 'push'] }).notNull();
 const category = () => text('category', { enum: ['transactional', 'marketing'] }).notNull();
 
 export const orgMessagingSettings = pgTable('org_messaging_settings', {
@@ -515,6 +517,8 @@ export const orgMessagingSettings = pgTable('org_messaging_settings', {
   quietStart: text('quiet_start').notNull().default('21:00'),
   quietEnd: text('quiet_end').notNull().default('08:00'),
   countryCode: text('country_code').notNull().default('1'),
+  memberMessages: boolean('member_messages').notNull().default(false),
+  emailReplyDomain: text('email_reply_domain'),
   updatedAt: tz('updated_at').notNull().defaultNow(),
 });
 
@@ -523,7 +527,7 @@ export const messageTemplates = pgTable('message_templates', {
   orgId: uuid('org_id').notNull(),
   key: text('key'),
   name: text('name').notNull(),
-  channel: channel(),
+  channel: anyChannel(),
   category: category(),
   subject: text('subject'),
   body: text('body').notNull(),
@@ -539,7 +543,7 @@ export const messages = pgTable('messages', {
   /** Whom it is about, when it is for somebody else. */
   aboutPersonId: uuid('about_person_id'),
   userId: uuid('user_id'),
-  channel: channel(),
+  channel: anyChannel(),
   category: category(),
   templateKey: text('template_key'),
   templateId: uuid('template_id'),
@@ -568,9 +572,42 @@ export const messages = pgTable('messages', {
   broadcastId: uuid('broadcast_id'),
   automationId: uuid('automation_id'),
   automationRunId: uuid('automation_run_id'),
+  pushKind: text('push_kind').$type<PushKind>(),
+  pushLink: jsonb('push_link').$type<PushLink>(),
+  relevantUntil: tz('relevant_until'),
+  sparedBy: uuid('spared_by').array(),
   createdAt,
   sentAt: tz('sent_at'),
   finishedAt: tz('finished_at'),
+});
+
+export const pushDevices = pgTable('push_devices', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull(),
+  sessionId: uuid('session_id').notNull(),
+  service: text('service').notNull(),
+  token: text('token').notNull(),
+  platform: text('platform', { enum: ['ios', 'android', 'web'] }).notNull(),
+  createdAt,
+  refreshedAt: tz('refreshed_at').notNull().defaultNow(),
+});
+
+export const pushReceipts = pgTable('push_receipts', {
+  service: text('service').notNull(),
+  receiptId: text('receipt_id').notNull(),
+  messageId: uuid('message_id').notNull(),
+  deviceId: uuid('device_id'),
+  sentAt: tz('sent_at').notNull(),
+  checks: integer('checks').notNull().default(0),
+  checkAt: tz('check_at').notNull(),
+});
+
+export const pushPreferences = pgTable('push_preferences', {
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  kind: text('kind').$type<PushKind>().notNull(),
+  enabled: boolean('enabled').notNull(),
+  updatedAt: tz('updated_at').notNull().defaultNow(),
 });
 
 export const messageSuppressions = pgTable('message_suppressions', {
@@ -582,6 +619,7 @@ export const messageSuppressions = pgTable('message_suppressions', {
   createdAt,
 });
 
+/** Emails taken in are noted here too. */
 export const inboundTexts = pgTable('inbound_texts', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id'),
@@ -589,6 +627,55 @@ export const inboundTexts = pgTable('inbound_texts', {
   providerMessageId: text('provider_message_id').notNull(),
   receivedAt: tz('received_at').notNull().defaultNow(),
 });
+
+export const conversations = pgTable('conversations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  personId: uuid('person_id'),
+  phone: text('phone'),
+  status: text('status', { enum: ['open', 'done'] }).notNull().default('done'),
+  assignedUserId: uuid('assigned_user_id'),
+  lastMessageAt: tz('last_message_at'),
+  unreadSince: tz('unread_since'),
+  memberUnreadSince: tz('member_unread_since'),
+  dropped: integer('dropped').notNull().default(0),
+  replyToken: text('reply_token').notNull().default(sql`replace(gen_random_uuid()::text, '-', '')`),
+  createdAt,
+});
+
+export const conversationMessages = pgTable('conversation_messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  conversationId: uuid('conversation_id').notNull(),
+  fromGym: boolean('from_gym').notNull(),
+  channel: text('channel', { enum: ['email', 'sms', 'app'] }).notNull(),
+  subject: text('subject'),
+  body: text('body').notNull(),
+  address: text('address'),
+  messageId: uuid('message_id'),
+  authorUserId: uuid('author_user_id'),
+  authorPersonId: uuid('author_person_id'),
+  forGuardians: boolean('for_guardians').notNull().default(false),
+  attachments: integer('attachments').notNull().default(0),
+  note: text('note'),
+  requestId: uuid('request_id'),
+  requestHash: text('request_hash'),
+  createdAt: tz('created_at').notNull().default(sql`clock_timestamp()`),
+});
+
+export const conversationNumbers = pgTable(
+  'conversation_numbers',
+  {
+    orgId: uuid('org_id').notNull(),
+    phone: text('phone').notNull(),
+    personId: uuid('person_id').notNull(),
+    byUserId: uuid('by_user_id'),
+    createdAt,
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.phone] })],
+);
+
+export const inboxNotices = pgTable('inbox_notices', { orgId: uuid('org_id').notNull(), userId: uuid('user_id').notNull() }, (t) => [primaryKey({ columns: [t.orgId, t.userId] })]);
 
 export const messageConsents = pgTable('message_consents', {
   id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),

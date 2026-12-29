@@ -70,6 +70,13 @@ describe('configuration', () => {
     }
   });
 
+  it('takes answers to email in only where a sender can receive them', () => {
+    const reply = (SYSTEM_EMAIL_REPLY_DOMAIN: string, env: object = {}) => loadConfig({ DATABASE_URL, SYSTEM_EMAIL_REPLY_DOMAIN, ...env });
+    expect(() => reply('replies.gym.example')).not.toThrow();
+    expect(() => reply('replies.gym.example', { NODE_ENV: 'production' })).toThrow('at SYSTEM_EMAIL_PROVIDER');
+    expect(() => reply('hello@gym.example')).toThrow('at SYSTEM_EMAIL_REPLY_DOMAIN');
+  });
+
   it('wants to be told whether a server with a public address is a real one', () => {
     const addresses: Array<Record<string, string>> = [
       { WEB_ORIGINS: 'http://localhost:3000, https://gym.example' },

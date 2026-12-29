@@ -11,6 +11,7 @@ import { toPercentage } from '../billing/tax.js';
 import { isChild, stillCounts } from '../families/relations.js';
 import { getSession, type SessionView } from '../schedule.service.js';
 import { linkToHeldTrial, trialBookedKey } from '../leads/trials.js';
+import type { NotificationFacts } from './push.js';
 import type { MergeData } from './render.js';
 import { orgContext } from './sender.js';
 
@@ -114,10 +115,10 @@ export function systemMessages({ db, config, messenger }: SubscriberDeps): Event
   const memberUrl = `${config.publicWebUrl}/member`;
 
   /** Queue one message per template; the ones a gym has switched off write nothing. */
-  async function send(tx: Tx, orgId: string, to: string | Pick<InvoiceRow, 'personId' | 'payerId'>, templates: string[], fact: string, data: MergeData): Promise<void> {
+  async function send(tx: Tx, orgId: string, to: string | Pick<InvoiceRow, 'personId' | 'payerId'>, templates: string[], fact: string, data: MergeData, push?: NotificationFacts): Promise<void> {
     // What is owed and paid goes to whoever pays.
     const who = typeof to === 'string' ? { personId: to } : { personId: to.payerId ?? to.personId!, aboutPersonId: to.personId! };
-    for (const key of templates) await messenger.enqueue(tx, orgId, { template: { key }, ...who, data, key: `${key}:${fact}` });
+    for (const key of templates) await messenger.enqueue(tx, orgId, { template: { key }, ...who, data, key: `${key}:${fact}`, ...(push ? { push } : {}) });
   }
 
   const announcePlace = (templates: string[]) => (event: DomainEvent, p: EventPayload<'reservation.booked' | 'reservation.promoted'>) =>
@@ -135,7 +136,7 @@ export function systemMessages({ db, config, messenger }: SubscriberDeps): Event
       // A trial booking has a message of its own, sent with the booking.
       const [trial] = await tx.select({ id: messages.id }).from(messages).where(eq(messages.idempotencyKey, trialBookedKey(p.reservationId)));
       if (trial) return;
-      await send(tx, event.orgId, p.personId, templates, p.reservationId, found.data);
+      await send(tx, event.orgId, p.personId, templates, p.reservationId, found.data, { id: p.sessionId, until: found.session.startsAt });
     });
 
   const handlers: Handlers = {
@@ -202,8 +203,9 @@ export function systemMessages({ db, config, messenger }: SubscriberDeps): Event
             personId: person.id,
             data: { ...found.data, link: { url: trialUrl ?? memberUrl } },
             key: `booking.class_canceled:${fact}`,
+            push: { until: found.session.startsAt },
           });
-          await send(tx, event.orgId, person.id, ['booking.class_canceled_sms'], fact, { ...found.data, link: { url: memberUrl } });
+          await send(tx, event.orgId, person.id, ['booking.class_canceled_sms'], fact, { ...found.data, link: { url: memberUrl } }, { until: found.session.startsAt });
         }
       }),
 
@@ -213,7 +215,7 @@ export function systemMessages({ db, config, messenger }: SubscriberDeps): Event
       do {
         // A transaction per batch: a large gym neither holds one open for minutes nor starts over after a failure.
         after = await db.withOrg(event.orgId, async (tx) => {
-          if (!(await messenger.loadTemplate(tx, event.orgId, { key }))) return;
+          if (!(await messenger.sends(tx, event.orgId, key))) return;
           const [document] = await tx.select().from(documents).where(eq(documents.id, p.documentId));
           // A newer version has its own event.
           if (!document?.required || !document.active || document.version !== p.version) return;
@@ -222,7 +224,7 @@ export function systemMessages({ db, config, messenger }: SubscriberDeps): Event
             await send(tx, event.orgId, person.id, [key], `${document.id}:${document.version}:${person.id}`, {
               document: { title: document.name },
               link: { url: memberUrl },
-            });
+            }, { id: document.id });
           }
           return batch.length === DOCUMENT_BATCH ? batch.at(-1)!.id : undefined;
         });

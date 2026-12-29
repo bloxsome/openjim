@@ -97,18 +97,19 @@ export const LogActivityBody = z.object({
 
 export const TimelineEntry = z.object({
   id: z.string(),
-  kind: z.enum(['note', 'call', 'enquiry', 'stage', 'converted', 'message', 'booking', 'checkin']),
+  /** `received`: they wrote to the gym. */
+  kind: z.enum(['note', 'call', 'enquiry', 'stage', 'converted', 'message', 'received', 'booking', 'checkin']),
   at: isoDateTime,
   /** The staff member who did it. */
   by: z.string().nullable(),
-  /** What was written: a note, or the message of an enquiry. */
+  /** What was written: a note, the message of an enquiry, or the first words of what they wrote. */
   body: z.string().nullable(),
   /** Exactly what was typed into the public form, which nobody has checked. */
   enquiry: z
     .object({ name: z.string(), email: z.string(), phone: z.string().nullable(), marketingOptIn: z.boolean(), source: z.string().nullable() })
     .nullable(),
   stage: z.object({ from: z.string(), to: z.string(), reason: z.string().nullable() }).nullable(),
-  message: z.object({ channel: z.enum(['email', 'sms']), subject: z.string().nullable(), status: z.string() }).nullable(),
+  message: z.object({ channel: z.enum(['email', 'sms', 'app', 'push']), subject: z.string().nullable(), status: z.string() }).nullable(),
   /** The class of a booking or check-in; null for an open-gym visit. */
   session: z.object({ id, name: z.string(), startsAt: isoDateTime, timezone: z.string(), status: z.string().nullable(), trial: z.boolean() }).nullable(),
 });

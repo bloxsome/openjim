@@ -25,6 +25,8 @@ export interface WorkerOptions {
   jobDeps?: JobDeps;
   /** Send queued messages; returns how many were handled. Polled alongside the outbox. */
   deliverMessages?: () => Promise<number>;
+  /** Ask what became of notifications that were sent; returns 0 when none is due. Polled the same way. */
+  checkReceipts?: () => Promise<number>;
   /** Compare the next gym with its outside till; returns 0 when none is due. Polled the same way. */
   syncCommerce?: () => Promise<number>;
   log: { info(obj: object, msg: string): void; error(obj: object, msg: string): void };
@@ -113,6 +115,7 @@ export async function startWorker(opts: WorkerOptions): Promise<Worker> {
     poll(relayNow, 'outbox relay failed');
     // Its own loop: a slow email provider must not hold up domain events.
     if (opts.deliverMessages) poll(opts.deliverMessages, 'message delivery failed');
+    if (opts.checkReceipts) poll(opts.checkReceipts, 'asking about notifications failed');
     if (opts.syncCommerce) poll(opts.syncCommerce, 'commerce sync failed');
   }
 

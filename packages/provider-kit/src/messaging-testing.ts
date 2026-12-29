@@ -21,6 +21,17 @@ export interface EmailProviderHarness extends MessagingHarness<EmailProvider> {
   /** An address on a domain the account may send from. */
   from: string;
   bouncedWebhook(providerMessageId: string, messageId: string): Promise<MessagingWebhookRequest>;
+  /** A signed report of an email from somebody. Needed when capabilities.inbound is true. */
+  inboundWebhook?(email: ReceivedEmail): Promise<MessagingWebhookRequest>;
+}
+
+export interface ReceivedEmail {
+  from: string;
+  to: string;
+  subject: string;
+  text?: string;
+  html?: string;
+  headers?: Record<string, string>;
 }
 
 export interface SmsProviderHarness extends MessagingHarness<SmsProvider> {
@@ -98,6 +109,31 @@ export function describeEmailProviderContract(name: string, makeHarness: () => P
       if (result.status !== 'accepted') throw new Error('expected the message to be accepted');
       const events = await h.provider.parseWebhook(await h.bouncedWebhook(result.providerMessageId, messageId));
       expect(events).toEqual([expect.objectContaining({ type: 'bounced', permanent: true, providerMessageId: result.providerMessageId })]);
+    });
+
+    describe('received email', () => {
+      const receive = async (email: Partial<ReceivedEmail>) => {
+        const h = await makeHarness();
+        if (!h.provider.capabilities.inbound) return undefined;
+        expect(h.inboundWebhook).toBeTypeOf('function');
+        const request = await h.inboundWebhook!({ from: 'Mia Member <Mia@Example.com>', to: 'reply+abc@in.example.com', subject: 'Re: Hello', ...email });
+        const [event] = await h.provider.parseWebhook(request);
+        if (event?.type !== 'inbound') throw new Error('expected a received email');
+        return { event, content: await h.provider.readInbound!(h.account, event.providerMessageId) };
+      };
+
+      it('reports who wrote to which address, and gives the text', async () => {
+        const received = await receive({ text: 'See you <b>at 6</b>' });
+        if (!received) return;
+        expect(received.event).toMatchObject({ providerMessageId: expect.stringMatching(/./), from: 'mia@example.com', to: ['reply+abc@in.example.com'], subject: 'Re: Hello', attachments: 0 });
+        expect(received.content).toEqual({ text: 'See you <b>at 6</b>', automatic: false });
+      });
+
+      it('makes text from an email that is only HTML, and recognizes one a program wrote', async () => {
+        const received = await receive({ html: '<style>p{}</style><p>I am away</p><script>alert(1)</script>', headers: { 'Auto-Submitted': 'auto-replied' } });
+        if (!received) return;
+        expect(received.content).toEqual({ text: 'I am away', automatic: true });
+      });
     });
   });
 }

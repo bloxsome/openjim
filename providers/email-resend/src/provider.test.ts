@@ -151,6 +151,29 @@ describe('refusals and failures', () => {
   });
 });
 
+describe('reading a received email', () => {
+  const received = { from: 'mia@member.example', to: `reply+1@${DOMAIN_A}`, subject: 'Hi', html: '<p>Hello</p>' };
+
+  it('asks for it with the account’s own key, without the pictures in it', async () => {
+    const { fake, provider } = createWorld();
+    const id = String(fake.receive(received).email_id);
+    expect(await provider.readInbound(ORG_A, id)).toEqual({ text: 'Hello', automatic: false });
+    expect(fake.requests).toMatchObject([{ method: 'GET', url: `https://api.resend.com/emails/receiving/${id}?html_format=cid`, headers: { authorization: `Bearer ${KEY_A}` } }]);
+    expect(await provider.readInbound(ORG_A, String(fake.receive({ ...received, html: undefined }).email_id))).toEqual({ text: '', automatic: false });
+  });
+
+  it('says why there is no text when asking again would not help, and throws when it might', async () => {
+    const { fake, provider, credentials } = createWorld();
+    const id = String(fake.receive(received).email_id);
+    expect(await provider.readInbound(INSTALLATION, id)).toMatchObject({ text: null, problem: expect.stringContaining('Full access') });
+    expect(await provider.readInbound(ORG_A, 'gone')).toMatchObject({ text: null, problem: 'Resend no longer has this email' });
+    fake.respondNext(503, 'busy');
+    await expect(provider.readInbound(ORG_A, id)).rejects.toThrow('503');
+    credentials.delete('org-a');
+    expect(await provider.readInbound(ORG_A, id)).toMatchObject({ text: null, problem: NOT_CONNECTED_MESSAGE });
+  });
+});
+
 describe('verifyCredentials', () => {
   const good = { apiKey: KEY_A, webhookSecret: WEBHOOK_SECRET_A };
 

@@ -1,0 +1,28 @@
+import { expect, it } from 'vitest';
+import { PushLink } from './push.js';
+
+const ID = '0b0e8a3e-6a53-4f5e-9f0e-0f6d3c0c7a11';
+const base = { for: ID, org: ID };
+
+it('reads links to screens of the app, with an id where one belongs', () => {
+  for (const link of [{ as: 'member', to: 'bookings' }, { as: 'member', to: 'class', id: ID, person: ID }, { as: 'staff', to: 'classes' }]) {
+    expect(PushLink.parse({ ...base, ...link })).toEqual({ ...base, ...link });
+  }
+});
+
+it('takes nothing else', () => {
+  for (const link of [
+    { as: 'member', to: 'classes' },
+    { as: 'staff', to: 'membership' },
+    { as: 'owner', to: 'bookings' },
+    { as: 'member', to: 'class' },
+    { as: 'member', to: 'bookings', id: ID },
+    { as: 'member', to: 'class', id: '../../staff' },
+    { as: 'member', to: 'constructor' },
+    { as: 'member', to: 'https://example.com' },
+    { as: 'member', to: 'bookings', org: 'x' },
+    { as: 'member', to: 'bookings', for: undefined },
+  ]) {
+    expect(PushLink.safeParse({ ...base, ...link }).success, JSON.stringify(link)).toBe(false);
+  }
+});
