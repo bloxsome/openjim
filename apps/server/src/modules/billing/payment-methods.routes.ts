@@ -236,7 +236,7 @@ const hostedFormRoutes =
         const adapter = org?.provider ? findProvider(payments, org.provider) : undefined;
         if (!adapter) return { provider: null, hostedSetup: false, webFormUrl: null, methods: [] };
         const { methods } = await adapter.capabilities({ orgId: ctx.orgId, account: {} });
-        const webFormUrl = adapter.completeMethodSetup ? `${config.publicWebUrl}/member?gym=${ctx.orgId}` : null;
+        const webFormUrl = adapter.completeMethodSetup ? `${config.publicWebUrl}/member/membership?gym=${ctx.orgId}` : null;
         return { provider: adapter.id, hostedSetup: adapter.hostedSetup === true, webFormUrl, methods };
       },
     );

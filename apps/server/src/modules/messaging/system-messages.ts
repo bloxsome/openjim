@@ -110,7 +110,7 @@ const yetToSign = (tx: Tx, document: typeof documents.$inferSelect, after: strin
  * the fact it announces, and each handler checks that its news is still true.
  */
 export function systemMessages({ db, config, messenger }: SubscriberDeps): EventSubscriber {
-  /** Where members manage bookings, payment methods and waivers. */
+  /** Where members manage bookings, and sign what they must before they book. */
   const memberUrl = `${config.publicWebUrl}/member`;
 
   /** Queue one message per template; the ones a gym has switched off write nothing. */
@@ -173,7 +173,7 @@ export function systemMessages({ db, config, messenger }: SubscriberDeps): Event
         const { fields, timezone } = await invoiceData(tx, invoice);
         await send(tx, event.orgId, invoice, ['billing.payment_failed', 'billing.payment_failed_sms'], `${invoice.id}:${p.attempt}`, {
           invoice: { ...fields, nextStep: nextStep(invoice, p.attempt, p.willRetry, timezone) },
-          link: { url: memberUrl },
+          link: { url: `${memberUrl}/membership` },
         });
       }),
 

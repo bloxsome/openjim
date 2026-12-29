@@ -160,7 +160,7 @@ describe('adding a card', () => {
     expect((await call(mia, 'GET', `${my}/payment-options`)).json()).toEqual({
       provider: 'square',
       hostedSetup: false,
-      webFormUrl: `http://localhost:3000/member?gym=${owner.orgId}`,
+      webFormUrl: `http://localhost:3000/member/membership?gym=${owner.orgId}`,
       methods: ['card'],
     });
   });
