@@ -92,7 +92,7 @@ The browser tests need Chromium once: `pnpm --filter @openjim/e2e exec playwrigh
 
 ## How to add…
 
-**A module.** Put `<name>.routes.ts`, a `<name>.service.ts` if the rules are used from more than one place, and `<name>.test.ts` in `apps/server/src/modules`, and register the routes in `apps/server/src/app.ts`. Request and response schemas go to `packages/contracts/src/api.ts`, or a file of the area next to it; build that package afterwards. Then regenerate the API client and commit the result, which CI compares:
+**A module.** Put `<name>.routes.ts`, a `<name>.service.ts` if the rules are used from more than one place, and `<name>.test.ts` in `apps/server/src/modules`, and register the routes in `apps/server/src/app.ts`. Request and response schemas go to `packages/contracts/src/api.ts`, or a file of the area next to it; build that package afterwards. A schema exported from there has the name of its export in the API's OpenAPI document, so choose one that makes sense to others; end the name of a query in `Query`. Then regenerate the API client and commit the result, which CI compares:
 
 ```bash
 pnpm openapi && pnpm --filter @openjim/api-client build

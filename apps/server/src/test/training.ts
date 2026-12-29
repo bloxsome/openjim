@@ -6,7 +6,7 @@ import { addDays, localDate } from '../lib/time.js';
 import { registerOwner, caller, type Actor, type Harness } from './harness.js';
 
 export type Workout = z.infer<typeof api.Workout>;
-type PartInput = z.input<typeof api.WorkoutPartInput>;
+type PartInput = z.input<typeof api.WorkoutPartBody>;
 export type Score = z.infer<typeof api.Score>;
 
 export const kg = (kilos: number) => ({ grams: kilos * 1000, unit: 'kg' as const });

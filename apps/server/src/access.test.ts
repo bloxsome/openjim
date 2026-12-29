@@ -121,6 +121,7 @@ interface Route {
 
 let h: Harness;
 let routes: Route[];
+let schemas: Record<string, Schema>;
 let gym: Actor;
 let member: Actor & { personId: string };
 let otherStaff: Actor;
@@ -128,6 +129,7 @@ let powerless: Actor;
 
 /** The least a schema accepts, so that a refusal is about the caller and not about the request. */
 function sample(schema: Schema, name = ''): unknown {
+  if (schema.$ref) return sample(schemas[schema.$ref.split('/').at(-1)!]!, name);
   if (schema.const !== undefined) return schema.const;
   if (schema.enum) return schema.enum[0];
   if (name in FIELDS) return FIELDS[name];
@@ -178,7 +180,8 @@ async function answers(asked: Route[], orgId: string, who: { headers: Record<str
 
 beforeAll(async () => {
   h = await startHarness();
-  const { paths } = h.app.swagger() as unknown as { paths: Record<string, Record<string, Operation>> };
+  const { paths, components } = h.app.swagger() as unknown as { paths: Record<string, Record<string, Operation>>; components: { schemas: typeof schemas } };
+  schemas = components.schemas;
   routes = Object.entries(paths).flatMap(([path, operations]) =>
     Object.entries(operations).map(([method, operation]) => ({ name: `${method.toUpperCase()} ${path}`, method: method.toUpperCase() as Route['method'], path, operation })),
   );
