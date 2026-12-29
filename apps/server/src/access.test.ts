@@ -121,6 +121,7 @@ interface Route {
 
 let h: Harness;
 let routes: Route[];
+let schemas: Record<string, Schema>;
 let gym: Actor;
 let member: Actor & { personId: string };
 let otherStaff: Actor;
@@ -128,6 +129,7 @@ let powerless: Actor;
 
 /** The least a schema accepts, so that a refusal is about the caller and not about the request. */
 function sample(schema: Schema, name = ''): unknown {
+  if (schema.$ref) return sample(schemas[schema.$ref.split('/').at(-1)!]!, name);
   if (schema.const !== undefined) return schema.const;
   if (schema.enum) return schema.enum[0];
   if (name in FIELDS) return FIELDS[name];
@@ -178,7 +180,8 @@ async function answers(asked: Route[], orgId: string, who: { headers: Record<str
 
 beforeAll(async () => {
   h = await startHarness();
-  const { paths } = h.app.swagger() as unknown as { paths: Record<string, Record<string, Operation>> };
+  const { paths, components } = h.app.swagger() as unknown as { paths: Record<string, Record<string, Operation>>; components: { schemas: typeof schemas } };
+  schemas = components.schemas;
   routes = Object.entries(paths).flatMap(([path, operations]) =>
     Object.entries(operations).map(([method, operation]) => ({ name: `${method.toUpperCase()} ${path}`, method: method.toUpperCase() as Route['method'], path, operation })),
   );
@@ -201,7 +204,7 @@ it('knows every route it is told to leave out', () => {
   for (const entry of [...NO_SESSION, ...ANY_STAFF, ...OWN_ONLY]) expect(routes.some((r) => listed([entry], r.name)), String(entry)).toBe(true);
   // Whatever is about one gym is asked below, so nothing may live anywhere else without being listed.
   const elsewhere = routes.filter((r) => !ofStaff().includes(r) && !ofMembers().includes(r) && !listed(NO_SESSION, r.name));
-  expect(elsewhere.map((r) => r.name)).toEqual(['POST /v1/auth/resend-verification', 'GET /v1/me']);
+  expect(elsewhere.map((r) => r.name)).toEqual(['POST /v1/auth/resend-verification', 'GET /v1/me', 'GET /v1/me/deletion', 'POST /v1/me/deletion']);
 });
 
 it('refuses everyone without a session', async () => {

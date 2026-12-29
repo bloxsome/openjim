@@ -1,7 +1,7 @@
 import { formatLoad, formatOneRepMax, liftChart, parseDecimal, roundToPlates, type LoadUnit } from '@openjim/training';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { ProgressChart } from '@/components/ProgressChart';
 import { RecordHero } from '@/components/RecordHero';
 import { Segments } from '@/components/Segments';
@@ -11,11 +11,12 @@ import { confirm } from '@/lib/confirm';
 import { calendarDate } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { useQuery } from '@/lib/useQuery';
 
 export default function MovementScreen() {
+  const styles = useStyles();
   const { movementId } = useLocalSearchParams<{ movementId: string }>();
   const { api } = useSession();
   const { orgId } = useGym();
@@ -104,6 +105,7 @@ export default function MovementScreen() {
 }
 
 function Percentages({ max }: { max: { grams: number; unit: LoadUnit } }) {
+  const styles = useStyles();
   const [custom, setCustom] = useState('');
   const load = (percent: number) => formatLoad({ grams: roundToPlates((max.grams * percent) / 100, max.unit), unit: max.unit });
   const typed = parseDecimal(custom, 1);
@@ -128,8 +130,7 @@ function Percentages({ max }: { max: { grams: number; unit: LoadUnit } }) {
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, font }) => ({
   text: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   grow: { flex: 1 },
   lift: { flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: space.md },
@@ -137,4 +138,4 @@ const styles = StyleSheet.create({
   percent: { width: '46%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: color.border },
   custom: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md },
   answer: { flex: 1, paddingBottom: 14 },
-});
+}));

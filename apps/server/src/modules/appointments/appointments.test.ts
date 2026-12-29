@@ -139,6 +139,31 @@ describe('booking', () => {
     expect((await g.book(other, w.at(3, '11:00'), undefined, { requestId })).statusCode).toBe(409);
   });
 
+  it('says so when a request is repeated with something else in it, also once the appointment has moved', async () => {
+    const g = await w.gym({ priceAmount: 0 });
+    const [member, other] = [await g.member(), await g.member()];
+    const bea = await g.addCoach('Bea Coach');
+    const requestId = randomUUID();
+    const online = await w.created(g.book(member, w.at(3, '09:00'), undefined, { requestId }));
+    const again = (startsAt = w.at(3, '09:00'), extra: object = {}) => g.book(member, startsAt, undefined, { requestId, ...extra });
+    const refused = async () => {
+      for (const reply of [again(w.at(3, '10:00')), again(undefined, { coachUserId: bea.userId })]) expect(await w.refusal(reply)).toEqual([409, 'already_sent']);
+    };
+    await refused();
+    await w.created(w.my(member, 'POST', `/appointments/${online.id}/reschedule`, { coachUserId: bea.userId, locationId: g.locationId, startsAt: w.at(4, '15:00') }));
+    await refused();
+    expect(await w.created(again())).toMatchObject({ id: online.id, startsAt: w.at(4, '15:00') });
+
+    const desk = { requestId: randomUUID(), payment: { type: 'manual', note: 'cash' } };
+    const made = await w.created(g.staffBook(member.personId, w.at(3, '12:00'), desk));
+    for (const payment of [{ type: 'free' }, { type: 'manual', note: 'terminal' }]) {
+      expect(await w.refusal(g.staffBook(member.personId, w.at(3, '12:00'), { ...desk, payment }))).toEqual([409, 'already_sent']);
+    }
+    expect(await w.refusal(g.staffBook(other.personId, w.at(3, '12:00'), desk))).toEqual([409, 'already_sent']);
+    // Setting something aside asks for the same booking.
+    expect((await w.created(g.staffBook(member.personId, w.at(3, '12:00'), { ...desk, override: true }))).id).toBe(made.id);
+  });
+
   it('lets several people share a time when the type allows it, up to its capacity', async () => {
     const g = await w.gym({ priceAmount: 0, capacity: 2 });
     const members = await Promise.all([1, 2, 3].map(() => g.member()));
@@ -233,6 +258,7 @@ describe('permissions', () => {
     const requestId = randomUUID();
     const note = await w.ok(g.coach, 'POST', path, { requestId, body: 'Left knee: no jumping' });
     expect((await w.ok(g.coach, 'POST', path, { requestId, body: 'Left knee: no jumping' })).id).toBe(note.id);
+    expect(await w.refusal(w.call(g.coach, 'POST', path, { requestId, body: 'Right knee' }))).toEqual([409, 'already_sent']);
     expect(await w.ok(g.coach, 'GET', path)).toHaveLength(1);
     for (const other of [colleague, g.owner]) {
       expect(await w.ok(other, 'GET', path)).toEqual([]);
@@ -241,6 +267,9 @@ describe('permissions', () => {
       expect((await w.call(other, 'POST', path, { requestId, body: 'x' })).statusCode).toBe(409);
     }
     expect((await w.ok(g.coach, 'PATCH', `${path}/${note.id}`, { body: 'Knee is fine again' })).body).toBe('Knee is fine again');
+    // What was first written counts, not what it says by now.
+    expect(await w.ok(g.coach, 'POST', path, { requestId, body: 'Left knee: no jumping' })).toMatchObject({ id: note.id, body: 'Knee is fine again' });
+    expect(await w.refusal(w.call(g.coach, 'POST', path, { requestId, body: 'Knee is fine again' }))).toEqual([409, 'already_sent']);
     await w.ok(g.coach, 'DELETE', `${path}/${note.id}`);
     expect(await w.ok(g.coach, 'GET', path)).toEqual([]);
   });

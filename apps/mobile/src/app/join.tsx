@@ -1,19 +1,29 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Text, View } from 'react-native';
 import { Button, Card, ErrorNotice, Field, Notice, Screen, SwitchRow } from '@/components/ui';
 import { ApiError, unwrap, type PublicOrg } from '@/lib/api';
 import { gymCodeFrom } from '@/lib/gymCode';
 import { screenIn } from '@/lib/returnTo';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { BrandProvider, makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 
+/** In the color of the gym to join, from when it is found. */
 export default function JoinScreen() {
+  const [org, setOrg] = useState<PublicOrg>();
+  return (
+    <BrandProvider brand={org?.brandColor}>
+      <JoinForm org={org} setOrg={setOrg} />
+    </BrandProvider>
+  );
+}
+
+function JoinForm({ org, setOrg }: { org: PublicOrg | undefined; setOrg: (org: PublicOrg | undefined) => void }) {
+  const styles = useStyles();
   const { me, api, join } = useSession();
   const { next } = useLocalSearchParams<{ next?: string }>();
   const [code, setCode] = useState('');
-  const [org, setOrg] = useState<PublicOrg>();
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -131,9 +141,8 @@ export default function JoinScreen() {
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, font }) => ({
   flex: { flex: 1 },
   lead: { fontSize: font.size.md, color: color.text, lineHeight: 21 },
   spacer: { height: space.xl },
-});
+}));

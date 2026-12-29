@@ -1,4 +1,4 @@
-import type { api } from '@openjim/contracts';
+import { minorToDecimal, type api } from '@openjim/contracts';
 import { and, asc, desc, eq, gte, inArray, isNotNull, lte, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
@@ -277,16 +277,11 @@ export async function closePeriod(tx: Tx, orgId: string, periodId: string, opts:
 
 const BASIS = { class: 'per class', hour: 'per hour', head: 'per person' } as const;
 
-/** Minor units as a plain decimal number, as spreadsheets and payroll systems expect. */
-function decimal(minor: number, currency: string): number {
-  const digits = new Intl.NumberFormat('en-US', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
-  return Number((minor / 10 ** digits).toFixed(digits));
-}
 const hours = (minutes: number) => Number((minutes / 60).toFixed(2));
 
 /** One row per class and correction, or one per coach. Both come from the same report, so they add up to the same. */
 export function exportCsv({ period, totals, lines, corrections }: PayReport, view: 'classes' | 'coaches'): string {
-  const money = (minor: number | null) => (minor === null ? null : decimal(minor, period.currency));
+  const money = (minor: number | null) => (minor === null ? null : Number(minorToDecimal(minor, period.currency)));
   if (view === 'coaches') {
     return toCsv([
       ['Coach', 'Classes', 'Hours', 'People', 'Class pay', 'Corrections', 'Total', 'Currency', 'Classes without a rate'],

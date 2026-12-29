@@ -1,17 +1,18 @@
 import { api, isPermission, PERMISSIONS } from '@openjim/contracts';
-import { and, asc, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppDeps } from '../app.js';
 import type { OrgContext } from '../auth.js';
 import type { Database, Tx } from '../db/client.js';
-import { coachProfiles, leadSettings, locations, orgMembers, orgs, people, roles, staffInvites, users } from '../db/schema.js';
+import { locations, orgMembers, orgs, roles, users } from '../db/schema.js';
 import { emit } from '../events/outbox.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { isForeignKeyViolation, uniquely } from '../lib/pg.js';
 import { webhookUrl } from './billing/provider.js';
 import { toLocation, toOrg, toRole } from './mappers.js';
 import { moveClasses } from './move-classes.js';
+import { assertAnotherOwner, takeOffStaff, withdrawInvites } from './staff.service.js';
 
 const OrgParams = z.object({ orgId: z.uuid() });
 const errors = { 403: api.ErrorResponse, 404: api.ErrorResponse };
@@ -39,23 +40,6 @@ function assertHoldsAll(ctx: OrgContext, permissions: string[], message: string)
   if (!ctx.isOwner && !permissions.every((p) => ctx.permissions.has(p))) throw forbidden(message);
 }
 
-/**
- * Withdraw the open invites of these people that they could not send any more. Whoever sends an invite is shown its
- * link, so it would let them back in with another address.
- */
-async function withdrawInvites(tx: Tx, senders: SQL): Promise<void> {
-  await tx.delete(staffInvites).where(
-    and(
-      isNull(staffInvites.acceptedAt),
-      sql`${staffInvites.invitedBy} in (${senders})`,
-      sql`not exists (
-        select 1 from org_members m join roles sender on sender.id = m.role_id join roles given on given.id = ${staffInvites.roleId}
-        where m.user_id = ${staffInvites.invitedBy}
-          and (sender.is_owner or ('member.manage' = any (sender.permissions) and not given.is_owner and given.permissions <@ sender.permissions)))`,
-    ),
-  );
-}
-
 /** Lock someone's place on the staff to change or end it. Only by who can do all they can. An owner's only by an owner, and never the last one's. */
 async function lockStaffMember(tx: Tx, ctx: OrgContext, userId: string, { staysOwner = false } = {}): Promise<void> {
   const [current] = await tx
@@ -67,13 +51,7 @@ async function lockStaffMember(tx: Tx, ctx: OrgContext, userId: string, { staysO
   assertHoldsAll(ctx, current.permissions, 'You cannot change or remove someone who has permissions you do not hold');
   if (!current.isOwner || staysOwner) return;
   if (!ctx.isOwner) throw forbidden('Only an owner can change an owner');
-  // All owner rows are locked so that two owners who do this to each other at once cannot both pass the check.
-  const owners = await tx
-    .select({ userId: orgMembers.userId })
-    .from(orgMembers)
-    .innerJoin(roles, and(eq(roles.id, orgMembers.roleId), eq(roles.isOwner, true)))
-    .for('update', { of: orgMembers });
-  if (owners.length <= 1) throw conflict('An organization must keep at least one owner');
+  await assertAnotherOwner(tx);
 }
 
 const organizationRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, { db, auth }) => {
@@ -102,7 +80,7 @@ const organizationRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, { db, aut
     async (req) => {
       const ctx = await auth.orgContext(req, req.params.orgId, 'org.update');
       const org = await db.withOrg(ctx.orgId, async (tx) => {
-        const [updated] = await tx.update(orgs).set({ name: req.body.name }).where(eq(orgs.id, ctx.orgId)).returning();
+        const [updated] = await tx.update(orgs).set({ ...req.body, name: req.body.name ?? sql`${orgs.name}` }).where(eq(orgs.id, ctx.orgId)).returning();
         if (!updated) throw notFound();
         await emit(tx, ctx.orgId, 'org.updated', { orgId: updated.id, name: updated.name });
         return updated;
@@ -344,13 +322,7 @@ const memberRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, { db, auth }) =
       const { userId } = req.params;
       await db.withOrg(ctx.orgId, async (tx) => {
         await lockStaffMember(tx, ctx, userId);
-        await tx.delete(orgMembers).where(eq(orgMembers.userId, userId));
-        await withdrawInvites(tx, sql`${userId}::uuid`);
-        const [coach] = await tx.update(coachProfiles).set({ active: false }).where(and(eq(coachProfiles.userId, userId), eq(coachProfiles.active, true))).returning();
-        if (coach) await emit(tx, ctx.orgId, 'coach.updated', { userId, active: false });
-        await tx.update(people).set({ leadOwnerUserId: null }).where(eq(people.leadOwnerUserId, userId));
-        await tx.update(leadSettings).set({ notifyUserIds: sql`array_remove(${leadSettings.notifyUserIds}, ${userId}::uuid)` });
-        await emit(tx, ctx.orgId, 'member.removed', { userId });
+        await takeOffStaff(tx, ctx.orgId, userId);
       });
       return reply.code(204).send(null);
     },

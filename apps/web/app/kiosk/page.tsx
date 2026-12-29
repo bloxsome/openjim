@@ -3,6 +3,7 @@
 import { ChevronRight, CircleCheck, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useState, type ButtonHTMLAttributes, type FormEvent, type ReactNode } from 'react';
 import { BrandMark } from '@/components/auth-frame';
+import { GymTheme } from '@/components/gym-theme';
 import { QrCode } from '@/components/qr';
 import { CameraReader, useKeyboardReader } from '@/components/readers';
 import { api, errorMessage, newRequestId, type ApiResult, type CheckinOption, type KioskCheckin, type KioskStatus, type KioskVisit } from '@/lib/api';
@@ -175,6 +176,7 @@ export default function KioskPage() {
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- only notes that someone is there, to put off the reset
     <main className="flex min-h-dvh flex-col select-none" onPointerDown={touch} onKeyDown={touch}>
+      <GymTheme color={status.brandColor} />
       <header className="flex items-center gap-4 border-b border-border bg-surface px-6 py-3.5">
         <BrandMark size="lg" />
         <p className="font-display min-w-0 flex-1 text-2xl break-words">{status.gymName}</p>

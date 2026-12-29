@@ -4,6 +4,7 @@ import { invoices } from '../../db/schema.js';
 import { conflict } from '../../lib/errors.js';
 import { formatAmount, formatDay } from '../../lib/format.js';
 import { linesOf, refundedSoFar } from '../billing/invoices.js';
+import { requireCurrentPerson } from '../billing/person.js';
 import type { Messenger } from '../messaging/messenger.js';
 import { taxNote } from '../messaging/system-messages.js';
 import { requireSale } from './sales.js';
@@ -13,6 +14,7 @@ export async function sendReceipt(tx: Tx, messenger: Messenger, orgId: string, s
   const { invoiceId } = await requireSale(tx, saleId);
   const [invoice] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId));
   if (invoice?.status !== 'paid') throw conflict('There is no receipt until this has been paid');
+  if (invoice.personId) await requireCurrentPerson(tx, invoice.personId);
   const { timezone } = await messenger.orgContext(tx, orgId);
   const money = (amount: number) => formatAmount(amount, invoice.currency);
   const refunded = (await refundedSoFar(tx, invoiceId)).amount;

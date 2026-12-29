@@ -1,4 +1,4 @@
-import { UnsupportedCapabilityError, type ChargeInput, type ProviderCustomerRef } from '@openjim/provider-kit';
+import { ProviderAccessError, UnsupportedCapabilityError, type ChargeInput, type ProviderCustomerRef } from '@openjim/provider-kit';
 import { describe, expect, it } from 'vitest';
 import { NOT_CONNECTED_MESSAGE, SquarePaymentProvider, type SquareOptions } from './index.js';
 import { LIVE, SANDBOX, TOKENS, type FakeOutcome } from './testing/fakeSquare.js';
@@ -10,8 +10,9 @@ const usd = (amount: number) => ({ amount, currency: 'USD' });
 
 const last = (world: TestWorld) => world.fake.requests.at(-1)!;
 
-async function withCard(options: Partial<SquareOptions> = {}, outcome?: FakeOutcome) {
+async function withCard(options: Partial<SquareOptions> = {}, outcome?: FakeOutcome, locations?: Array<{ id: string; currency?: string }>) {
   const world = createWorld(options);
+  if (locations) world.fake.addAccount(TOKEN_A, locations);
   const customer = await world.provider.createCustomer(ORG_A, PERSON);
   const saved = await world.provider.completeMethodSetup(ORG_A, customer, TOKENS.good);
   if (saved.status !== 'saved') throw new Error('the card was not saved');
@@ -172,6 +173,19 @@ describe('storing a card', () => {
     other.fake.refuseNext(400, 'BAD_REQUEST');
     await expect(other.provider.detachMethod(ORG_A, other.cardId)).rejects.toThrow('BAD_REQUEST');
   });
+
+  it('says that the access token is refused, and does not take the answer of something in between for that', async () => {
+    const { fake, provider, customer, cardId } = await withCard();
+    for (const call of [() => provider.detachMethod(ORG_A, cardId), () => provider.listMethods(ORG_A, customer)]) {
+      fake.refuseNext(401, 'ACCESS_TOKEN_REVOKED', 'AUTHENTICATION_ERROR');
+      await expect(call()).rejects.toBeInstanceOf(ProviderAccessError);
+      fake.refuseNext(403, 'INSUFFICIENT_SCOPES', 'AUTHENTICATION_ERROR');
+      await expect(call()).rejects.toBeInstanceOf(ProviderAccessError);
+      fake.respondNext(403, {});
+      await expect(call()).rejects.not.toBeInstanceOf(ProviderAccessError);
+    }
+    await expect(provider.detachMethod({ orgId: 'org-unknown', account: {} }, cardId)).rejects.toBeInstanceOf(ProviderAccessError);
+  });
 });
 
 describe('charging', () => {
@@ -224,15 +238,25 @@ describe('charging', () => {
     const before = world.fake.requests.length;
     expect(await world.charge({ amount: { amount: 100, currency: 'CAD' } })).toEqual({
       status: 'failed',
-      reason: 'unknown',
+      reason: 'amount_refused',
       retryable: false,
       message: 'This Square location only takes payments in USD',
     });
-    expect(world.fake.requests).toHaveLength(before);
+    expect(world.fake.requests.slice(before).filter((r) => r.method === 'POST')).toEqual([]);
     world.fake.refuseNext(400, 'AMOUNT_TOO_LOW');
     expect(await world.charge()).toEqual({ status: 'failed', reason: 'unknown', retryable: false });
     await world.provider.detachMethod(ORG_A, world.cardId);
     expect(await world.charge()).toEqual({ status: 'failed', reason: 'invalid_method', retryable: false });
+  });
+
+  it('asks Square about a charge made at a location with another currency, before the gym moved to this one', async () => {
+    const world = await withCard({}, undefined, [{ id: 'LMAIN' }, { id: 'LCANADA', currency: 'CAD' }]);
+    const made = await world.charge();
+    world.credentials.set('org-a', { ...world.credentials.get('org-a')!, locationId: 'LCANADA', currency: 'CAD' });
+    expect(await world.charge()).toEqual(made);
+    expect(await world.charge({ metadata: { paymentId: 'another' } })).toMatchObject({ status: 'failed', reason: 'amount_refused' });
+    world.fake.refuseNext(500, 'INTERNAL_SERVER_ERROR', 'API_ERROR');
+    await expect(world.charge()).rejects.toThrow('INTERNAL_SERVER_ERROR');
   });
 
   it.each([

@@ -176,7 +176,7 @@ export async function leadOfLink(tx: Tx, personId: string): Promise<PersonRow> {
 
 export async function trialView(tx: Tx, person: PersonRow, now: Date): Promise<z.infer<typeof api.Trial>> {
   const state = await trialState(tx, person, now);
-  const [org] = await tx.select({ name: orgs.name, slug: orgs.slug }).from(orgs);
+  const [org] = await tx.select({ name: orgs.name, slug: orgs.slug, brandColor: orgs.brandColor }).from(orgs);
   const timezone = await orgTimezone(tx, person.orgId);
   const places = new Map((await tx.select().from(locations)).map((l) => [l.id, l.name]));
   const toSession = (s: SessionView) => ({

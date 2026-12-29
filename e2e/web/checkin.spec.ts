@@ -26,6 +26,7 @@ test('a kiosk is set up, checks people in, tells strangers little, and stops whe
   await dialog(owner).getByRole('button', { name: 'Done' }).click();
   await expect(owner.getByRole('list', { name: 'Kiosks' }).getByText('Not paired yet')).toBeVisible();
 
+  await gym.setBrandColor('#0f766e');
   const kiosk = await open();
   const idle = kiosk.getByRole('heading', { name: 'Scan to check in' });
   await kiosk.goto('/kiosk');
@@ -35,6 +36,7 @@ test('a kiosk is set up, checks people in, tells strangers little, and stops whe
   await kiosk.getByLabel('Pairing code').fill(pairing);
   await kiosk.getByRole('button', { name: 'Pair this device' }).click();
   await expect(idle).toBeVisible();
+  await expect(kiosk.locator('main > header span').first()).toHaveCSS('background-color', 'rgb(15, 118, 110)');
 
   // Their one booked class needs no choosing.
   await scan(kiosk, card);

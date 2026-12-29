@@ -8,6 +8,7 @@ import { emit } from '../../events/outbox.js';
 import { badRequest, conflict, HttpError, notFound } from '../../lib/errors.js';
 import { formatClock, formatDay } from '../../lib/format.js';
 import { isUniqueViolation } from '../../lib/pg.js';
+import { assertSameRequest, requestHash } from '../../lib/requests.js';
 import { addDays, daysBetween, localDate, localTime, zonedTimeToUtc } from '../../lib/time.js';
 import { refusals, spendEntitlement } from '../attendance.service.js';
 import { requirePerson } from '../billing/person.js';
@@ -209,15 +210,26 @@ export interface NewSeries extends SeriesFor {
   byUserId: string;
 }
 
-async function repeatedSeries(tx: Tx, { requestId, personId }: NewSeries): Promise<string | undefined> {
+async function repeatedSeries(tx: Tx, { requestId, personId }: NewSeries, hash: string): Promise<string | undefined> {
   const [series] = await tx.select().from(appointmentSeries).where(eq(appointmentSeries.requestId, requestId));
+  if (series) assertSameRequest(series, hash);
   if (series && series.personId !== personId) throw conflict('This request id was already used for something else');
   return series?.id;
 }
 
 /** Book all of the dates, or none. Returns the id of the series; sent again, the request gets the same. */
 export async function bookSeries(tx: Tx, input: NewSeries, now: Date): Promise<string> {
-  const earlier = await repeatedSeries(tx, input);
+  const hash = requestHash({
+    personId: input.personId,
+    typeId: input.typeId,
+    coachUserId: input.coachUserId,
+    locationId: input.locationId,
+    payment: input.payment,
+    everyWeeks: input.everyWeeks,
+    // Without the problems that are accepted, as in a single booking: they only decide whether the same dates can be booked.
+    dates: input.dates.map(({ date, time }) => ({ date, time })),
+  });
+  const earlier = await repeatedSeries(tx, input, hash);
   if (earlier) return earlier;
   const type = await bookable(tx, input);
   if (!input.override) {
@@ -226,7 +238,7 @@ export async function bookSeries(tx: Tx, input: NewSeries, now: Date): Promise<s
   }
   await lockCoaches(tx, [input.coachUserId]);
   // The same request sent twice at once waited for the first here.
-  const meanwhile = await repeatedSeries(tx, input);
+  const meanwhile = await repeatedSeries(tx, input, hash);
   if (meanwhile) return meanwhile;
 
   const { zone, found } = await look(tx, input, type, input.dates, now);
@@ -237,7 +249,7 @@ export async function bookSeries(tx: Tx, input: NewSeries, now: Date): Promise<s
   const { personId, everyWeeks, requestId, byUserId } = input;
   const [series] = await tx
     .insert(appointmentSeries)
-    .values({ orgId, personId, everyWeeks, priceAmount: type.priceAmount, requestId, bookedByUserId: byUserId })
+    .values({ orgId, personId, everyWeeks, priceAmount: type.priceAmount, requestId, requestHash: hash, bookedByUserId: byUserId })
     .returning()
     .catch((err: unknown) => {
       throw isUniqueViolation(err) ? conflict('This request id was already used for something else') : err;

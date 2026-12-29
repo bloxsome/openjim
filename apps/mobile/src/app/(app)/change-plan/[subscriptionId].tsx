@@ -1,18 +1,18 @@
-import { uuid } from 'expo';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Text, View } from 'react-native';
 import { BookingLines } from '@/components/membership/BookingLines';
 import { Segments } from '@/components/Segments';
 import { Button, Card, Choice, Empty, ErrorNotice, Loading, Muted, Notice, Row, Screen } from '@/components/ui';
-import { toApiError, unwrap, type BillingSettings, type Ok, type PaymentMethod, type Plan, type Subscription } from '@/lib/api';
+import { unwrap, type BillingSettings, type Ok, type PaymentMethod, type Plan, type Subscription } from '@/lib/api';
 import { dateIn, methodLabel, money, planCredits, planLimits, planTax, planTerms } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { changeablePlans } from '@/lib/plans';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { useQuery } from '@/lib/useQuery';
+import { useRequestId } from '@/lib/useRequestId';
 
 /** Move a membership to another plan, as the gym allows, with the exact amounts before anything happens. */
 export default function ChangePlanScreen() {
@@ -55,6 +55,7 @@ const timings = [
 ];
 
 function ChangePlanForm({ sub, settings, plans, methods, onDone }: { sub: Subscription; settings: BillingSettings; plans: Plan[]; methods: PaymentMethod[]; onDone: () => void }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { orgId, gym } = useGym();
   const { busy, error, run, clearError } = useAction();
@@ -62,7 +63,7 @@ function ChangePlanForm({ sub, settings, plans, methods, onDone }: { sub: Subscr
   const [timing, setTiming] = useState<'now' | 'renewal'>('renewal');
   const [picked, setPicked] = useState(sub.paymentMethodId);
   /** Kept for the same choice until a definite answer: sending again after a lost one must not charge twice. */
-  const request = useRef<{ what: string; id: string }>(undefined);
+  const request = useRequestId();
   const plan = plans.find((p) => p.id === planId)!;
   const path = { orgId, subscriptionId: sub.id };
   const preview = useQuery(`change-plan-preview:${sub.id}:${planId}:${timing}`, () =>
@@ -79,13 +80,12 @@ function ChangePlanForm({ sub, settings, plans, methods, onDone }: { sub: Subscr
     run('change', async () => {
       if (!quote) return;
       const what = [planId, timing, pays && method?.id, quote.amount, quote.credits].join('/');
-      if (request.current?.what !== what) request.current = { what, id: uuid.v4() };
       try {
         await unwrap(
           api.POST('/v1/my/orgs/{orgId}/subscriptions/{subscriptionId}/plan-switch', {
             params: { path },
             body: {
-              requestId: request.current.id,
+              requestId: request.idFor(what),
               planId,
               timing,
               expectedAmount: quote.amount,
@@ -95,12 +95,8 @@ function ChangePlanForm({ sub, settings, plans, methods, onDone }: { sub: Subscr
           }),
         );
       } catch (err) {
-        const { status } = toApiError(err);
         // With a lost answer it may have changed already, and only the same request can tell.
-        if (status > 0 && status < 500) {
-          request.current = undefined;
-          void preview.reload();
-        }
+        if (request.failed(err)) void preview.reload();
         throw err;
       }
       onDone();
@@ -202,9 +198,8 @@ function QuoteCard({ quote, sub }: { quote: Quote; sub: Subscription }) {
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
-  title: { ...theme.type.heading, color: color.text },
+const useStyles = makeStyles(({ color, space, type, font }) => ({
+  title: { ...type.heading, color: color.text },
   label: { fontSize: font.size.sm, fontWeight: '600', color: color.text },
   choices: { gap: space.sm },
-});
+}));

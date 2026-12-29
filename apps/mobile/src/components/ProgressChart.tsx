@@ -2,7 +2,7 @@ import { axisTicks, datePositions, formatTick, type Chart } from '@openjim/train
 import { useState } from 'react';
 import { StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { calendarDate } from '@/lib/format';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 
 const HEIGHT = 200;
 const PAD = 8;
@@ -13,6 +13,7 @@ const DOT = 9;
  * drawing library. Touch it to read a point; the screens that show it also list every value.
  */
 export function ProgressChart({ chart, title }: { chart: Chart; title: string }) {
+  const styles = useStyles();
   const [width, setWidth] = useState(0);
   const [touched, setTouched] = useState<number>();
   const { points } = chart;
@@ -86,8 +87,7 @@ export function ProgressChart({ chart, title }: { chart: Chart; title: string })
   );
 }
 
-const { color, font, space } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, font }) => ({
   box: { gap: space.xs },
   title: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   muted: { fontSize: font.size.sm, fontWeight: '400', color: color.textMuted },
@@ -99,4 +99,4 @@ const styles = StyleSheet.create({
   line: { position: 'absolute', height: 2, borderRadius: 1, backgroundColor: color.brandInk },
   dot: { position: 'absolute', backgroundColor: color.brandInk, borderWidth: 2, borderColor: color.surface },
   dates: { flexDirection: 'row', justifyContent: 'space-between' },
-});
+}));

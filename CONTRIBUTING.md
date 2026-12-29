@@ -21,8 +21,8 @@ The database user must be allowed to create databases, because every test file g
 | `apps/server` | Fastify API and background worker (one image, `ROLE=api`, `worker` or `all`) |
 | `apps/web` | Next.js web app |
 | `apps/mobile` | Expo (React Native) app for iOS and Android |
-| `packages/contracts` | Permission catalogue, domain event catalogue, API schemas (Zod) |
-| `packages/api-client` | Typed client generated from the server's OpenAPI document |
+| `packages/contracts` | Permission catalogue, domain event catalogue, API schemas (Zod), currencies, and words both apps use for plans, tax and time zones |
+| `packages/api-client` | Typed client generated from the server's OpenAPI document, and the rule for request ids both apps follow |
 | `packages/provider-kit` | Payment, outside till, email and SMS provider interfaces, fake providers, and the contract tests every adapter must pass |
 | `packages/checkin-code` | The members' rotating check-in code (made and verified by the same code), and drawing and reading QR codes |
 | `packages/training` | Workout rules shared by the server and both apps: units, scoring and ranking, rep maxes, chart data |
@@ -60,9 +60,9 @@ The browser tests need Chromium once: `pnpm --filter @openjim/e2e exec playwrigh
 - Every table that belongs to a gym has `org_id`, foreign keys on `(org_id, id)`, row-level security and grants. Request code reads and writes through `db.withOrg`, so it cannot reach another gym.
 - A change and the events about it are written in one transaction.
 - Subscribers and jobs must survive running twice, late, and at the same time. One gym or person that fails must not hold up the others.
-- A request that creates money, bookings or messages carries a `requestId` made by the client, and sending it again changes nothing.
+- A request that creates money, bookings or messages carries a `requestId` made by the client, and sending it again changes nothing. With other content it is refused with `alreadySent()`. Compare what was asked for: the columns that never change afterwards, or where there are none, a `request_hash` (`apps/server/src/lib/requests.ts`).
 - Locks are taken in one order: a family before its people, and people before their memberships; a recurring class before its dates, and a class before its coaches and the memberships of the people in it. Several memberships are locked in the order of their ids, and several classes by when they start.
-- Money is an integer in the currency's minor unit.
+- Money is an integer in the currency's minor unit, whose decimals are those of `currencyDigits` in `packages/contracts/src/money.ts`; do not ask `Intl`.
 - Times are `timestamptz`. People see them in the location's time zone, also on the days clocks change.
 
 **Access**
@@ -81,6 +81,8 @@ The browser tests need Chromium once: `pnpm --filter @openjim/e2e exec playwrigh
 - Colors, sizes, radii, shadows and timing come from `packages/ui`. On web they are Tailwind classes named for their purpose (`bg-surface`, `text-muted`, `bg-success-soft text-success`); never a palette class such as `bg-slate-100` or a hex value.
 - A gym's brand color can be any color. Use `brand` only as a fill with `brand-text` on it; for text, links, outlines and focus rings use `brand-ink`, which is the brand color adjusted until it can be read.
 - Web follows the device's light or dark setting. `data-theme="light"` fixes the scheme where it must not change, such as a page made for printing.
+- The mobile app follows it too. Styles that use tokens come from `makeStyles` in `apps/mobile/src/lib/theme.tsx`, and other colors from `useTheme()`; read when a file loads, a token would keep the colors of one scheme.
+- What a control is called for screen readers and voice control starts with the text shown on it. In the mobile app, `spoken()` puts such an `accessibilityLabel` together.
 
 **Tests**
 
@@ -90,7 +92,7 @@ The browser tests need Chromium once: `pnpm --filter @openjim/e2e exec playwrigh
 
 ## How to add…
 
-**A module.** Put `<name>.routes.ts`, a `<name>.service.ts` if the rules are used from more than one place, and `<name>.test.ts` in `apps/server/src/modules`, and register the routes in `apps/server/src/app.ts`. Request and response schemas go to `packages/contracts/src/api.ts`, or a file of the area next to it; build that package afterwards. Then regenerate the API client and commit the result, which CI compares:
+**A module.** Put `<name>.routes.ts`, a `<name>.service.ts` if the rules are used from more than one place, and `<name>.test.ts` in `apps/server/src/modules`, and register the routes in `apps/server/src/app.ts`. Request and response schemas go to `packages/contracts/src/api.ts`, or a file of the area next to it; build that package afterwards. A schema exported from there has the name of its export in the API's OpenAPI document, so choose one that makes sense to others; end the name of a query in `Query`. Then regenerate the API client and commit the result, which CI compares:
 
 ```bash
 pnpm openapi && pnpm --filter @openjim/api-client build

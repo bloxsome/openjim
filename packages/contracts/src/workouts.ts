@@ -133,7 +133,7 @@ const partFields = {
   prescription: z.array(PrescribedSets).max(20),
 };
 
-export const WorkoutPartInput = z.object({
+export const WorkoutPartBody = z.object({
   /** Set to change an existing part; without it the part is new. */
   id: id.optional(),
   ...partFields,
@@ -179,7 +179,7 @@ export const SaveWorkoutBody = z.object({
   title: z.string().trim().min(1).max(120),
   description: longText.nullable(),
   coachNotes: longText.nullable(),
-  parts: z.array(WorkoutPartInput).max(20),
+  parts: z.array(WorkoutPartBody).max(20),
 });
 /** With the `updatedAt` of the workout that was edited, the save is refused if someone else has changed it since. */
 export const UpdateWorkoutBody = SaveWorkoutBody.extend({ updatedAt: z.iso.datetime().optional() });

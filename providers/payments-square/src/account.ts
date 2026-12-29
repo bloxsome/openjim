@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { WebhookVerificationError, type CredentialField, type RawWebhookRequest } from '@openjim/provider-kit';
+import { ProviderAccessError, WebhookVerificationError, type CredentialField, type RawWebhookRequest } from '@openjim/provider-kit';
 import { LIVE_URL, SANDBOX_URL, SquareApiError, SquareClient, type SquareLocation } from './client.js';
 import { verifySignature, type SquareEvent } from './webhook.js';
 
@@ -141,7 +141,7 @@ export abstract class SquareAccounts {
 
   protected async connect({ orgId }: { orgId: string }): Promise<{ client: SquareClient; credentials: SquareCredentials }> {
     const credentials = await this.options.credentials(orgId);
-    if (!credentials) throw new Error(NOT_CONNECTED_MESSAGE);
+    if (!credentials) throw new ProviderAccessError(NOT_CONNECTED_MESSAGE);
     return { client: this.clientOf(credentials), credentials };
   }
 

@@ -187,8 +187,14 @@ describe('selling', () => {
     expect(new Set(sent.map((r) => r.json().id)).size).toBe(1);
     expect(await left()).toBe(9);
     const bar = (await product({ name: 'Bar', variants: [{ priceAmount: 100 }] }, 1)).variants[0].id;
-    const other = await buy({ lines: [{ variantId: bar, quantity: 1 }] }, { type: 'cash' }, { requestId });
-    expect([other.statusCode, message(other)]).toEqual([409, 'This request id was already used for something else']);
+    const variantId = one.lines[0]!.variantId;
+    const changed = [
+      buy({ lines: [{ variantId: bar, quantity: 1 }] }, { type: 'cash' }, { requestId }),
+      buy({ lines: [{ variantId: bar, quantity: 5 }] }, { type: 'cash' }, { requestId }), // As much money.
+      buy({ lines: [{ variantId, quantity: 2 }] }, { type: 'cash' }, { requestId }),
+      buy(one, { type: 'terminal' }, { requestId }),
+    ];
+    for (const res of await Promise.all(changed)) expect([res.statusCode, res.json().error.code]).toEqual([409, 'already_sent']);
   });
 });
 
@@ -613,13 +619,16 @@ describe('a card reader', () => {
   });
 
   it('that is busy, offline or out of reach is reported at once, and nothing is sold', async () => {
-    const { buy, one, payment, left, reader, latest } = await atReader(FAKE_READERS.wait);
+    const { buy, one, payment, left, reader, latest, rows } = await atReader(FAKE_READERS.wait);
     const busy = await buy(one, payment);
     expect([busy.statusCode, message(busy)]).toEqual([409, 'The card reader is busy with another payment']);
     const down = await losingTheAnswerOf(h.fake, 'beginInPersonPayment', () => buy(one, payment), false);
     expect([down.statusCode, message(down)]).toEqual([502, expect.stringContaining('no card was asked for')]);
     const offline = await buy(one, { type: 'reader', readerId: await reader(FAKE_READERS.offline) });
     expect([offline.statusCode, message(offline)]).toEqual([409, 'The card reader is offline']);
+    await rows("update products set currency = 'XPF' where name = 'Water'", []);
+    const foreign = await buy(one, payment);
+    expect([foreign.statusCode, message(foreign)]).toEqual([409, expect.stringContaining('cannot take XPF on a card reader')]);
     expect(await latest()).toMatchObject({ status: 'void' });
     expect((await buy(one, { type: 'reader', readerId: randomUUID() })).statusCode).toBe(404);
     expect(await left()).toBe(9); // The first sale is still waiting.

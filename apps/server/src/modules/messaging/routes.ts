@@ -3,8 +3,10 @@ import { and, desc, eq } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppDeps } from '../../app.js';
-import { messages, messageTemplates, people } from '../../db/schema.js';
+import { messages, messageTemplates } from '../../db/schema.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
+import { assertSameRequest, requestHash } from '../../lib/requests.js';
+import { requireCurrentPerson } from '../billing/person.js';
 import { leadContacted } from '../leads/pipeline.js';
 import { toE164 } from './address.js';
 import { COMMON_FIELDS, fieldsOf } from './catalogue.js';
@@ -189,12 +191,14 @@ const messageRoutes =
           description: 'A message written for one person counts as transactional; one of the gym’s templates keeps its own category.',
           params: PersonParams,
           body: api.SendMessageBody,
-          response: { 202: api.Message, ...errors },
+          response: { 202: api.Message, 409: api.ErrorResponse, ...errors },
         },
       },
       async (req, reply) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'message.send');
-        const { requestId, templateId, message } = req.body;
+        const { requestId, ...asked } = req.body;
+        const { templateId, message } = asked;
+        const hash = requestHash(asked);
         if ((templateId === undefined) === (message === undefined)) throw badRequest('Send either templateId or message');
         let template: { id: string } | MessageContent;
         if (message) {
@@ -202,14 +206,23 @@ const messageRoutes =
           template = { channel: message.channel, category: 'transactional', subject: message.subject ?? null, body: message.body };
         } else template = { id: templateId! };
         const row = await db.withOrg(ctx.orgId, async (tx) => {
-          const [person] = await tx.select({ id: people.id }).from(people).where(eq(people.id, req.params.personId));
-          if (!person) throw notFound('Person not found');
+          const { personId } = req.params;
+          await requireCurrentPerson(tx, personId);
+          const key = `direct:${personId}:${requestId}`;
+          // First, so that a repeated request still succeeds if its template has since been deleted.
+          const [earlier] = await tx.select().from(messages).where(eq(messages.idempotencyKey, key));
+          if (earlier) {
+            assertSameRequest(earlier, hash);
+            return earlier;
+          }
           if (templateId) {
             const [own] = await tx.select({ id: messageTemplates.id }).from(messageTemplates).where(ownTemplate(templateId));
             if (!own) throw notFound('Template not found');
           }
-          const queued = await messenger.enqueue(tx, ctx.orgId, { template, personId: person.id, key: `direct:${person.id}:${requestId}`, sentByUserId: ctx.user.id });
-          if (queued!.status !== 'skipped') await leadContacted(tx, person.id, ctx.user.id);
+          const queued = await messenger.enqueue(tx, ctx.orgId, { template, personId, key, requestHash: hash, sentByUserId: ctx.user.id });
+          // Another one with this id may have been written a moment ago.
+          assertSameRequest(queued!, hash);
+          if (queued!.status !== 'skipped') await leadContacted(tx, personId, ctx.user.id);
           return queued;
         });
         return reply.code(202).send(toMessage(row!));

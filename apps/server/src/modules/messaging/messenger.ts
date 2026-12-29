@@ -29,12 +29,14 @@ export interface Outgoing {
    * what is for a child goes to a guardian, by the guardian's address and preferences.
    */
   personId?: string;
-  /** Whom it is about, when that is somebody else. The message says so. */
+  /** Whom it is about, when that is somebody else. The message says so, unless it goes to an address (`to`): then its own words do. */
   aboutPersonId?: string;
   to?: { address: string; name?: string };
   data?: MergeData;
   /** The same key never produces a second message in this organization. */
   key: string;
+  /** What a request asked for, to tell a repeated one from another with the same id. */
+  requestHash?: string;
   sendAfter?: Date;
   sentByUserId?: string;
   /** The automation run this is a step of. */
@@ -160,8 +162,11 @@ async function addresseesOf(tx: Tx, org: OrgContext, channel: Channel, m: Outgoi
   const guardians = addressed && !m.to ? await guardiansOf(tx, org.id, addressed.id) : [];
   const person = guardians.find((g) => addressOn(channel, org, contactOn(channel, g))) ?? guardians[0] ?? addressed;
   const aboutId = m.aboutPersonId ?? m.personId;
-  const about = aboutId && !m.to && aboutId !== person?.id ? await load(aboutId) : undefined;
-  return { person, about };
+  if (!aboutId || aboutId === person?.id) return { person, aboutId: null };
+  if (m.to) return { person, aboutId };
+  // Locked, so that whoever deletes their account now waits, and then finds this message.
+  const [about] = await tx.select().from(people).where(and(eq(people.orgId, org.id), eq(people.id, aboutId))).for('key share');
+  return { person, aboutId, about };
 }
 
 const byKey = (orgId: string, key: string) => and(eq(messages.orgId, orgId), eq(messages.idempotencyKey, key));
@@ -169,7 +174,7 @@ const byKey = (orgId: string, key: string) => and(eq(messages.orgId, orgId), eq(
 /**
  * Write a message to the queue inside the caller's transaction. Returns the
  * row (status `queued`, or `skipped` with the reason), the earlier row when
- * the key was used before, or undefined when the gym switched the template off.
+ * the key was used before, or undefined when the gym switched the template off or the person has deleted their account.
  */
 async function enqueue(deps: MessengerDeps, tx: Tx, orgId: string, m: Outgoing): Promise<MessageRow | undefined> {
   const [earlier] = await tx.select().from(messages).where(byKey(orgId, m.key));
@@ -180,7 +185,9 @@ async function enqueue(deps: MessengerDeps, tx: Tx, orgId: string, m: Outgoing):
   if (!wording) return undefined;
   const { content, builtIn } = wording;
   const { channel, category } = content;
-  const { person, about } = await addresseesOf(tx, org, channel, m);
+  const { person, aboutId, about } = await addresseesOf(tx, org, channel, m);
+  // News of what happened before, such as a refund, can come after they have gone.
+  if (person?.deletedAt) return undefined;
 
   const raw = m.to?.address ?? contactOn(channel, person);
   const recipient = addressOn(channel, org, raw);
@@ -196,6 +203,7 @@ async function enqueue(deps: MessengerDeps, tx: Tx, orgId: string, m: Outgoing):
       ...drafted(deps, org, content, data, refused),
       orgId,
       personId: person?.id ?? null,
+      aboutPersonId: aboutId,
       templateKey: builtIn?.key ?? null,
       templateId: 'id' in m.template ? m.template.id : null,
       recipient: recipient ?? raw ?? '',
@@ -203,6 +211,7 @@ async function enqueue(deps: MessengerDeps, tx: Tx, orgId: string, m: Outgoing):
       sensitive: builtIn?.sensitive ?? false,
       urgent: builtIn?.urgent ?? false,
       idempotencyKey: m.key,
+      requestHash: m.requestHash ?? null,
       ...(m.sendAfter ? { sendAfter: m.sendAfter } : {}),
       sentByUserId: m.sentByUserId ?? null,
       automationId: m.automation?.id ?? null,
@@ -260,7 +269,7 @@ async function enqueueBroadcast(deps: MessengerDeps, tx: Tx, broadcast: typeof b
  */
 async function enqueueAccount(
   tx: Tx | Db,
-  m: { key: string; userId: string; to: { address: string; name: string }; data: MergeData; idempotencyKey: string; viaOrgId?: string },
+  m: { key: string; userId: string | null; to: { address: string; name: string }; data: MergeData; idempotencyKey: string; viaOrgId?: string },
 ): Promise<void> {
   const template = SYSTEM_TEMPLATES.get(m.key);
   if (!template?.account) throw new Error(`"${m.key}" is not an account message`);

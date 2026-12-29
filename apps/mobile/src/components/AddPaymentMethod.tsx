@@ -1,11 +1,11 @@
 import * as Linking from 'expo-linking';
 import { useEffect, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { toApiError, unwrap, type ApiError, type PaymentMethod, type PaymentOptions } from '@/lib/api';
 import { useGym } from '@/lib/gym';
 import { abandonHostedSetup, beginHostedSetup, isSafeHostedUrl, isWebPage, type SetupOrigin } from '@/lib/hostedSetup';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { Button, Choice, ErrorNotice, Loading, Notice } from './ui';
 
@@ -47,6 +47,7 @@ function returnUrl(): string {
  * member's page of the web app instead. That page has no link back into this app.
  */
 export function AddPaymentMethod({ origin, onAdded, onCancel }: Props) {
+  const styles = useStyles();
   const { api, me } = useSession();
   const { orgId } = useGym();
   const [openError, setOpenError] = useState<string | null>(null);
@@ -161,10 +162,9 @@ export function AddPaymentMethod({ origin, onAdded, onCancel }: Props) {
   );
 }
 
-const { color, radius, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, radius, space, font }) => ({
   panel: { backgroundColor: color.surface, borderColor: color.border, borderWidth: 1, borderRadius: radius.lg, padding: space.lg, gap: space.md },
   title: { fontSize: font.size.md, fontWeight: '700', color: color.text },
   text: { fontSize: font.size.md, color: color.text, lineHeight: 21 },
   choices: { gap: space.sm },
-});
+}));

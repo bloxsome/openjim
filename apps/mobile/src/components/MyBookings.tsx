@@ -1,8 +1,8 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { myStateLabel } from '@/components/ClassState';
-import { Badge, Button, Card, Empty, ErrorNotice, Loading, Notice, Screen, SectionTitle, text } from '@/components/ui';
+import { Badge, Button, Card, Empty, ErrorNotice, Loading, Notice, Screen, SectionTitle, useTextStyles } from '@/components/ui';
 import { AppointmentCard } from '@/components/AppointmentCard';
 import { unwrap, type MyAppointment, type MyReservation } from '@/lib/api';
 import { canCheckIn as mayCheckIn, needsGymCode, type CheckinTarget } from '@/lib/checkin';
@@ -11,7 +11,8 @@ import { confirm } from '@/lib/confirm';
 import { dayTimeIn, whenIn, withCoaches } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { spoken } from '@/lib/spoken';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { useNow } from '@/lib/useNow';
 import { useQuery } from '@/lib/useQuery';
@@ -23,6 +24,8 @@ const DAY_MS = 86_400_000;
 
 /** What someone has booked and where they have been, as the second view of the schedule tab. */
 export function MyBookings({ onBrowse }: { onBrowse: () => void }) {
+  const styles = useStyles();
+  const text = useTextStyles();
   const { api } = useSession();
   const { orgId, child } = useGym();
   const router = useRouter();
@@ -133,7 +136,7 @@ export function MyBookings({ onBrowse }: { onBrowse: () => void }) {
           <Card key={r.id}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`${r.session.name}, ${dayTimeIn(r.session.startsAt, r.session.timezone)}`}
+              accessibilityLabel={spoken(r.session.name, whenIn(r.session, r.session.timezone), withCoaches(r.session), myStateLabel(r))}
               accessibilityHint="Opens the class"
               onPress={() => router.push({ pathname: '/class/[sessionId]', params: { sessionId: r.sessionId } })}
               style={({ pressed }) => [styles.summary, pressed && styles.pressed]}
@@ -194,13 +197,12 @@ export function MyBookings({ onBrowse }: { onBrowse: () => void }) {
   );
 }
 
-const { color, space } = theme;
-const styles = StyleSheet.create({
-  summary: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: theme.touch },
+const useStyles = makeStyles(({ color, space, touch }) => ({
+  summary: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: touch },
   summaryText: { flex: 1, gap: 2 },
   pressed: { opacity: 0.75 },
   actions: { flexDirection: 'row', gap: space.sm },
   action: { flex: 1 },
   checkin: { paddingVertical: space.sm, gap: 2 },
   divider: { borderTopWidth: 1, borderTopColor: color.border },
-});
+}));

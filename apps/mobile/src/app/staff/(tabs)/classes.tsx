@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { ClassCard } from '@/components/staff/ClassCard';
 import { Badge, Button, Card, Empty, ErrorNotice, Loading, Muted, Notice, Screen, SectionTitle } from '@/components/ui';
 import { toApiError, unwrap, type CoverRequest } from '@/lib/api';
@@ -7,7 +7,7 @@ import { calendarLong, dayIn, whenIn } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { useStaff } from '@/lib/staff';
 import { byDay } from '@/lib/staffClasses';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { useCover } from '@/lib/useCover';
 import { useQuery } from '@/lib/useQuery';
@@ -17,6 +17,7 @@ const DAYS = 14;
 
 /** A coach's own classes in the next two weeks, and the ones colleagues ask them to take. */
 export default function MyClassesScreen() {
+  const styles = useStyles();
   const { api } = useSession();
   const { orgId } = useStaff();
   const cover = useCover();
@@ -50,6 +51,7 @@ export default function MyClassesScreen() {
 const when = ({ session: s }: CoverRequest) => `${whenIn(s, s.timezone)}, ${s.location}`;
 
 function CoverAsked({ asked, onAnswered }: { asked: CoverRequest[]; onAnswered: () => Promise<unknown> }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { orgId } = useStaff();
   const { busy, error, run } = useAction();
@@ -93,7 +95,7 @@ function CoverAsked({ asked, onAnswered }: { asked: CoverRequest[]; onAnswered: 
           <View style={styles.answers}>
             <Button
               label="Take this class"
-              accessibilityLabel={`Take ${c.session.name}`}
+              accessibilityLabel={`Take this class, ${c.session.name}`}
               busyLabel="Accepting…"
               busy={busy === `accept:${c.id}`}
               disabled={busy !== null}
@@ -116,11 +118,10 @@ function CoverAsked({ asked, onAnswered }: { asked: CoverRequest[]; onAnswered: 
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, font }) => ({
   day: { gap: space.md },
   name: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   text: { fontSize: font.size.md, color: color.text },
   answers: { flexDirection: 'row', gap: space.sm, marginTop: space.xs },
   answer: { flex: 1 },
-});
+}));

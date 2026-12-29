@@ -25,7 +25,7 @@ export const SKIP = {
   noPostalAddress: 'Marketing email needs the gym’s postal address in the messaging settings',
 } as const;
 
-export const CALLED_OFF = { broadcast: 'The broadcast was canceled', automation: 'The automation was paused', deleted: 'The automation was deleted' } as const;
+export const CALLED_OFF = { broadcast: 'The broadcast was canceled', automation: 'The automation was paused', deleted: 'The automation was deleted', account: 'They deleted their account' } as const;
 
 /**
  * Which of these people currently accept a kind of message. Marketing is opt-in; the rest is opt-out, and email about

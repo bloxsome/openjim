@@ -21,9 +21,11 @@ export default function LoginPage() {
     });
     const problem = failure(result, 'Could not sign in');
     if (problem) return problem;
+    const next = new URLSearchParams(window.location.search).get('next') ?? '';
     // Someone who scanned the code at the gym goes on to check in; the code is in the address after the #, which the API never sees.
-    const toCheckin = new URLSearchParams(window.location.search).get('next') === '/check-in';
-    router.replace(toCheckin ? `/check-in${window.location.hash}` : '/');
+    if (next === '/check-in') router.replace(`/check-in${window.location.hash}`);
+    // A link in a message to a page of the member area leads there. Nothing else is followed, as anyone can write this address.
+    else router.replace(/^\/member(\/[a-z]+)?([?#].*)?$/.test(next) ? next : '/');
   }
 
   return (

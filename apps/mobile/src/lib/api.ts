@@ -10,6 +10,7 @@ type MeResponse = Ok<'/v1/me', 'get'>;
 /** `emailVerified` is missing when only the sign-in answer is known, which does not carry it. */
 export type Me = Omit<MeResponse, 'emailVerified'> & Partial<Pick<MeResponse, 'emailVerified'>>;
 export type SessionResponse = Ok<'/v1/auth/login', 'post'>;
+export type AccountDeletion = Ok<'/v1/me/deletion', 'get'>;
 export type Gym = Me['memberOf'][number];
 export type MyFamily = Ok<'/v1/my/orgs/{orgId}/family', 'get'>;
 /** Someone the signed-in guardian acts for. */
@@ -85,12 +86,6 @@ export async function answered<T>(call: Promise<FetchResult<T>>): Promise<{ data
 }
 
 const has = <K extends string>(value: unknown, key: K): value is Record<K, unknown> => typeof value === 'object' && value !== null && key in value;
-
-/**
- * Whether a request that failed is over, so that the next try is a new one with an id of its own. Without a clear answer
- * it may have been carried out. With `already_sent` an earlier try was, with other content: a new id would do it twice.
- */
-export const isOver = ({ status, code }: ApiError): boolean => status > 0 && status < 500 && code !== 'already_sent';
 
 export function toApiError(err: unknown): ApiError {
   if (err instanceof ApiError) return err;

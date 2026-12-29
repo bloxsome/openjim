@@ -6,7 +6,6 @@ import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import {
   hasZodFastifySchemaValidationErrors,
   isResponseSerializationError,
-  jsonSchemaTransform,
   serializerCompiler,
   validatorCompiler,
 } from 'fastify-type-provider-zod';
@@ -14,8 +13,11 @@ import { z } from 'zod';
 import { createAuth, createGuessLimit, PERSON_HEADER, SESSION_COOKIE, type Auth, type GuessLimit } from './auth.js';
 import type { Config } from './config.js';
 import type { Database } from './db/client.js';
+import { documentOptions } from './lib/api-document.js';
 import { serializeError, serializeRequest } from './lib/log.js';
-import { HttpError, thrownField, tooMany } from './lib/errors.js';
+import { HttpError, personDeleted, thrownField, tooMany } from './lib/errors.js';
+import { isDeletedPersonViolation } from './lib/pg.js';
+import { accountDeletionRoutes } from './modules/account-deletion.routes.js';
 import { authRoutes } from './modules/auth.routes.js';
 import { myAppointmentRoutes } from './modules/appointments/member.routes.js';
 import { publicAppointmentRoutes } from './modules/appointments/public.routes.js';
@@ -108,7 +110,7 @@ export async function buildApp(deps: Pick<AppDeps, 'config' | 'db' | 'payments'>
       info: {
         title: 'OpenJim API',
         description: 'The API used by the OpenJim web and mobile apps. Third-party integrations use the same endpoints.',
-        version: '0.0.0',
+        version: '0.1.0',
       },
       components: {
         securitySchemes: {
@@ -117,13 +119,18 @@ export async function buildApp(deps: Pick<AppDeps, 'config' | 'db' | 'payments'>
         },
       },
     },
-    transform: jsonSchemaTransform,
+    ...documentOptions,
   });
 
   app.setErrorHandler((err: unknown, req, reply) => {
     if (err instanceof HttpError) {
       if (err.cause) req.log.error({ err: err.cause }, err.message);
       return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } });
+    }
+    // Whatever was being added about them, the answer is the same.
+    if (isDeletedPersonViolation(err)) {
+      const { statusCode, code, message } = personDeleted();
+      return reply.code(statusCode).send({ error: { code, message } });
     }
     if (hasZodFastifySchemaValidationErrors(err)) {
       const message = err.validation
@@ -159,6 +166,7 @@ export async function buildApp(deps: Pick<AppDeps, 'config' | 'db' | 'payments'>
         if (route.url.startsWith('/v1/my/orgs/:orgId')) route.schema = { ...route.schema, headers: z.object({ [PERSON_HEADER]: z.uuid().optional() }) };
       });
       await v1.register(authRoutes(full));
+      await v1.register(accountDeletionRoutes(full));
       await v1.register(orgRoutes(full));
       await v1.register(inviteRoutes(full));
       await v1.register(peopleRoutes(full));

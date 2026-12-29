@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { Tx } from '../../db/client.js';
 import { checkins, invoiceLines, invoices, paymentMethods, people, productCategories, products, productVariants, sales, taxRates } from '../../db/schema.js';
 import type { ReaderProvider } from '../billing/reader-payments.js';
@@ -96,7 +96,7 @@ export async function findCustomers(tx: Tx, locationId: string, q: string | unde
   if (q) {
     const pattern = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
     const matches: SQL = or(ilike(people.email, pattern), sql`${people.firstName} || ' ' || ${people.lastName} ilike ${pattern}`)!;
-    return toCustomers(tx, await tx.select().from(people).where(matches).orderBy(asc(people.lastName), asc(people.firstName), asc(people.id)).limit(10));
+    return toCustomers(tx, await tx.select().from(people).where(and(matches, isNull(people.deletedAt))).orderBy(asc(people.lastName), asc(people.firstName), asc(people.id)).limit(10));
   }
   const recent = await tx
     .select({ personId: checkins.personId })
@@ -106,8 +106,8 @@ export async function findCustomers(tx: Tx, locationId: string, q: string | unde
     .orderBy(desc(sql`max(${checkins.checkedInAt})`))
     .limit(6);
   if (!recent.length) return [];
-  const found = new Map((await tx.select().from(people).where(inArray(people.id, recent.map((r) => r.personId)))).map((p) => [p.id, p]));
-  return toCustomers(tx, recent.map((r) => found.get(r.personId)!));
+  const found = new Map((await tx.select().from(people).where(and(inArray(people.id, recent.map((r) => r.personId)), isNull(people.deletedAt)))).map((p) => [p.id, p]));
+  return toCustomers(tx, recent.flatMap((r) => found.get(r.personId) ?? []));
 }
 
 export const customer = async (tx: Tx, personId: string) => (await toCustomers(tx, await tx.select().from(people).where(eq(people.id, personId))))[0]!;

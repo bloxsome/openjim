@@ -39,6 +39,8 @@ const FIELDS = {
   'hold.dates': { label: 'When the hold is', sample: 'from March 3 until March 17' },
   'hold.terms': { label: 'Fee for the hold', sample: 'Nothing is charged while it lasts.' },
   'member.name': { label: 'Member', sample: 'Sam Doe' },
+  'provider.name': { label: 'Payment provider', sample: 'Stripe' },
+  'provider.record': { label: 'Customer at the payment provider', sample: 'cus_N1x2y3z4' },
   'class.name': { label: 'Class', sample: 'Strength' },
   'class.date': { label: 'Class date', sample: 'Tuesday, March 4' },
   'class.time': { label: 'Class time', sample: '6:00 PM' },

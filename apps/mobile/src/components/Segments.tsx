@@ -1,5 +1,5 @@
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
-import { theme } from '@/lib/theme';
+import { Pressable, ScrollView, Text } from 'react-native';
+import { makeStyles } from '@/lib/theme';
 
 /** A few short choices side by side; scrolls sideways when they do not fit. */
 export function Segments<T extends string>({
@@ -13,6 +13,7 @@ export function Segments<T extends string>({
   value: T | null;
   onChange: (id: T) => void;
 }) {
+  const styles = useStyles();
   return (
     <ScrollView
       horizontal
@@ -44,12 +45,11 @@ export function Segments<T extends string>({
   );
 }
 
-const { color, radius, space, type } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, radius, space, type, touch }) => ({
   strip: { flexGrow: 0 },
   row: { gap: space.sm },
   option: {
-    minHeight: theme.touch,
+    minHeight: touch,
     minWidth: 56,
     alignItems: 'center',
     justifyContent: 'center',
@@ -63,4 +63,4 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   text: { ...type.strong, color: color.text },
   selectedText: { fontWeight: '700', color: color.brandText },
-});
+}));

@@ -7,20 +7,20 @@ test('a card saved on the provider’s page is picked up once on return; a cance
   await gym.addPack();
   const page = await open(await gym.addMember());
   const form = await HostedForm.on(page);
-  await page.goto('/member?from=email');
+  await page.goto('/member/membership?from=email');
   await page.getByRole('button', { name: 'Add a payment method' }).click();
   await form.saveCard('4242');
   await form.goBack('done');
-  expect(form.setups).toEqual([{ kind: 'card', returnUrl: `${WEB}/member?from=email` }]);
+  expect(form.setups).toEqual([{ kind: 'card', returnUrl: `${WEB}/member/membership?from=email` }]);
   await expect(page.getByText('Payment method saved.')).toBeVisible();
   await expect(item(page, 'visa card ending 4242')).toBeVisible();
-  await expect(page).toHaveURL('/member?from=email');
+  await expect(page).toHaveURL('/member/membership?from=email');
   expect(form.syncs).toBe(1);
 
   await page.getByRole('button', { name: 'Add a payment method' }).click();
   await form.goBack('canceled');
   await expect(page.getByText('Adding a payment method was canceled. Nothing was saved.')).toBeVisible();
-  await expect(page).toHaveURL('/member?from=email');
+  await expect(page).toHaveURL('/member/membership?from=email');
   expect(form.syncs).toBe(1);
 
   await page.getByRole('button', { name: 'Add a payment method' }).click();
@@ -34,9 +34,9 @@ test('only an https address from the provider is opened', async ({ open, gym }) 
   const form = await HostedForm.on(page);
   for (const url of UNSAFE_URLS) {
     form.url = url;
-    await page.goto('/member');
+    await page.goto('/member/membership');
     await page.getByRole('button', { name: 'Add a payment method' }).click();
     await expect(alert(page)).toContainText('will not open');
-    await expect(page).toHaveURL('/member');
+    await expect(page).toHaveURL('/member/membership');
   }
 });

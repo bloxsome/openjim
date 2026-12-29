@@ -1,6 +1,6 @@
 {
   "name": "@openjim/contracts",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "type": "module",
@@ -8,6 +8,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./deletion": {
+      "types": "./dist/deletion.d.ts",
+      "default": "./dist/deletion.js"
     },
     "./memberships": {
       "types": "./dist/memberships.d.ts",
@@ -17,9 +21,21 @@
       "types": "./dist/messages.d.ts",
       "default": "./dist/messages.js"
     },
+    "./money": {
+      "types": "./dist/money.d.ts",
+      "default": "./dist/money.js"
+    },
+    "./plans": {
+      "types": "./dist/plans.d.ts",
+      "default": "./dist/plans.js"
+    },
     "./reports": {
       "types": "./dist/reports.d.ts",
       "default": "./dist/reports.js"
+    },
+    "./zones": {
+      "types": "./dist/zones.d.ts",
+      "default": "./dist/zones.js"
     }
   },
   "scripts": {

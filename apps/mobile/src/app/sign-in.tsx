@@ -1,15 +1,16 @@
 import Constants from 'expo-constants';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { BackHandler, KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, KeyboardAvoidingView, Platform, Text, View } from 'react-native';
 import { Button, Card, ErrorNotice, Field, Notice, Screen } from '@/components/ui';
 import { unwrap } from '@/lib/api';
 import { screenIn } from '@/lib/returnTo';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 
 export default function SignInScreen() {
+  const styles = useStyles();
   const { me, signIn } = useSession();
   const router = useRouter();
   const { next } = useLocalSearchParams<{ next?: string }>();
@@ -83,6 +84,7 @@ export default function SignInScreen() {
 }
 
 function Page({ children }: { children: ReactNode }) {
+  const styles = useStyles();
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
       <Screen>{children}</Screen>
@@ -92,6 +94,7 @@ function Page({ children }: { children: ReactNode }) {
 
 /** Asks for a link to choose a new password. The link opens the gym's website, not this app. */
 function ForgotPassword({ email, onChangeEmail, onBack }: { email: string; onChangeEmail: (email: string) => void; onBack: () => void }) {
+  const styles = useStyles();
   // A step, not a route: without this, Android's back button would leave the app.
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -148,11 +151,10 @@ function ForgotPassword({ email, onChangeEmail, onBack }: { email: string; onCha
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, type, font }) => ({
   flex: { flex: 1 },
   header: { gap: space.xs, marginTop: space.xl, marginBottom: space.sm },
-  title: { ...theme.type.display, color: color.text },
+  title: { ...type.display, color: color.text },
   muted: { fontSize: font.size.md, color: color.textMuted },
   footer: { gap: space.sm, marginTop: space.lg },
-});
+}));

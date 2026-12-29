@@ -47,6 +47,7 @@ export const orgs = pgTable('orgs', {
   slug: text('slug').notNull(),
   defaultCurrency: char('default_currency', { length: 3 }).notNull().default('USD'),
   paymentProvider: text('payment_provider'),
+  brandColor: text('brand_color'),
   createdAt,
 });
 
@@ -127,6 +128,8 @@ export const people = pgTable('people', {
   /** Set by a trigger. */
   leadSince: timestamp('lead_since', { withTimezone: true }),
   createdAt,
+  /** They deleted their account. The row says nothing about them any more, and triggers keep it that way. */
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
 });
 
 export const families = pgTable('families', {
@@ -533,6 +536,8 @@ export const messages = pgTable('messages', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id'),
   personId: uuid('person_id'),
+  /** Whom it is about, when it is for somebody else. */
+  aboutPersonId: uuid('about_person_id'),
   userId: uuid('user_id'),
   channel: channel(),
   category: category(),
@@ -552,6 +557,7 @@ export const messages = pgTable('messages', {
     .default('queued'),
   detail: text('detail'),
   idempotencyKey: text('idempotency_key').notNull(),
+  requestHash: text('request_hash'),
   attempts: integer('attempts').notNull().default(0),
   sendAfter: tz('send_after').notNull().defaultNow(),
   claimedAt: tz('claimed_at'),
@@ -601,6 +607,7 @@ export const broadcasts = pgTable('broadcasts', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull(),
   requestId: uuid('request_id').notNull(),
+  requestHash: text('request_hash'),
   name: text('name').notNull(),
   channel: channel(),
   subject: text('subject'),
@@ -698,6 +705,7 @@ export const kioskVisits = pgTable('kiosk_visits', {
   kioskId: uuid('kiosk_id').notNull(),
   personId: uuid('person_id').notNull(),
   requestId: uuid('request_id').notNull(),
+  requestHash: text('request_hash'),
   expiresAt: tz('expires_at').notNull(),
 });
 
@@ -998,6 +1006,7 @@ export const coverRequests = pgTable('cover_requests', {
   acceptedBy: uuid('accepted_by'),
   closedAt: tz('closed_at'),
   requestId: uuid('request_id').notNull(),
+  requestHash: text('request_hash'),
   createdAt,
 });
 
@@ -1089,6 +1098,7 @@ export const personActivities = pgTable('person_activities', {
   data: jsonb('data').$type<Record<string, unknown>>(),
   byUserId: uuid('by_user_id'),
   requestId: uuid('request_id'),
+  requestHash: text('request_hash'),
   createdAt,
 });
 
@@ -1179,6 +1189,7 @@ export const sales = pgTable('sales', {
   locationId: uuid('location_id').notNull(),
   invoiceId: uuid('invoice_id').notNull(),
   requestId: uuid('request_id').notNull(),
+  requestHash: text('request_hash'),
   soldByUserId: uuid('sold_by_user_id'),
   createdAt,
 });
@@ -1396,6 +1407,7 @@ export const appointmentBookings = pgTable('appointment_bookings', {
   refundDue: boolean('refund_due').notNull().default(false),
   guestToken: text('guest_token'),
   requestId: uuid('request_id').notNull(),
+  requestHash: text('request_hash'),
   bookedByUserId: uuid('booked_by_user_id'),
   createdAt,
   canceledAt: tz('canceled_at'),
@@ -1410,6 +1422,7 @@ export const appointmentSeries = pgTable('appointment_series', {
   everyWeeks: integer('every_weeks').notNull(),
   priceAmount: integer('price_amount'),
   requestId: uuid('request_id').notNull(),
+  requestHash: text('request_hash'),
   bookedByUserId: uuid('booked_by_user_id'),
   createdAt,
 });
@@ -1421,6 +1434,7 @@ export const clientNotes = pgTable('client_notes', {
   authorUserId: uuid('author_user_id').notNull(),
   body: text('body').notNull(),
   requestId: uuid('request_id').notNull(),
+  requestHash: text('request_hash'),
   createdAt,
   updatedAt: tz('updated_at').notNull().defaultNow(),
 });

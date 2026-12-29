@@ -6,7 +6,7 @@ import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
 import { invoices, payments, plans, planSwitches, refunds, subscriptions } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
-import { badRequest, conflict, HttpError, notFound } from '../../lib/errors.js';
+import { alreadySent, badRequest, conflict, HttpError, notFound } from '../../lib/errors.js';
 import { placeInFamily } from '../families/relations.js';
 import { collect, declineOf, interruptedAttempt, startAttempt, type Attempt } from './charging.js';
 import { afterHold, agreedHold } from './holds.js';
@@ -17,7 +17,7 @@ import {
 } from './member-switches.js';
 import { applySwitch, chargingSwitch, creditsAfter, dropScheduledSwitch, nextPlans, type SwitchRow } from './plan-switches.js';
 import { MANUAL_PROVIDER, providerUnavailable, type BillingDeps } from './provider.js';
-import { assertMethod, declined, type PlanRow } from './purchasing.js';
+import { assertMethod, declined, samePayment, type PlanRow } from './purchasing.js';
 import { refunderOf, requestIdTaken, reserveRefund, sendRefund } from './refunds.js';
 import { getBillingSettings } from './settings.js';
 import { paidWithMethodOf } from './subscription-views.js';
@@ -353,16 +353,29 @@ async function reservePayBack(tx: Tx, { change, paidWith, amount }: PayBack, ref
 
 const amountChanged = () => new HttpError(409, 'amount_changed', 'The amounts have changed since they were shown. Check them and confirm again');
 
+/**
+ * Whether a repeated request asks for the switch it made. Only one that happens now has an invoice, also once the renewal
+ * has carried out one that was planned. What the planned one will cost is worked out again by then, so it is not looked at.
+ */
+async function sameSwitch(tx: Tx, row: SwitchRow, input: SwitchInput): Promise<boolean> {
+  if (row.toPlanId !== input.planId || (row.invoiceId ? 'now' : 'renewal') !== input.timing) return false;
+  if (!row.invoiceId) return true;
+  const [invoice] = await tx.select({ amount: invoices.amount }).from(invoices).where(eq(invoices.id, row.invoiceId));
+  return invoice!.amount === input.expectedAmount && row.payBackAmount === input.expectedPayBackAmount && samePayment(tx, row.invoiceId, input.payment);
+}
+
 async function repeatedSwitch(tx: Tx, input: SwitchInput): Promise<Switched | undefined> {
   const [row] = await tx.select().from(planSwitches).where(eq(planSwitches.requestId, input.requestId));
   if (!row) return undefined;
-  if (row.subscriptionId !== input.subscriptionId || row.toPlanId !== input.planId) throw conflict('This request id was already used for something else');
+  if (row.subscriptionId !== input.subscriptionId) throw conflict('This request id was already used for something else');
+  // Nothing was changed, whatever is asked for now.
+  if (row.status === 'failed') return { declined: await declineOf(tx, row.invoiceId!) };
+  if (!(await sameSwitch(tx, row, input))) throw alreadySent();
   if (row.status === 'charging') {
     const [invoice] = await tx.select().from(invoices).where(eq(invoices.id, row.invoiceId!));
     return { attempt: await interruptedAttempt(tx, invoice!) };
   }
-  if (row.status !== 'failed') return {};
-  return { declined: await declineOf(tx, row.invoiceId!) };
+  return {};
 }
 
 /** Switch a membership to another plan, now or when it renews. A repeated request gets the outcome of the first. */

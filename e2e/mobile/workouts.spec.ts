@@ -41,10 +41,10 @@ test('add a lift, see working weights, log results, and correct one', async ({ o
   await expect(phone.text(/3 × 5 at 75% · 82.5 kg/)).toBeVisible();
 
   await phone.button('Log result, Back squat').click();
-  await expect(phone.field('Set 1 reps')).toHaveValue('5');
+  await expect(phone.field('Reps, set 1')).toHaveValue('5');
   await phone.button('Save result').click();
   await expect(phone.text(/weight of at least one set/)).toBeVisible();
-  await phone.field('Set 1 weight in kg').fill('102.5');
+  await phone.field('Weight (kg), set 1').fill('102.5');
   await phone.button('Save result').click();
   await expect(phone.text(/First 5-rep Back squat logged/)).toBeVisible();
   await phone.button('Done').click();

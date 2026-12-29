@@ -14,7 +14,7 @@ export interface SystemTemplate {
   channel: 'email' | 'sms';
   category: 'transactional' | 'marketing';
   enabledByDefault: boolean;
-  /** Cannot be switched off: people could not get in without it. */
+  /** Cannot be switched off: people could not get in without it, or nobody else would tell the gym. */
   locked?: boolean;
   /** Carries a sign-in link, or figures not every role may see: the text is never shown to staff and is erased once sent. */
   sensitive?: boolean;
@@ -64,6 +64,13 @@ const TEMPLATES: SystemTemplate[] = [
     fields: ['link.url'],
     subject: 'Confirm your email address',
     body: 'Hi {{person.firstName}},\n\nPlease confirm that this is your email address.\n\n[Confirm my email]({{link.url}})\n\nIf you did not create an account, you can ignore this.',
+  },
+  {
+    key: 'account.deleted', name: 'Account deleted', description: 'Someone has deleted their account.',
+    channel: 'email', category: 'transactional', enabledByDefault: true, locked: true, sensitive: true, account: true,
+    fields: [],
+    subject: 'Your account has been deleted',
+    body: 'Hi {{person.firstName}},\n\nYour OpenJim account has been deleted. Your memberships have ended, your bookings are canceled, and your payment methods are no longer saved.\n\nYour gym keeps records of payments and visits without your name. Waivers you signed stay as you signed them.\n\nIf this was not you, please contact your gym.\n\nThis is the last email about this account. Your address is erased once it is on its way.',
   },
   // Invites
   {
@@ -145,6 +152,12 @@ const TEMPLATES: SystemTemplate[] = [
     channel: 'email', category: 'transactional', enabledByDefault: true, fields: ['plan.name', 'link.url'],
     subject: 'Your {{plan.name}} membership has ended',
     body: 'Hi {{person.firstName}},\n\nYour **{{plan.name}}** membership at {{gym.name}} has ended because it was not paid for. Please get in touch with us if you would like to keep it.\n\n[View my membership]({{link.url}})',
+  },
+  {
+    key: 'billing.card_left_at_provider', name: 'Payment method to remove by hand', description: 'Someone deletes their account while the payment provider refuses the gym’s keys, so their payment methods could not be removed there. Goes to everyone who can manage memberships.',
+    channel: 'email', category: 'transactional', enabledByDefault: true, locked: true, fields: ['provider.name', 'provider.record'],
+    subject: 'Remove a payment method at {{provider.name}}',
+    body: 'Hi {{person.firstName}},\n\nSomeone has deleted their account at {{gym.name}}. Their payment methods are no longer saved here, but {{provider.name}} may still have them: it did not accept your keys, or is no longer connected.\n\nPlease sign in to {{provider.name}}, look for **{{provider.record}}** and remove what is saved there.',
   },
   {
     key: 'hold.confirmed', name: 'Membership on hold', description: 'A hold is agreed, or its end is moved.',

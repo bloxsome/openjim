@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { id, page } from './primitives.js';
+import { brandColor, id, page } from './primitives.js';
 
-export const PublicOrg = z.object({ id, name: z.string(), slug: z.string() });
+export const PublicOrg = z.object({ id, name: z.string(), slug: z.string(), brandColor });
 
 export const JoinBody = z.object({
   email: z.email().max(254),
@@ -42,6 +42,8 @@ export const Person = z.object({
   /** True when this profile is linked to a sign-in account. */
   hasAccount: z.boolean(),
   createdAt: z.iso.datetime(),
+  /** When they deleted their account. Their name is then a stand-in, and nothing about the profile can be changed. */
+  deletedAt: z.iso.datetime().nullable(),
 });
 
 export const CreatePersonBody = z.object({

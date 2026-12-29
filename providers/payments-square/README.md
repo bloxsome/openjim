@@ -139,8 +139,9 @@ Square. OpenJim never deletes one.
 ### Money and currencies
 
 Both sides count in the currency's smallest unit. A Square location takes one
-currency; `capabilities().currencies` is that one, and a charge in another fails
-without asking Square.
+currency; `capabilities().currencies` is that one, and a charge in another fails.
+First the payments of all locations are searched for it, in case it was made
+before the gym chose this location.
 
 ## Not supported
 

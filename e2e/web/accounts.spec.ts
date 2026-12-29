@@ -36,6 +36,20 @@ test('the way to set up a gym is only shown where the server allows it', async (
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 });
 
+test('a new gym has its prices in the currency its owner chose', async ({ page }) => {
+  const gymName = unique('Vas Edzőterem');
+  await page.goto('/register');
+  await page.getByLabel('Gym name').fill(gymName);
+  await page.getByLabel('Currency of your prices').selectOption('HUF');
+  await page.getByLabel('Your name').fill('Olive Owner');
+  await page.getByLabel('Email', { exact: true }).fill(newEmail('olive'));
+  await page.getByLabel(/^Password/).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(home(page, gymName)).toBeVisible();
+  await page.goto('/settings');
+  await expect(page.getByText('Default currency: HUF')).toBeVisible();
+});
+
 test('a new gym owner registers, confirms their email and signs out', async ({ page, context }) => {
   const gymName = unique('Iron Temple');
   const email = newEmail('olive');

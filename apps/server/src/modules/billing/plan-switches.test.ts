@@ -195,6 +195,34 @@ describe('switching now', () => {
     expect(tiles.find((t: { metric: string }) => t.metric === 'mrr').value).toBe(6000);
   });
 
+  it('says so when a request is repeated with something else in it, and nothing else', async () => {
+    const g = await kit.gym('UTC');
+    const [basic, plus, gold] = [await g.plan({ priceAmount: 6000 }), await g.plan({ name: 'Plus', priceAmount: 12000 }), await g.plan({ name: 'Gold', priceAmount: 20000 })];
+    const mia = await g.member();
+    const other = await mia.card(FAKE_METHODS.pending);
+    const [id, now] = [await g.sold(mia, basic.id, '2016-04-01T10:00:00Z'), '2016-04-11T10:00:00Z'];
+    const sent = (fields: object) => ({ orgId: g.owner.orgId, subscriptionId: id, byUserId: g.owner.userId, now: at(now), requestId: randomUUID(), expectedPayBackAmount: 0, ...fields });
+    const refused = async (input: ReturnType<typeof sent>, changes: object[]) => {
+      for (const change of changes) await expect(switchPlan(kit.deps, { ...input, ...change } as never)).rejects.toMatchObject({ statusCode: 409, code: 'already_sent' });
+      await switchPlan(kit.deps, input as never);
+    };
+
+    const planned = sent({ planId: plus.id, timing: 'renewal', expectedAmount: 12000 });
+    await switchPlan(kit.deps, planned as never);
+    const others = [{ timing: 'now', payment: g.payWith(mia) }, { planId: gold.id }];
+    await refused(planned, others);
+    // The renewal has carried it out: it still was one for the renewal.
+    await h.runJob('billing.renewals', at('2016-05-01T10:00:00Z'));
+    expect(await switches(id)).toEqual(['applied']);
+    await refused(planned, others);
+
+    const shown = await preview(g, id, gold.id, '2016-05-11T10:00:00Z');
+    const atOnce = { ...sent({ planId: gold.id, timing: 'now', expectedAmount: shown.amount, payment: g.payWith(mia) }), now: at('2016-05-11T10:00:00Z') };
+    await switchPlan(kit.deps, atOnce as never);
+    await refused(atOnce, [{ timing: 'renewal' }, { planId: plus.id }, { expectedAmount: 1 }, { payment: { type: 'manual' } }, { payment: { type: 'method', paymentMethodId: other } }]);
+    expect(await switches(id)).toEqual(['applied', 'applied']);
+  });
+
   it('waits for an answer the provider did not give, and holds back the renewal until then', async () => {
     const g = await kit.gym('UTC');
     const [basic, plus] = [await g.plan({ priceAmount: 6000 }), await g.plan({ name: 'Plus', priceAmount: 12000 })];

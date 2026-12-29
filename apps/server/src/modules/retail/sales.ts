@@ -6,10 +6,11 @@ import type { Tx } from '../../db/client.js';
 import { invoiceLines, invoices, locations, paymentMethods, payments, people, plans, refunds, saleReturnLines, saleReturns, sales, subscriptions, users } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
 import { alreadySent, badRequest, conflict, notFound } from '../../lib/errors.js';
+import { assertSameRequest, requestHash } from '../../lib/requests.js';
 import { collect, DECLINE_MESSAGES, interruptedAttempt, startAttempt, type Attempt } from '../billing/charging.js';
 import { afterHold, agreedHolds } from '../billing/holds.js';
 import { createInvoice, linesOf, type InvoiceLineRow, type InvoiceRow, type PaymentRow } from '../billing/invoices.js';
-import { requirePerson } from '../billing/person.js';
+import { requireCurrentPerson } from '../billing/person.js';
 import { MANUAL_PROVIDER, providerUnavailable, type BillingDeps } from '../billing/provider.js';
 import { declined } from '../billing/purchasing.js';
 import { followReaderPayment, presentReaderPayment, startReaderPayment } from '../billing/reader-payments.js';
@@ -68,19 +69,19 @@ interface Started {
   declined?: DeclineReason;
 }
 
-const sameRequest = (sale: SaleRow, invoice: InvoiceRow, input: CreateSale) =>
-  sale.locationId === input.locationId && invoice.personId === input.personId && invoice.amount === input.expectedAmount;
+const hashOf = ({ requestId: _, ...asked }: CreateSale) => requestHash(asked);
 
 async function repeatedSale(tx: Tx, input: CreateSale): Promise<Started | undefined> {
   const [row] = await tx.select({ sale: sales, invoice: invoices }).from(sales).innerJoin(invoices, eq(invoices.id, sales.invoiceId)).where(eq(sales.requestId, input.requestId));
   if (!row) return undefined;
   const { sale, invoice } = row;
-  if (!sameRequest(sale, invoice, input)) throw conflict('This request id was already used for something else');
   const [first] = await tx.select().from(payments).where(eq(payments.invoiceId, invoice.id)).orderBy(asc(payments.createdAt)).limit(1);
+  // Nothing was sold, whatever is asked for now.
+  if (invoice.status === 'void' && first?.status === 'failed') return { sale, declined: first.failureReason as DeclineReason };
+  assertSameRequest(sale, hashOf(input));
   if (first?.status === 'pending' && first.tender === 'reader') return first.providerPaymentId ? { sale } : { sale, readerPaymentId: first.id };
   const attempt = await interruptedAttempt(tx, invoice);
-  if (attempt) return { sale, attempt };
-  return invoice.status === 'void' && first?.status === 'failed' ? { sale, declined: first.failureReason as DeclineReason } : { sale };
+  return { sale, attempt };
 }
 
 const describe = (names: { name: string; quantity: number }[]): string => {
@@ -106,7 +107,7 @@ export async function createSale(deps: BillingDeps, who: Who, input: CreateSale,
     if (earlier) return earlier;
 
     await assertLocation(tx, locationId);
-    if (personId) await requirePerson(tx, personId);
+    if (personId) await requireCurrentPerson(tx, personId);
     const cart = await priceCart(tx, input, await lockVariants(tx, input.lines.map((l) => l.variantId)));
     if (cart.amount !== input.expectedAmount) throw conflict('A price has changed. Look at the total again before you take the payment');
     if (payment.type === 'account') {
@@ -126,7 +127,7 @@ export async function createSale(deps: BillingDeps, who: Who, input: CreateSale,
       periodEnd: null,
       sales: cart.sales,
     });
-    const [sale] = await tx.insert(sales).values({ orgId, locationId, invoiceId: invoice!.id, requestId: input.requestId, soldByUserId: userId }).returning();
+    const [sale] = await tx.insert(sales).values({ orgId, locationId, invoiceId: invoice!.id, requestId: input.requestId, requestHash: hashOf(input), soldByUserId: userId }).returning();
     await moveStock(
       tx,
       orgId,

@@ -1,5 +1,7 @@
 'use client';
 
+import { ChevronLeft } from 'lucide-react';
+import Link from 'next/link';
 import { appointmentWhen, BookingStatus, paymentWords } from '@/components/appointments';
 import { BookAppointment, UpcomingAppointments, useMyAppointments, useMyAppointmentTypes } from '@/components/member-appointments';
 import { Card, ErrorNote } from '../../ui';
@@ -17,6 +19,12 @@ export default function MemberAppointmentsPage() {
   };
   return (
     <div className="mx-auto max-w-3xl space-y-6">
+      <p className="text-sm">
+        <Link href="/member" className="-ml-1 inline-flex items-center gap-0.5 rounded-md font-medium text-muted hover:text-text coarse:min-h-11">
+          <ChevronLeft aria-hidden size={16} strokeWidth={1.75} />
+          Schedule
+        </Link>
+      </p>
       <Card title="Upcoming appointments">
         <UpcomingAppointments appointments={upcoming} types={types.data ?? []} onChanged={refresh} />
       </Card>

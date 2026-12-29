@@ -77,7 +77,7 @@ describe('billing messages', () => {
     const [first] = await announced(g, 'billing.payment_failed');
     // Three days later it is still the evening before in New York.
     expect(first.body_text).toContain('We could not collect $150.00 for Unlimited (renewal). We will try again on Saturday, March 2.');
-    expect(first.body_text).toContain('http://localhost:3000/member');
+    expect(first.body_text).toContain('http://localhost:3000/member/membership');
     expect(await announced(g, 'billing.payment_failed_sms')).toMatchObject([{ status: 'skipped', detail: 'No usable phone number on file' }]);
 
     await h.runJob('billing.retries', new Date(renewal.getTime() + 3 * DAY));

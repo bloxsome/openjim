@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { ClassSession } from '@/lib/api';
 import { calendarLong, dayIn, timeRangeIn } from '@/lib/format';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 
 interface Props {
   session: Pick<ClassSession, 'name' | 'startsAt' | 'endsAt' | 'timezone'>;
@@ -14,6 +14,7 @@ interface Props {
 
 /** The top of a class's own screen, for members and staff: its name, day and time. */
 export function ClassHeader({ session, detail, children }: Props) {
+  const styles = useStyles();
   return (
     <View style={styles.header}>
       <Text accessibilityRole="header" style={styles.title}>
@@ -27,9 +28,8 @@ export function ClassHeader({ session, detail, children }: Props) {
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, type, font }) => ({
   header: { gap: space.xs },
-  title: { ...theme.type.title, color: color.text },
+  title: { ...type.title, color: color.text },
   when: { fontSize: font.size.md, color: color.textMuted },
-});
+}));

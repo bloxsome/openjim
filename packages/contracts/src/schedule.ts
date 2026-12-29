@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { NamedRef, id, isoDate, isoDateTime, localTime } from './primitives.js';
+import { brandColor, id, isoDate, isoDateTime, localTime, NamedRef } from './primitives.js';
 
 // Class types ----------------------------------------------------------------
 
@@ -305,6 +305,7 @@ export const UpdateKioskBody = z.object({ name: z.string().trim().min(1).max(60)
 export const PairKioskBody = z.object({ code: z.string().trim().min(1).max(20) });
 export const KioskStatus = z.object({
   gymName: z.string(),
+  brandColor,
   locationName: z.string(),
   timezone: z.string(),
   lookup: z.boolean(),

@@ -1,6 +1,7 @@
 # Build from the repository root:  docker build -f apps/server/Dockerfile .
 FROM node:26-slim AS build
-RUN corepack enable
+# Node.js no longer brings corepack, which installs the pnpm that package.json names.
+RUN npm install --global corepack && corepack enable
 WORKDIR /repo
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/contracts packages/contracts

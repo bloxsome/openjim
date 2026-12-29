@@ -1,6 +1,6 @@
 import { benchmarkChart, formatScore } from '@openjim/training';
 import { useLocalSearchParams } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { ProgressChart } from '@/components/ProgressChart';
 import { RecordHero } from '@/components/RecordHero';
 import { Badge, Button, Card, Empty, ErrorNotice, Loading, Muted, Screen, SectionTitle } from '@/components/ui';
@@ -8,10 +8,11 @@ import { unwrap } from '@/lib/api';
 import { calendarDate } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useQuery } from '@/lib/useQuery';
 
 export default function BenchmarkScreen() {
+  const styles = useStyles();
   const { benchmarkId } = useLocalSearchParams<{ benchmarkId: string }>();
   const { api } = useSession();
   const { orgId } = useGym();
@@ -52,9 +53,8 @@ export default function BenchmarkScreen() {
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, font }) => ({
   attempt: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   score: { fontSize: font.size.md, fontWeight: '700', color: color.text },
   note: { fontSize: font.size.md, color: color.text, lineHeight: 21 },
-});
+}));

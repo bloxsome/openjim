@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { NamedRef, id, isoDateTime, localTime, minorUnits } from './primitives.js';
+import { brandColor, id, isoDateTime, localTime, minorUnits, NamedRef } from './primitives.js';
 
 // Types -----------------------------------------------------------------------
 
@@ -324,6 +324,7 @@ export const PublicBookAppointmentBody = z.object({
 export const GuestAppointment = z.object({
   gymName: z.string(),
   gymSlug: z.string(),
+  brandColor,
   type: z.string(),
   coach: z.string(),
   location: Place,

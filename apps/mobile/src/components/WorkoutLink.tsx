@@ -1,9 +1,10 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, Text } from 'react-native';
 import type { MyWorkout } from '@/lib/api';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 
 /** Today's workout in short, above the day's classes. */
 export function WorkoutLink({ workout, onPress }: { workout: MyWorkout; onPress: () => void }) {
+  const styles = useStyles();
   return (
     <Pressable accessibilityRole="button" accessibilityHint="Opens the workout" onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
       <Text style={styles.label}>Today’s workout · {workout.program.name}</Text>
@@ -13,11 +14,10 @@ export function WorkoutLink({ workout, onPress }: { workout: MyWorkout; onPress:
   );
 }
 
-const { color, radius, space, type } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, radius, space, type, touch }) => ({
   // Not one of the day's classes: a wash of the brand color sets it apart from the list below.
-  card: { minHeight: theme.touch, backgroundColor: color.brandSoft, borderColor: color.brandInk, borderWidth: 1, borderRadius: radius.lg, paddingHorizontal: space.lg, paddingVertical: space.md, gap: 2 },
+  card: { minHeight: touch, backgroundColor: color.brandSoft, borderColor: color.brandInk, borderWidth: 1, borderRadius: radius.lg, paddingHorizontal: space.lg, paddingVertical: space.md, gap: 2 },
   pressed: { opacity: 0.7 },
   label: { ...type.small, color: color.textMuted },
   title: { ...type.heading, color: color.text },
-});
+}));

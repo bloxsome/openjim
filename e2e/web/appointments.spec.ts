@@ -45,7 +45,10 @@ test('a prospect books an intro from the gym’s link and appears as a lead with
   await prospect.getByLabel('Email').fill(email);
   await prospect.getByRole('button', { name: 'Book', exact: true }).click();
   await expect(prospect.getByRole('heading', { name: 'You are booked' })).toBeVisible();
-  await expectSent(email, '/booking/');
+  const [sent] = await expectSent(email, '/booking/');
+  await gym.setBrandColor('#0f766e');
+  const page = await prospect.request.get(sent!.body.match(/\/booking\/[\w-]+/)![0]);
+  expect(await page.text()).toContain('--oj-brand: #0f766e');
 
   await owner.goto('/people');
   await owner.getByRole('link', { name: 'Pat Prospect' }).click();
@@ -127,7 +130,7 @@ test('a member books with a training pack, changes the time, and gets the credit
   await mine.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(dialog(page)).toContainText('Your credit is returned to you.');
   await dialog(page).getByRole('button', { name: 'Cancel appointment' }).click();
-  await expect(page.getByText('You have no appointment coming up.')).toBeVisible();
+  await expect(item(page, 'Personal training')).toHaveCount(0);
   await expect(item(page, 'Credits: 10 left')).toBeVisible();
 });
 
@@ -274,7 +277,7 @@ test('staff repeat an appointment around what stands in the way, move the rest o
   await dialog(owner).last().getByRole('button', { name: 'Cancel bookings' }).click();
   await expect(dialog(owner).getByText('This appointment was canceled.')).toBeVisible();
   await page.reload();
-  await expect(page.getByText('You have no appointment coming up.')).toBeVisible();
+  await expect(item(page, 'Personal training')).toHaveCount(0);
   await expect(item(page, 'Credits: 10 left')).toBeVisible();
 });
 

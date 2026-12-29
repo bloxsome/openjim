@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { ClassHeader } from '@/components/ClassHeader';
 import { availabilityLabel, myStateLabel } from '@/components/ClassState';
 import { WorkoutParts } from '@/components/WorkoutParts';
@@ -12,7 +12,7 @@ import { confirm } from '@/lib/confirm';
 import { spotsLeft, withCoaches } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { useNow } from '@/lib/useNow';
 import { useQuery } from '@/lib/useQuery';
@@ -32,6 +32,7 @@ type Session = Ok<'/v1/my/orgs/{orgId}/class-sessions/{sessionId}', 'get'>;
 type Act = (name: string, action: () => Promise<string>) => Promise<boolean>;
 
 export default function ClassScreen() {
+  const styles = useStyles();
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
   const { api } = useSession();
   const { orgId, recheckDocuments } = useGym();
@@ -219,6 +220,6 @@ function NextStep({ session, rules, reservation, now, busy, act }: NextStepProps
   );
 }
 
-const styles = StyleSheet.create({
-  spots: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.space.md, paddingVertical: theme.space.xs },
-});
+const useStyles = makeStyles(({ space }) => ({
+  spots: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, paddingVertical: space.xs },
+}));

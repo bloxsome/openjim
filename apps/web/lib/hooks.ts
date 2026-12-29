@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestId } from '@openjim/api-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorCode, errorMessage, newRequestId, OFFLINE, type ApiResult } from './api';
 
@@ -97,6 +98,23 @@ export function useTab<T extends string>(tabs: ReadonlyArray<{ id: T }>, first: 
   return [tab, open];
 }
 
+/** The time, looked at again every half minute, so that what opens or ends does so on a page left open. */
+export function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+/** Goes to the part of the page named after the # in the address once `ready`: the browser looked for it before the page had its data. */
+export function useHashScroll(ready: boolean) {
+  useEffect(() => {
+    if (ready && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, [ready]);
+}
+
 /** A value that follows `value` after it has stopped changing for `ms`. */
 export function useDebounced<T>(value: T, ms = 250): T {
   const [debounced, setDebounced] = useState(value);
@@ -173,23 +191,10 @@ export function useUnsavedWarning(dirty: boolean, question: string) {
   }, [dirty, question]);
 }
 
-/**
- * The request id of a command that must not be done twice. `idFor(what)` keeps giving the same id until `settle` hears a
- * definite answer or `what` changes: when an answer is lost, or the server could not tell how it went, sending again asks
- * about the same command instead of starting another.
- *
- * Leave `what` out of a form that can be corrected between two tries: the server compares the content, and answers
- * `already_sent` when an earlier try with other content went through. The id stays then too, so that pressing the button
- * once more cannot do it a second time. Whoever wants that closes the form, looks, and starts again.
- */
+/** The id of a command that must not be done twice, by the rule both apps share (`RequestId` says when to pass `what`). */
 export function useRequestId() {
-  const held = useRef<{ what: string; id: string }>(undefined);
-  const idFor = useCallback((what = ''): string => {
-    if (held.current?.what !== what) held.current = { what, id: newRequestId() };
-    return held.current.id;
-  }, []);
-  const settle = useCallback((result: ApiResult) => {
-    if (result.response.status < 500 && errorCode(result.error) !== 'already_sent') held.current = undefined;
-  }, []);
-  return { idFor, settle };
+  const [request] = useState(() => new RequestId(newRequestId));
+  /** Says whether it is now known how every try went. */
+  const settle = useCallback((result: ApiResult) => request.answered(result.response.status, errorCode(result.error)), [request]);
+  return { idFor: request.idFor, settle, startOver: request.startOver };
 }

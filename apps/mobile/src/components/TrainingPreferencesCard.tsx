@@ -5,7 +5,7 @@ import { Segments } from '@/components/Segments';
 import { Card, ErrorNotice, Muted, SwitchRow } from '@/components/ui';
 import { unwrap, type MyTraining } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { useTheme } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import type { Query } from '@/lib/useQuery';
 
@@ -13,6 +13,7 @@ type Change = { loadUnit?: MyTraining['loadUnit']; showOnLeaderboards?: boolean;
 
 /** Units and who sees the member's results. Each choice saves by itself and goes back if that fails. */
 export function TrainingPreferencesCard({ query, orgId }: { query: Query<MyTraining>; orgId: string }) {
+  const { color } = useTheme();
   const { api } = useSession();
   const { busy, error, run } = useAction();
   /** The choice being saved, shown right away. */
@@ -30,7 +31,7 @@ export function TrainingPreferencesCard({ query, orgId }: { query: Query<MyTrain
   return (
     <Card>
       <ErrorNotice error={query.error} />
-      {!data && query.loading ? <ActivityIndicator accessibilityLabel="Loading your workout settings…" color={theme.color.brandInk} /> : null}
+      {!data && query.loading ? <ActivityIndicator accessibilityLabel="Loading your workout settings…" color={color.brandInk} /> : null}
       {data ? (
         <>
           <Muted>Weights in</Muted>

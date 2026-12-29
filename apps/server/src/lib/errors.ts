@@ -18,6 +18,7 @@ export const unauthorized = (message = 'Sign in required') => new HttpError(401,
 export const forbidden = (message = 'You do not have permission to do this') => new HttpError(403, 'forbidden', message);
 export const notFound = (message = 'Not found') => new HttpError(404, 'not_found', message);
 export const conflict = (message: string) => new HttpError(409, 'conflict', message);
+export const personDeleted = () => new HttpError(409, 'person_deleted', 'This person has deleted their account, so nothing can be added to their profile any more');
 /**
  * A request id that was used before, now with other content. The first try counts and this one does nothing. It has a
  * code of its own because an app must not answer it with a new id: the next press would then do the same thing twice.

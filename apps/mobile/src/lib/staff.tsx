@@ -1,6 +1,9 @@
 import { createContext, useContext } from 'react';
 import type { Location, StaffGym } from './api';
 
+/** On the device: where they checked people in last. */
+export const STAFF_LOCATION_KEY = 'openjim.staffLocation';
+
 interface Staff {
   gym: StaffGym;
   orgId: string;

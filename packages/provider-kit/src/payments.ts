@@ -7,7 +7,12 @@
  * payload and OpenJim keeps opaque references.
  */
 
-/** Integer amount in the currency's minor unit (cents for USD). Never a float. */
+/**
+ * Integer amount in the currency's minor unit (cents for USD). Never a float.
+ * How many decimals a currency has is fixed in packages/contracts/src/money.ts.
+ * An adapter whose provider counts in another unit converts what it sends and
+ * everything it reads back, events included.
+ */
 export interface Money {
   amount: number;
   /** ISO 4217, upper case. */
@@ -29,7 +34,12 @@ export interface ProviderCapabilities {
   savesMethodAtCheckout: boolean;
   disputes: boolean;
   payoutReporting: boolean;
-  /** ISO 4217 codes this account can charge in. Empty while that is unknown because nothing is connected. */
+  /**
+   * ISO 4217 codes a gym can connect this account with and make plans in. An adapter may go on charging others for gyms that
+   * already do, but refuses one whose unit at the provider it is not sure of: `charge` with `amount_refused`, what else takes
+   * an amount with UnsupportedCapabilityError. Before `charge` refuses, it asks the provider whether an earlier try with
+   * this `paymentId` went through. Empty while that is unknown because nothing is connected.
+   */
   currencies: string[];
   /** The connected account is for trying things out: it moves no real money. */
   testMode: boolean;
@@ -278,6 +288,18 @@ export class UnknownCustomerError extends Error {
   constructor(providerCustomerId: string) {
     super(`The payment provider has no customer ${providerCustomerId}`);
     this.name = 'UnknownCustomerError';
+  }
+}
+
+/**
+ * The organization's account cannot be used: no keys are stored, or the provider refuses them. Asking again gets the same
+ * answer until somebody enters others, unlike when a provider does not answer. `listMethods` and `detachMethod` tell the
+ * two apart, because people who leave cannot wait for new keys.
+ */
+export class ProviderAccessError extends Error {
+  constructor(message: string, cause?: unknown) {
+    super(message, { cause });
+    this.name = 'ProviderAccessError';
   }
 }
 

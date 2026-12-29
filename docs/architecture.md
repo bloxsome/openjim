@@ -1,6 +1,6 @@
 # OpenJim architecture and tech stack (proposal)
 
-Status: phases 0 to 2 are built, except tap to pay. So are workouts, records, leaderboards and the TV display of phase 3, leads, email, SMS and automations of phase 4, and reporting of phase 5; see the [README](../README.md#what-is-built). The rest is still a proposal. Of the stack below, these are not in use yet: server-sent events (screens ask again on a timer), object storage, full-text search, OpenTelemetry, shadcn/ui and TanStack Query, passkeys and OIDC. Nor are outbound webhooks and API keys, signed documents as PDF files, an audit log, and export and deletion of personal data.
+Status: phases 0 to 2 are built, except tap to pay. So are workouts, records, leaderboards and the TV display of phase 3, leads, email, SMS and automations of phase 4, and reporting of phase 5; see the [README](../README.md#what-is-built). The rest is still a proposal. Of the stack below, these are not in use yet: server-sent events (screens ask again on a timer), object storage, full-text search, OpenTelemetry, shadcn/ui and TanStack Query, passkeys and OIDC. Nor are outbound webhooks and API keys, signed documents as PDF files, an audit log, and export of personal data.
 
 The feature scope comes from [competitor-feature-profile.md](competitor-feature-profile.md). This document decides how to build it.
 
@@ -109,7 +109,7 @@ The table divides the domain, not the folders: some modules are single files.
 | Module | Covers | Planned |
 | --- | --- | --- |
 | identity | Users, sessions, roles, permissions, families | |
-| org | Organization, locations, settings | Terminology, branding |
+| org | Organization, locations, settings, brand color | Terminology, logo |
 | people | Member and lead profiles, notes | Custom fields, tags |
 | catalog | Plans, class packs, credits, products, discounts at the till | Promo codes |
 | billing | Subscriptions, invoices, payment attempts, dunning, refunds | |
@@ -167,7 +167,7 @@ Because webhooks and automations read the same events, anything the product can 
 
 ### 5.5 Money and time
 
-- Amounts are integers in minor units with an ISO currency code. No floating point.
+- Amounts are integers in minor units with an ISO currency code. No floating point. How many decimals a currency has is one fixed table, `packages/contracts/src/money.ts`, never `Intl`, whose answer changes between versions. An adapter converts where its provider counts differently, and a currency the provider does not list is refused when it is connected and when a plan is made. A charge is refused only where the adapter is not sure of the provider's unit.
 - Every billing mutation carries an idempotency key.
 - The ledger is append-only; corrections are new entries.
 - Times are stored in UTC; each location has a time zone, and schedules are defined in local time.
@@ -287,7 +287,7 @@ One Expo app with three modes selected by role and device setting:
 - **Staff:** rosters, single and bulk check-in, notes, sales, appointments.
 - **Kiosk:** built as a web page (`/kiosk`) on a paired device instead, so that any tablet works without an app store. Waivers, purchases and an offline queue are not built.
 
-Branding (name, icon, colors, link scheme, version, server URL) is build-time configuration, so a gym's branded app is the same code with a different config file. Push goes through a push adapter.
+Branding (name, icon, colors, link scheme, version, server URL) is build-time configuration, so a gym's branded app is the same code with a different config file. A gym also sets its color in Settings. Every web page of a known gym uses it, and so does the mobile app for the gym it shows, unless its build has a color of its own. Push goes through a push adapter.
 
 ## 8. Provider adapters beyond payments
 
@@ -346,11 +346,43 @@ A subscriber keeps grants in step from the membership, document and `checkin_cre
 - A signature is stored with the typed name, the account that was signed in, time, IP address, browser and document version. Signatures and the text that was signed can only be added to by request code.
 - Secrets for provider accounts encrypted at rest with a key supplied by the installation.
 
+- People delete their account themselves; see 9.1.
+
 Planned, not built:
 
 - Signed documents rendered to PDF and hashed.
 - An audit log for billing, role and membership changes. Until then, the events in `outbox_events` say what changed and when, and mostly not who did it. They are kept for a year.
-- Personal-data export and deletion per member.
+- Personal-data export per member.
+
+### 9.1 When someone deletes their account
+
+The login is deleted, at all gyms at once. In each gym the profile stays as a row without a name ("Deleted member"), because the gym's books hang on it. `modules/account-deletion.service.ts` does it. Its test lists every column that refers to a person or an account, and fails when a new one is not decided on: decide, then add it there and here.
+
+It is refused, with nothing changed, for the only owner of a gym, while a payment is pending or an invoice open, for the only guardian of a child, for whoever pays for the running membership of someone else, and when an appointment is so close that canceling it costs something. Someone on the staff loses their access as when a colleague removes them. Memberships end at once without a refund, bookings are canceled as if the person did it in time, and the payment provider is asked to forget the payment methods.
+
+A provider that does not answer stops it before anything has ended, and can be asked again. One that refuses the gym's keys, or is no longer installed, does not: that could keep the account for good. The payment methods are then removed here only, and everyone who can manage memberships gets an email with the provider's id of the customer, so that they remove them there. Adapters tell the two apart with `ProviderAccessError`.
+
+| | Removed | Kept |
+| --- | --- | --- |
+| Account | `users`, `sessions`, `user_tokens`, account messages. Someone who has coached leaves a `users` row without address, name or password, because their pay hangs on it | |
+| Profile | In `people`: name, email, phone, notes, invite, where they came from as a lead, link to the account. `person_activities`, `client_notes` about them, `family_members`, `person_divisions`, `checkin_credentials`, `kiosk_visits`, `trial_links`, the address in `trials`, `staff_invites` to their address | When they joined and became a member |
+| Money | `payment_methods`, `provider_customers`. The reason for leaving in `subscriptions`, reason and note of `membership_holds` | `subscriptions`, `invoices`, `payments`, `refunds` with their notes, sales |
+| Visits | The note at a check-in, the link and the request hash in `appointment_bookings` | `reservations`, `checkins`, `appointment_bookings`, `appointment_series` |
+| Training | `results`, `manual_lifts`, `training_preferences` | |
+| Messages | Address, name, subject, text, provider's report and request hash in `messages` to them (`person_id`, or the address they sign in with) and about them (`about_person_id`). What is queued is canceled. `message_suppressions`, unless someone else at the gym has the address | That a message was sent and when, `message_consents`, `automation_runs`. Messages to others that only mention them, see below |
+| Documents | | `signatures` as they were signed, with name, IP address and browser: they are evidence |
+| Coaching | In `coach_profiles`: name, photo, text. Qualifications, notes about and by them, hours, time off, calendar feed, report summaries, the note of a cover request and its request hash | Classes and appointments they gave, `coach_pay_rates`, `pay_lines` and `pay_corrections` with the name |
+| Events | Texts people sent, what a provider said about an address, and the source of a lead, in `outbox_events` | Ids, amounts and times. Copies of recent events in the job queue go within about two weeks |
+
+Triggers (`0047_deleted_people.sql`) refuse to add anything new to a deleted person or to change their profile, whichever way it comes: a late webhook, a job, or a colleague with the page still open. Fees and visits from before may still be recorded.
+
+A `request_hash` goes where what was asked for held names, addresses or words about someone: a short text can be guessed from its hash. Those of a series and a sale are of what stays in the books anyway.
+
+Messages are never found by a name in them: two people can have the same name, and someone can be called like the gym. So these stay as they were sent, because they belong to whoever got them: a coach's name in clients' confirmations and in notices to colleagues, a notice to a coach about several clients at once, and notices about someone from before `about_person_id` was recorded.
+
+The apps have one screen each for it (`/delete-account`), outside the member and staff areas, so that everyone with an account reaches it.
+
+One last email confirms it. Its address is erased as soon as it has been sent or has failed.
 
 ## 10. Build order
 

@@ -1,8 +1,8 @@
 import { newReadings } from '@openjim/checkin-code/reading';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useEffect, useRef, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
-import { theme } from '@/lib/theme';
+import { Linking, View } from 'react-native';
+import { makeStyles } from '@/lib/theme';
 import { Button, Loading, Notice } from './ui';
 
 export interface ScannerProps {
@@ -14,6 +14,7 @@ export interface ScannerProps {
 
 /** What the camera sees, read for codes. The phone asks whether the app may use the camera when this first appears, and not before. */
 export function Scanner({ onRead, active }: ScannerProps) {
+  const styles = useStyles();
   const [permission, ask] = useCameraPermissions();
   const [broken, setBroken] = useState(false);
   const [isNew] = useState(newReadings);
@@ -56,7 +57,7 @@ export function Scanner({ onRead, active }: ScannerProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  frame: { width: '100%', aspectRatio: 4 / 3, borderRadius: theme.radius.md, overflow: 'hidden', backgroundColor: theme.color.surfaceSunken },
+const useStyles = makeStyles(({ color, radius }) => ({
+  frame: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.md, overflow: 'hidden', backgroundColor: color.surfaceSunken },
   camera: { flex: 1 },
-});
+}));

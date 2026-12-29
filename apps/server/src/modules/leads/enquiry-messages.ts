@@ -53,7 +53,7 @@ export function enquiryMessages(deps: SubscriberDeps): EventSubscriber {
         note: known ? 'You already have a profile for this email address.' : 'This is a new lead.',
       },
       link: { url: `${config.publicWebUrl}/people/${person.id}?tab=activity` },
-    });
+    }, person.id);
   }
 
   return {
@@ -64,7 +64,7 @@ export function enquiryMessages(deps: SubscriberDeps): EventSubscriber {
       await db.withOrg(event.orgId, async (tx) => {
         // Locked so that two enquiries handled at once do not both get a reply.
         const [person] = await tx.select().from(people).where(eq(people.id, payload.personId)).for('update');
-        if (!person) return;
+        if (!person || person.deletedAt) return;
         await reply(tx, person, payload.activityId);
         await notifyStaff(tx, person, payload);
       });

@@ -11,6 +11,7 @@ export const toOrg = (o: OrgRow) => ({
   slug: o.slug,
   paymentProvider: o.paymentProvider,
   defaultCurrency: o.defaultCurrency,
+  brandColor: o.brandColor,
   createdAt: o.createdAt.toISOString(),
 });
 

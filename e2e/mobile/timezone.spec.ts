@@ -17,7 +17,7 @@ test('a phone in Tokyo shows a New York gym’s classes on their day and time th
   const phone = await openPhone(open, mia, '/', TOKYO);
   // The days, not the two views above them or the tabs below.
   const days = phone.page.getByRole('tab', { name: /\d class(es)?$/ });
-  await expect(days.first()).toHaveAccessibleName(new RegExp(`^Today, ${dayName(new Date(), NEW_YORK)},`));
+  await expect(days.first()).toHaveAccessibleName(new RegExp(`^Today \\d+, ${dayName(new Date(), NEW_YORK)},`));
   await phone.page.getByRole('tab', { name: `${dayName(startsAt, NEW_YORK)}, 1 class` }).click();
   await expect(phone.button(/^Evening Lift,/)).toContainText(when);
   await phone.button(/^Evening Lift,/).click();

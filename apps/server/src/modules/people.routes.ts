@@ -1,5 +1,5 @@
 import { api } from '@openjim/contracts';
-import { and, asc, eq, ilike, or, sql } from 'drizzle-orm';
+import { and, asc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppDeps } from '../app.js';
@@ -28,6 +28,7 @@ const toPerson = (p: PersonRow) => ({
   notes: p.notes,
   hasAccount: p.userId !== null,
   createdAt: p.createdAt.toISOString(),
+  deletedAt: p.deletedAt?.toISOString() ?? null,
 });
 
 const OrgParams = z.object({ orgId: z.uuid() });
@@ -118,7 +119,7 @@ const profileRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, { db, auth }) 
         tx
           .select()
           .from(people)
-          .where(and(status ? eq(people.status, status) : undefined, q ? nameOrEmailHas(q) : undefined))
+          .where(and(isNull(people.deletedAt), status ? eq(people.status, status) : undefined, q ? nameOrEmailHas(q) : undefined))
           .orderBy(asc(people.lastName), asc(people.firstName), asc(people.id))
           .limit(limit)
           .offset(offset),
@@ -275,7 +276,7 @@ const signUpRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, deps) => {
       },
     },
     async (req) => {
-      const [org] = await db.system.select({ id: orgs.id, name: orgs.name, slug: orgs.slug }).from(orgs).where(eq(orgs.slug, req.params.slug));
+      const [org] = await db.system.select({ id: orgs.id, name: orgs.name, slug: orgs.slug, brandColor: orgs.brandColor }).from(orgs).where(eq(orgs.slug, req.params.slug));
       if (!org) throw notFound('Gym not found');
       return org;
     },
@@ -338,7 +339,7 @@ const signUpRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, deps) => {
 };
 
 const myProfileRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, { db, auth }) => {
-  const publicOrg = { id: orgs.id, name: orgs.name, slug: orgs.slug };
+  const publicOrg = { id: orgs.id, name: orgs.name, slug: orgs.slug, brandColor: orgs.brandColor };
 
   app.get(
     '/my/orgs/:orgId/profile',

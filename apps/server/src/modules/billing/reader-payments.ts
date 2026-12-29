@@ -1,4 +1,4 @@
-import { ReaderUnavailableError, UnknownCustomerError, type ChargeResult, type InPersonState, type PaymentProvider } from '@openjim/provider-kit';
+import { ReaderUnavailableError, UnknownCustomerError, UnsupportedCapabilityError, type ChargeResult, type InPersonState, type PaymentProvider } from '@openjim/provider-kit';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Tx } from '../../db/client.js';
 import { cardReaders, invoices, payments, providerCustomers } from '../../db/schema.js';
@@ -87,6 +87,7 @@ export async function presentReaderPayment(deps: BillingDeps, orgId: string, pay
       }));
   } catch (err) {
     await callOff();
+    if (err instanceof UnsupportedCapabilityError) throw conflict(`${provider.displayName} cannot take ${payment.currency} on a card reader. Take the payment another way.`);
     throw providerUnavailable('The payment provider did not answer, so no card was asked for. Try again, or take the payment another way.', err);
   }
 

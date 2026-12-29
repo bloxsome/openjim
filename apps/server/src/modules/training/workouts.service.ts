@@ -27,7 +27,7 @@ type WorkoutPart = z.infer<typeof api.WorkoutPart>;
 type PublicWorkout = z.infer<typeof api.PublicWorkout>;
 type StaffWorkout = z.infer<typeof api.Workout>;
 type SaveBody = z.infer<typeof api.SaveWorkoutBody>;
-type PartInput = z.infer<typeof api.WorkoutPartInput>;
+type PartInput = z.infer<typeof api.WorkoutPartBody>;
 
 const MAX_RANGE_DAYS = 62;
 

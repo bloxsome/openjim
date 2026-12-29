@@ -1,5 +1,5 @@
 import type { api } from '@openjim/contracts';
-import { and, asc, eq, exists, gt, inArray, notExists, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, exists, gt, inArray, isNull, notExists, sql, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
 import { checkins, people, plans, subscriptions } from '../../db/schema.js';
@@ -31,6 +31,7 @@ export function matches(tx: Tx, filter: AudienceFilter, now: Date): SQL | undefi
       .from(checkins)
       .where(and(eq(checkins.orgId, people.orgId), eq(checkins.personId, people.id), gt(checkins.checkedInAt, new Date(now.getTime() - days * DAY_MS))));
   return and(
+    isNull(people.deletedAt),
     filter.personStatus?.length ? inArray(people.status, filter.personStatus) : undefined,
     filter.planIds?.length ? holdsPlan(tx, filter.planIds) : undefined,
     filter.noCheckinDays ? notExists(since(filter.noCheckinDays)) : undefined,

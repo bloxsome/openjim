@@ -47,7 +47,7 @@ test('two items to a member with a stored card take four taps', async ({ owner, 
 
   // The member finds it among their invoices.
   const mine = await open(mia);
-  await mine.goto('/member');
+  await mine.goto('/member/membership');
   await item(mine, 'Water and 1 more').getByRole('button').click();
   await expect(row(mine, 'T-shirt (M, black)')).toContainText('$25.00');
 });
@@ -86,6 +86,23 @@ test('a sale whose answer is lost is made once', async ({ owner, gym }) => {
   await pay(owner, 'Check again').click();
   await expect(cart(owner).getByRole('heading', { name: 'Sold for $2.50' })).toBeVisible();
   await expect(key(owner, 'Water')).toContainText('2 left');
+});
+
+test('a sale stays unsure when the check is turned away, and is still made once', async ({ owner, gym }) => {
+  await shop(gym);
+  await owner.goto('/till');
+  await key(owner, 'Water').click();
+  await loseNextAnswer(owner, '/orgs/*/sales');
+  await pay(owner, 'Take $2.50 in cash').click();
+  await expect(cart(owner)).toContainText('It is not known whether this was sold');
+  await owner.route(apiPath('/orgs/*/sales'), (route) => route.fulfill({ status: 429, json: { error: { code: 'rate_limited', message: 'Too many attempts. Try again shortly.' } } }), { times: 1 });
+  await pay(owner, 'Check again').click();
+  await expect(alert(owner).filter({ hasText: 'Too many attempts' })).toBeVisible();
+  await expect(cart(owner)).toContainText('It is not known whether this was sold');
+  await pay(owner, 'Check again').click();
+  await expect(cart(owner).getByRole('heading', { name: 'Sold for $2.50' })).toBeVisible();
+  await owner.goto('/shop');
+  await expect(row(owner, 'Water')).toHaveCount(1);
 });
 
 test('a failed reload in the background does not make the till forget a payment it is unsure about', async ({ owner, gym }) => {

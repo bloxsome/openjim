@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { unwrap, type Child, type MyDocument } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { Button, ErrorNotice, Field, Notice } from './ui';
 
@@ -20,6 +20,7 @@ interface Props {
 
 /** Shows a document in a scrolling box with the typed-name signature form below it. */
 export function DocumentSigner({ orgId, document, child, defaultName = '', onSigned, onStale }: Props) {
+  const styles = useStyles();
   const { api } = useSession();
   const [name, setName] = useState(defaultName);
   const { busy, error, run } = useAction();
@@ -70,11 +71,10 @@ export function DocumentSigner({ orgId, document, child, defaultName = '', onSig
   );
 }
 
-const { color, radius, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, radius, space, font }) => ({
   wrap: { flex: 1, gap: space.md },
   body: { flex: 1, minHeight: 120, backgroundColor: color.surface, borderColor: color.border, borderWidth: 1, borderRadius: radius.lg },
   bodyContent: { padding: space.lg },
   text: { fontSize: font.size.md, lineHeight: 22, color: color.text },
   form: { gap: space.md },
-});
+}));

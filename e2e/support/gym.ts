@@ -62,6 +62,10 @@ export class Gym {
     return { orgId: this.id };
   }
 
+  async setBrandColor(brandColor: string): Promise<void> {
+    await ok(this.owner.api.PATCH('/v1/orgs/{orgId}', { params: { path: this.path }, body: { brandColor } }));
+  }
+
   /** Takes payments with the fake provider's test cards. */
   async takePayments(): Promise<void> {
     await ok(this.owner.api.PUT('/v1/orgs/{orgId}/payment-provider', { params: { path: this.path }, body: { provider: 'fake' } }));

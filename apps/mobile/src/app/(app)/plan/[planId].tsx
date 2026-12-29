@@ -1,23 +1,24 @@
-import { uuid } from 'expo';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { AddMethodFlow } from '@/components/AddMethodFlow';
 import { useHostedSetupPending } from '@/components/HostedSetupReturn';
 import { DateField } from '@/components/DateField';
 import { Button, Card, Choice, Empty, ErrorNotice, Loading, Muted, Notice, Screen } from '@/components/ui';
-import { isOver, toApiError, unwrap, type Ok, type PaymentMethod, type Plan } from '@/lib/api';
+import { unwrap, type Ok, type PaymentMethod, type Plan } from '@/lib/api';
 import { dateIn, dayIn, methodLabel, money, planCredits, planLimits, planTax, planTerms, shiftDay } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { useQuery, type Query } from '@/lib/useQuery';
+import { useRequestId } from '@/lib/useRequestId';
 
 type Purchase = Ok<'/v1/my/orgs/{orgId}/subscriptions', 'post'>;
 type FirstCharge = Ok<'/v1/my/orgs/{orgId}/plans/{planId}/first-charge', 'get'>;
 
 export default function BuyPlanScreen() {
+  const styles = useStyles();
   const { planId } = useLocalSearchParams<{ planId: string }>();
   const { api } = useSession();
   const { orgId, child } = useGym();
@@ -26,7 +27,7 @@ export default function BuyPlanScreen() {
   const [adding, setAdding] = useState(false);
   const [purchase, setPurchase] = useState<Purchase>();
   /** Kept until a definite answer: paying again after a lost one must not buy the plan twice. */
-  const requestId = useRef<string>(undefined);
+  const request = useRequestId();
   /** The member is on the payment provider's page, adding a method. */
   const awaitingProvider = useHostedSetupPending();
 
@@ -60,18 +61,17 @@ export default function BuyPlanScreen() {
   const buy = () => {
     if (!selected) return;
     void run('buy', async () => {
-      requestId.current ??= uuid.v4();
       try {
         setPurchase(
           await unwrap(
             api.POST('/v1/my/orgs/{orgId}/subscriptions', {
               params: { path: { orgId } },
-              body: { requestId: requestId.current, planId: plan.id, payment: { type: 'method', paymentMethodId: selected.id }, ...start },
+              body: { requestId: request.idFor(), planId: plan.id, payment: { type: 'method', paymentMethodId: selected.id }, ...start },
             }),
           ),
         );
       } catch (err) {
-        if (isOver(toApiError(err))) requestId.current = undefined;
+        request.failed(err);
         throw err;
       }
     });
@@ -154,6 +154,7 @@ function useFirstCharge(planId: string, recurring: boolean) {
 }
 
 function PlanSummary({ plan }: { plan: Plan }) {
+  const styles = useStyles();
   return (
     <Card>
       <View style={styles.head}>
@@ -185,6 +186,7 @@ function ChargeNote({ charge, currency }: { charge: FirstCharge | undefined; cur
 
 /** In place of the form once the plan is bought. */
 function Purchased({ purchase: { subscription, invoice } }: { purchase: Purchase }) {
+  const styles = useStyles();
   const router = useRouter();
   const paid = invoice.status === 'paid';
   return (
@@ -208,12 +210,11 @@ function Purchased({ purchase: { subscription, invoice } }: { purchase: Purchase
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, type, font }) => ({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, flexWrap: 'wrap' },
-  name: { ...theme.type.heading, color: color.text, flexShrink: 1 },
+  name: { ...type.heading, color: color.text, flexShrink: 1 },
   price: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   text: { fontSize: font.size.md, color: color.text, lineHeight: 21 },
   section: { fontSize: font.size.md, fontWeight: '700', color: color.text, marginTop: space.sm },
   methods: { gap: space.sm },
-});
+}));

@@ -1,5 +1,6 @@
 import {
   assertMoney,
+  ProviderAccessError,
   UnknownCustomerError,
   UnsupportedCapabilityError,
   type ChargeInput,
@@ -44,6 +45,9 @@ const REFUND_REFUSALS: Record<string, string> = {
   REFUND_DECLINED: 'The card issuer declined the refund',
   RESERVATION_DECLINED: 'The card issuer declined the refund',
 };
+
+/** Says so when Square refused the access token rather than the request. */
+const accessOr = (err: unknown) => (err instanceof SquareApiError && err.refusesAccess ? new ProviderAccessError(err.message, err) : err);
 
 function idempotencyKey(key: string): string {
   if (!key) throw new Error('An idempotency key is required');
@@ -122,9 +126,13 @@ export class SquarePaymentProvider extends SquareAccounts implements PaymentProv
     const { client } = await this.connect(account);
     const cards = pages<SquareCard>(client, '/v2/cards', 'cards', { customer_id: customer.providerCustomerId });
     const methods: PaymentMethod[] = [];
-    for await (const card of cards) {
-      const method = toMethod(card);
-      if (method) methods.push(method);
+    try {
+      for await (const card of cards) {
+        const method = toMethod(card);
+        if (method) methods.push(method);
+      }
+    } catch (err) {
+      throw accessOr(err);
     }
     return methods;
   }
@@ -136,7 +144,7 @@ export class SquarePaymentProvider extends SquareAccounts implements PaymentProv
     try {
       await client.request('POST', `${path}/disable`);
     } catch (err) {
-      if (!(err instanceof SquareApiError) || !err.isRefusal) throw err;
+      if (!(err instanceof SquareApiError) || !err.isRefusal) throw accessOr(err);
       if (err.status === 404) return;
       // Whether Square refuses to disable a card twice is not documented, so ask how the card is.
       const { card } = await client.request<{ card?: SquareCard }>('GET', path);
@@ -148,12 +156,18 @@ export class SquarePaymentProvider extends SquareAccounts implements PaymentProv
     assertMoney(input.amount);
     const { client, credentials } = await this.connect(account);
     const { amount, currency } = input.amount;
-    if (credentials.currency && credentials.currency !== currency) {
-      return { status: 'failed', reason: 'unknown', retryable: false, message: `This Square location only takes payments in ${credentials.currency}` };
-    }
-
     // Square keeps one reference with a payment and returns it in events.
     const reference = input.metadata?.paymentId?.slice(0, MAX_REFERENCE_LENGTH);
+    if (credentials.currency && credentials.currency !== currency) {
+      // The gym may have been paid at another location when this was first sent. Only Square knows whether it went through.
+      const { locations = [] } = reference ? await client.request<{ locations?: Array<{ id?: string }> }>('GET', '/v2/locations') : {};
+      for (const { id } of locations) {
+        const earlier = id && (await findPayment(client, id, reference!, amount, input.firstSentAt));
+        if (earlier) return chargeResult(earlier);
+      }
+      return { status: 'failed', reason: 'amount_refused', retryable: false, message: `This Square location only takes payments in ${credentials.currency}` };
+    }
+
     const body = {
       idempotency_key: idempotencyKey(input.idempotencyKey),
       source_id: input.providerMethodId,
@@ -229,6 +243,7 @@ export class SquarePaymentProvider extends SquareAccounts implements PaymentProv
     assertMoney(input.amount);
     if (input.saveMethod) throw new UnsupportedCapabilityError(this.id, 'saving the payment method at checkout');
     const { client, credentials } = await this.connect(account);
+    if (credentials.currency && credentials.currency !== input.amount.currency) throw new UnsupportedCapabilityError(this.id, `payments in ${input.amount.currency} at this location`);
     const { payment_link: link } = await client.request<{ payment_link?: { id?: string; url?: string } }>('POST', '/v2/online-checkout/payment-links', {
       idempotency_key: idempotencyKey(input.idempotencyKey),
       quick_pay: { name: 'Payment', price_money: input.amount, location_id: credentials.locationId },
