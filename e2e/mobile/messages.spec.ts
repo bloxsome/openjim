@@ -1,15 +1,7 @@
-import { randomUUID } from 'node:crypto';
-import { ok, type Gym } from '../support/gym.ts';
+import { ok } from '../support/gym.ts';
 import { openPhone } from '../support/phone.ts';
+import { answer } from '../support/staff.ts';
 import { expect, loseNextAnswer, test } from '../support/test.ts';
-
-async function answer(gym: Gym, personId: string, body: string): Promise<void> {
-  const { api } = gym.owner;
-  const { id } = await ok(api.PUT('/v1/orgs/{orgId}/people/{personId}/conversation', { params: { path: { orgId: gym.id, personId } } }));
-  const path = { orgId: gym.id, conversationId: id };
-  const { latestId } = await ok(api.GET('/v1/orgs/{orgId}/conversations/{conversationId}', { params: { path } }));
-  await ok(api.POST('/v1/orgs/{orgId}/conversations/{conversationId}/replies', { params: { path }, body: { requestId: randomUUID(), channel: 'app', body, seen: latestId } }));
-}
 
 test('write to the gym, once even when the answer is lost, and read what staff say', async ({ open, gym }) => {
   const alice = await gym.addMember('Alice', 'Member');
@@ -31,6 +23,48 @@ test('write to the gym, once even when the answer is lost, and read what staff s
 
   await answer(gym, alice.personId, 'Of course');
   await expect(phone.text('Of course')).toBeVisible({ timeout: 20_000 });
+});
+
+test('a message corrected after a lost answer is not sent beside the first unless they say so', async ({ open, gym }) => {
+  await gym.setMessaging({ memberMessages: true });
+  const phone = await openPhone(open, await gym.addMember('Alice', 'Member'), '/messages');
+  await phone.field('Message').fill('See you at five');
+  await loseNextAnswer(phone.page, '/my/orgs/*/conversation/messages');
+  await phone.button('Send').click();
+  await expect(phone.text(/Could not reach the server/)).toBeVisible();
+  await phone.field('Message').fill('See you at six');
+  for (const _ of ['once', 'and again']) {
+    await phone.button('Send', { exact: true }).click();
+    await expect(phone.text(/We already received this/)).toBeVisible();
+    await expect(phone.page.getByText('See you at five', { exact: true }).filter({ visible: true })).toHaveCount(1);
+    await expect(phone.page.getByText('See you at six', { exact: true }).and(phone.page.locator(':not(textarea)'))).toHaveCount(0);
+  }
+  await phone.button('Send as another message').click();
+  await expect(phone.field('Message')).toHaveValue('');
+  await expect(phone.text('See you at six')).toBeVisible();
+  await expect(phone.text(/We already received this/)).toBeHidden();
+});
+
+test('a guardian writes about their child, apart from what they write about themselves', async ({ open, gym }) => {
+  await gym.setMessaging({ memberMessages: true });
+  const pat = await gym.addMember('Pat', 'Lee');
+  const { childId } = await gym.addFamily(pat.personId);
+  const phone = await openPhone(open, pat, '/messages');
+  await expect(phone.text('No messages yet')).toBeVisible();
+  await phone.page.goto('/person');
+  await phone.radio(/^Kim/).click();
+  await phone.tab('Profile').click();
+  await expect(phone.text('Messages about Kim')).toBeVisible();
+  await phone.button('Write to the gym').click();
+  await expect(phone.text('About Kim')).toBeVisible();
+  await phone.field('Message').fill('Kim is ill');
+  await phone.button('Send').click();
+  await expect(phone.field('Message')).toHaveValue('');
+  await expect(phone.text('Kim is ill')).toBeVisible();
+
+  const about = (header?: { 'x-person-id': string }) => ok(pat.api.GET('/v1/my/orgs/{orgId}/conversation', { params: { path: { orgId: gym.id }, ...(header ? { header } : {}) } }));
+  expect((await about({ 'x-person-id': childId })).messages.map((m) => m.body)).toEqual(['Kim is ill']);
+  expect((await about()).messages).toEqual([]);
 });
 
 test('an answer waits on the profile until it is read', async ({ open, gym }) => {

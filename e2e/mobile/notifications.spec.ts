@@ -4,7 +4,7 @@ import { Handset, notified } from '../support/handset.ts';
 import { Gym, ok, PASSWORD, unique, type Actor } from '../support/gym.ts';
 import { expectSent } from '../support/outbox.ts';
 import { Phone } from '../support/phone.ts';
-import { addCoachedClass, askForCover } from '../support/staff.ts';
+import { askForCover } from '../support/staff.ts';
 import { apiPath, expect, expectNoSidewaysScroll, loseNextAnswer, test } from '../support/test.ts';
 import { inDays } from '../support/time.ts';
 
@@ -57,7 +57,7 @@ test('a member is asked after booking, hears of a canceled class and opens it, a
   expect(sent!.title + sent!.body).toContain('Morning Class');
   expect(await handset.shows(sent!.link)).toBe(true);
   await handset.open(sent!.link);
-  await expect(page).toHaveURL('/bookings');
+  await expect(page).toHaveURL('/schedule?view=bookings');
   await expect(phone.text('No upcoming bookings')).toBeVisible();
 
   const silenced = await handset.silenced();
@@ -153,7 +153,7 @@ test('a notification about a child opens at the right gym, for the child, in mem
   await expect(page).toHaveURL(`/class/${session.id}`);
   // Back leads to the tab, not out of the app.
   await page.getByRole('link', { name: 'Go back' }).filter({ visible: true }).click();
-  await expect(page).toHaveURL('/bookings');
+  await expect(page).toHaveURL('/schedule?view=bookings');
   await expect(phone.button('For Kim. Switch person')).toBeVisible();
 
   // The next one is about themselves, while the app shows the child.
@@ -167,7 +167,7 @@ test('a notification about a child opens at the right gym, for the child, in mem
 test('a coach is asked to cover on their phone and answers there, after signing in', async ({ open, gym }) => {
   const location = await gym.addLocation();
   const [casey, robin] = [await gym.addCoach('Casey Coach'), await gym.addCoach('Robin Coach')];
-  const session = await addCoachedClass(gym, location.id, 'Evening Class', inDays(3), casey.userId);
+  const session = await gym.addClass(location.id, 'Evening Class', inDays(3), 8, casey.userId);
   const page = await open(robin);
   const handset = await Handset.in(page, unique('robin'));
   const phone = new Phone(page);
@@ -289,4 +289,25 @@ test('signing out without a connection still ends the notifications, once there 
   await page.unroute(apiPath('/auth/logout'));
   await handset.resume();
   await expect.poll(async () => (await mia.api.GET('/v1/me')).response.status).toBe(401);
+});
+
+test('a session that ends elsewhere takes its notifications along, and one tapped before leads on after signing in', async ({ open, gym }) => {
+  await gym.addLocation();
+  const mia = await gym.addMember('Mia', 'Member');
+  const page = await open(mia);
+  const handset = await Handset.in(page, unique('mia'));
+  const phone = new Phone(page);
+  await page.goto('/profile');
+  await phone.switch('Notifications on this phone').click();
+  await expect.poll(() => registered(mia)).toBe(true);
+  await ok(mia.api.POST('/v1/auth/logout'));
+
+  const link: PushLink = { for: mia.userId, org: gym.id, as: 'member', to: 'membership' };
+  await handset.open(link);
+  await expect(phone.button('Sign in')).toBeVisible();
+  await expect.poll(handset.silenced).toBe(1);
+  expect(await handset.shows(link)).toBe(false);
+  await phone.signIn(mia.email);
+  await expect(page).toHaveURL('/membership');
+  expect(await handset.shows(link)).toBe(true);
 });

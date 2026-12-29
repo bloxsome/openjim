@@ -46,5 +46,6 @@ export default function TabsLayout() {
 
 const styles = StyleSheet.create({
   right: { flexDirection: 'row', alignItems: 'center' },
-  dot: { minWidth: 10, height: 10, borderRadius: 5 },
+  // Clear of the bar over the open tab.
+  dot: { top: 2, minWidth: 10, height: 10, borderRadius: 5 },
 });

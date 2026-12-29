@@ -133,7 +133,7 @@ export default function ConversationScreen() {
                 }}
               />
             ) : null}
-            <Muted>{`${CHANNELS[way.channel]} to ${[way.to, way.address].filter(Boolean).join(', ')}`}</Muted>
+            <Muted>{`${way.channel === 'app' ? 'In the app' : CHANNELS[way.channel]} to ${[way.to, way.address].filter(Boolean).join(', ')}`}</Muted>
             <Field label="Answer" value={body} onChangeText={write} multiline maxLength={5000} editable={busy === null} style={styles.input} />
             <ErrorNotice
               error={error}

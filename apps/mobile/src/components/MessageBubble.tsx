@@ -23,9 +23,9 @@ export function MessageBubble({ ours, subject, body, about, children }: { ours: 
 const useStyles = makeStyles(({ color, radius, space, type }) => ({
   ours: { alignItems: 'flex-end', gap: 2 },
   theirs: { alignItems: 'flex-start', gap: 2 },
-  bubble: { maxWidth: '88%', borderRadius: radius.lg, borderWidth: 1, paddingHorizontal: space.md, paddingVertical: space.sm },
-  bubbleOurs: { backgroundColor: color.brandSoft, borderColor: color.brandSoft },
-  bubbleTheirs: { backgroundColor: color.surface, borderColor: color.border },
+  bubble: { maxWidth: '88%', borderRadius: radius.lg, borderWidth: 1, borderColor: color.border, paddingHorizontal: space.md, paddingVertical: space.sm },
+  bubbleOurs: { backgroundColor: color.brandSoft },
+  bubbleTheirs: { backgroundColor: color.surface },
   subject: { ...type.small, fontWeight: '600', color: color.text },
   words: { ...type.body, color: color.text },
 }));
