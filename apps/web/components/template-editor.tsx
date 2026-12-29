@@ -9,8 +9,8 @@ import { text } from '@/lib/format';
 import { useUnsavedWarning } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Card, Field, Form, Select, Textarea } from '@/app/ui';
-import { channelLabels, LivePreview, SendOutcome, templateRef, type Channel, type MessageText } from './messages';
-import { isKeyOf } from './options';
+import { channelLabels, LivePreview, SendOutcome, templateRef, type AnyChannel, type Channel, type MessageText } from './messages';
+import { isKeyOf, isOneOf } from './options';
 
 type Category = MessageTemplate['category'];
 
@@ -31,7 +31,8 @@ export function TemplateEditor({
   const { orgId, can } = useStaff();
   const manage = can('message.manage');
   const own = !template || template.key === null;
-  const [channel, setChannel] = useState<Channel>(template?.channel ?? 'email');
+  const [newChannel, setNewChannel] = useState<Channel>('email');
+  const channel = template?.channel ?? newChannel;
   const [category, setCategory] = useState<Category>(template?.category ?? 'transactional');
   const stored = { name: template?.name ?? '', subject: template?.subject ?? '', body: template?.body ?? '' };
   const [name, setName] = useState(stored.name);
@@ -39,7 +40,7 @@ export function TemplateEditor({
   const [body, setBody] = useState(stored.body);
   const [saved, setSaved] = useState<string>();
   const [created, setCreated] = useState(false);
-  const dirty = !created && (name !== stored.name || (channel === 'email' && subject !== stored.subject) || body !== stored.body);
+  const dirty = !created && (name !== stored.name || (channel !== 'sms' && subject !== stored.subject) || body !== stored.body);
   useUnsavedWarning(manage && dirty, LEAVE);
 
   function show(t: MessageTemplate) {
@@ -51,11 +52,11 @@ export function TemplateEditor({
   async function save() {
     setSaved(undefined);
     if (body.trim() === '') return 'Write the message.';
-    if (channel === 'email' && subject.trim() === '') return 'Write a subject.';
-    const content = { body, ...(channel === 'email' ? { subject: subject.trim() } : {}), ...(own ? { name: name.trim() } : {}) };
+    if (channel !== 'sms' && subject.trim() === '') return channel === 'push' ? 'Write a title.' : 'Write a subject.';
+    const content = { body, ...(channel !== 'sms' ? { subject: subject.trim() } : {}), ...(own ? { name: name.trim() } : {}) };
     const result = template
       ? await api.PATCH('/v1/orgs/{orgId}/message-templates/{template}', { params: { path: { orgId, template: templateRef(template) } }, body: content })
-      : await api.POST('/v1/orgs/{orgId}/message-templates', { params: { path: { orgId } }, body: { ...content, name: name.trim(), channel, category } });
+      : await api.POST('/v1/orgs/{orgId}/message-templates', { params: { path: { orgId } }, body: { ...content, name: name.trim(), channel: newChannel, category } });
     const message = failure(result, 'Could not save the template');
     if (message) return message;
     if (template) show(result.data!);
@@ -95,7 +96,7 @@ export function TemplateEditor({
               <Form submit={template ? 'Save template' : 'Create template'} onSubmit={save}>
                 {!template && (
                   <>
-                    <Select label="Channel" value={channel} onChange={(event) => isKeyOf(channelLabels, event.target.value) && setChannel(event.target.value)} hint="Cannot be changed later.">
+                    <Select label="Channel" value={channel} onChange={(event) => isOneOf(['email', 'sms'], event.target.value) && setNewChannel(event.target.value)} hint="Cannot be changed later.">
                       <option value="email">Email</option>
                       <option value="sms">Text</option>
                     </Select>
@@ -131,7 +132,7 @@ export function TemplateEditor({
           <Card title="Preview">
             <LivePreview {...content} />
           </Card>
-          {manage && <TestCard {...content} />}
+          {manage && channel !== 'push' && <TestCard {...content} channel={channel} />}
         </div>
       </div>
     </>
@@ -199,13 +200,13 @@ function DeleteOrRestore({
 }
 
 /** The text for staff whose role does not let them change it. */
-function TextAsItIs({ channel, subject, body }: { channel: Channel; subject: string; body: string }) {
+function TextAsItIs({ channel, subject, body }: { channel: AnyChannel; subject: string; body: string }) {
   return (
     <Card title="Text">
       <div className="space-y-3 text-sm">
-        {channel === 'email' && (
+        {channel !== 'sms' && (
           <p>
-            <span className="text-muted">Subject:</span> {subject}
+            <span className="text-muted">{channel === 'push' ? 'Title' : 'Subject'}:</span> {subject}
           </p>
         )}
         <div className="rounded-md border border-border bg-background p-3 break-words whitespace-pre-wrap">{body}</div>
@@ -254,7 +255,7 @@ export function MessageFields({
   onSubject,
   onBody,
 }: {
-  channel: Channel;
+  channel: AnyChannel;
   subject: string;
   body: string;
   fields: string[];
@@ -267,7 +268,7 @@ export function MessageFields({
   const lastFocused = useRef<'subject' | 'body'>('body');
 
   function insert(field: string) {
-    const inSubject = channel === 'email' && lastFocused.current === 'subject';
+    const inSubject = channel !== 'sms' && lastFocused.current === 'subject';
     const input = inSubject ? subjectInput.current : bodyInput.current;
     if (!input) return;
     const start = input.selectionStart ?? input.value.length;
@@ -281,12 +282,12 @@ export function MessageFields({
 
   return (
     <>
-      {channel === 'email' && (
+      {channel !== 'sms' && (
         <Field
           ref={subjectInput}
-          label="Subject"
+          label={channel === 'push' ? 'Title' : 'Subject'}
           required
-          maxLength={250}
+          maxLength={channel === 'push' ? 80 : 250}
           value={subject}
           onChange={(event) => onSubject(event.target.value)}
           onFocus={() => (lastFocused.current = 'subject')}
@@ -297,8 +298,8 @@ export function MessageFields({
         ref={bodyInput}
         label="Message"
         required
-        rows={channel === 'email' ? 12 : 6}
-        maxLength={channel === 'email' ? 20000 : 1000}
+        rows={{ email: 12, sms: 6, push: 4 }[channel]}
+        maxLength={{ email: 20000, sms: 1000, push: 240 }[channel]}
         value={body}
         onChange={(event) => onBody(event.target.value)}
         onFocus={() => (lastFocused.current = 'body')}
@@ -335,7 +336,8 @@ function MergeFields({ fields, onInsert }: { fields: string[]; onInsert: (field:
   );
 }
 
-function MarkupHelp({ channel }: { channel: Channel }) {
+function MarkupHelp({ channel }: { channel: AnyChannel }) {
+  if (channel === 'push') return <p className="text-xs text-muted">Up to 240 characters. Others can read it on a locked phone, so leave out anything personal.</p>;
   if (channel === 'sms') return <p className="text-xs text-muted">Write links out in full. Up to 1,000 characters; long texts are sent, and charged, as several.</p>;
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-muted">
@@ -349,7 +351,7 @@ function MarkupHelp({ channel }: { channel: Channel }) {
   );
 }
 
-function TestCard({ channel, category, subject, body, templateKey }: MessageText & { templateKey?: string }) {
+function TestCard({ channel, category, subject, body, templateKey }: MessageText & { channel: Channel; templateKey?: string }) {
   const { orgId, me } = useStaff();
   const [sent, setSent] = useState<Message>();
   return (

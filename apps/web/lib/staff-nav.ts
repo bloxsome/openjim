@@ -5,6 +5,7 @@ export type IconName =
   | 'front-desk'
   | 'till'
   | 'my-schedule'
+  | 'inbox'
   | 'people'
   | 'leads'
   | 'waivers'
@@ -58,6 +59,7 @@ export const GROUPS: Group[] = [
       },
       { href: '/till', label: 'Till', icon: 'till', permissions: ['retail.sell'] },
       { href: '/coaching', label: 'My schedule', icon: 'my-schedule', coach: true },
+      { href: '/inbox', label: 'Inbox', icon: 'inbox', permissions: ['inbox.read'] },
     ],
   },
   {
@@ -139,7 +141,7 @@ export function groupsFor(viewer: Viewer): Group[] {
 export const isActive = (href: string, pathname: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`));
 
 /** A phone's bar has room for four areas. These come first, in this order, for whoever may open them. */
-const SHORTCUTS = ['/', '/front-desk', '/coaching', '/schedule', '/people', '/till'];
+const SHORTCUTS = ['/', '/front-desk', '/coaching', '/schedule', '/inbox', '/people', '/till'];
 
 export function shortcutsFor(groups: Group[]): Area[] {
   const areas = groups.flatMap((group) => group.areas);

@@ -10,6 +10,7 @@ import { LeadSettingsCard } from '@/components/lead-settings';
 import { BillingSettingsCard } from '@/components/memberships';
 import { MessagingCard } from '@/components/messaging-settings';
 import { SettingsSections } from '@/components/settings-nav';
+import { StaffPushCard } from '@/components/push-preferences';
 import { ProviderForm } from '@/components/provider-form';
 import { TaxRatesCard } from '@/components/tax-rates';
 import { browserZone, text } from '@/lib/format';
@@ -35,6 +36,7 @@ export default function SettingsPage() {
         <LeadSettingsCard />
         <RolesCard />
         <StaffCard />
+        <StaffPushCard />
       </SettingsSections>
     </>
   );

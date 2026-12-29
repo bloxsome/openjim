@@ -8,6 +8,7 @@ import { PersonAppointments } from '@/components/appointments';
 import { InvoiceStatus } from '@/components/billing';
 import { ClientNotes } from '@/components/client-notes';
 import { guardiansFor, useFamily } from '@/components/family';
+import { ConversationButton } from '@/components/inbox';
 import { InviteLink } from '@/components/invites';
 import { InvoiceActions } from '@/components/invoice-actions';
 import { ActivityTab } from '@/components/lead-activity';
@@ -111,9 +112,10 @@ export default function PersonPage() {
             </p>
           </div>
         </div>
-        {manage && (
+        {(manage || can('inbox.read')) && (
           <div className="flex flex-wrap items-start gap-2">
-            {!p.hasAccount && family.data !== undefined && !isChild && (
+            {can('inbox.read') && <ConversationButton personId={p.id} />}
+            {manage && !p.hasAccount && family.data !== undefined && !isChild && (
               <ActionButton
                 small={false}
                 variant="secondary"
@@ -128,15 +130,17 @@ export default function PersonPage() {
                 Invite to sign up
               </ActionButton>
             )}
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setSaved(false);
-                setEditing(true);
-              }}
-            >
-              Edit details
-            </Button>
+            {manage && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSaved(false);
+                  setEditing(true);
+                }}
+              >
+                Edit details
+              </Button>
+            )}
           </div>
         )}
       </header>

@@ -71,8 +71,8 @@ function InboxSettings({ settings, onSaved }: { settings: MessagingSettings; onS
       />
       <p className="text-sm text-muted">
         {settings.emailRepliesToInbox
-          ? 'Answers to email that staff write come into the inbox.'
-          : `Answers to email that staff write go to ${settings.replyTo ?? 'the reply-to address below'}, not into the inbox.`}
+          ? 'When someone answers an email that staff wrote to them, the answer comes into the inbox.'
+          : `When someone answers an email that staff wrote to them, the answer goes to ${settings.replyTo ?? 'the reply-to address below'}, not into the inbox.`}
       </p>
       {settings.email.provider !== null && (
         <Form
@@ -93,7 +93,7 @@ function InboxSettings({ settings, onSaved }: { settings: MessagingSettings; onS
             hint="A domain whose email your own email account receives, used for nothing else. With it, answers come into the inbox."
           />
           {saved && (
-            <p role="status" className="text-sm text-green-800">
+            <p role="status" className="text-sm font-medium text-success">
               Domain saved.
             </p>
           )}
@@ -154,7 +154,7 @@ function SenderForm({ settings, onSaved }: { settings: MessagingSettings; onSave
           type="email"
           maxLength={254}
           defaultValue={settings.replyTo ?? ''}
-          hint="Where answers to your emails go."
+          hint={settings.emailRepliesToInbox ? 'Where answers to automatic emails go. Answers to what staff write come into the inbox.' : 'Where answers to your emails go.'}
         />
         <Field
           label="Default country code"

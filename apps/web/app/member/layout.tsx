@@ -1,12 +1,12 @@
 'use client';
 
-import { CalendarDays, CreditCard, Dumbbell, LogOut, QrCode, UserRound, type LucideIcon } from 'lucide-react';
+import { CalendarDays, CreditCard, Dumbbell, LogOut, MessageSquare, QrCode, UserRound, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { ConfirmEmailNotice, endSession } from '@/components/account';
-import { actFor, api, OFFLINE, type Me, type MemberOf, type MyFamily } from '@/lib/api';
-import { useLoad } from '@/lib/hooks';
+import { actFor, api, OFFLINE, type Me, type MemberOf, type MyConversationState, type MyFamily } from '@/lib/api';
+import { useLoad, usePoll } from '@/lib/hooks';
 import { MemberContext } from '@/lib/session';
 import { Button, EmptyState, ErrorNote, LoadError, Loading, Select } from '../ui';
 import { GymTheme } from '@/components/gym-theme';
@@ -24,6 +24,8 @@ const NAV = [
   { href: '/member/profile', label: 'Profile', icon: UserRound, also: [] },
 ] satisfies Array<{ href: string; label: string; icon: LucideIcon; also: string[] }>;
 
+const MESSAGES = '/member/messages';
+
 const TRAINING = [
   { href: '/member/workouts', label: 'Workouts' },
   { href: '/member/records', label: 'Records' },
@@ -37,6 +39,7 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
   const [leaving, setLeaving] = useState(false);
   const [chosen, setChosen] = useState<string>();
   const [codeOpen, setCodeOpen] = useState(false);
+  const [messages, setMessages] = useState<MyConversationState>();
 
   const loadMe = useCallback(async () => {
     try {
@@ -108,9 +111,9 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
           <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-brand text-brand-text">
             <Dumbbell size={18} strokeWidth={2.25} />
           </span>
-          <h1 className="font-display min-w-0 flex-1 truncate text-lg leading-tight sm:flex-none sm:max-w-64">{gym?.orgName ?? 'OpenJim'}</h1>
+          <h1 className="font-display min-w-0 flex-1 truncate text-lg leading-tight lg:max-w-64 lg:flex-initial">{gym?.orgName ?? 'OpenJim'}</h1>
           {gym && (
-            <nav aria-label="Member" className="hidden min-w-0 flex-1 gap-1 sm:flex">
+            <nav aria-label="Member" className="hidden shrink-0 grow gap-1 lg:flex">
               {NAV.map((item) => {
                 const { active, link } = linkTo(item);
                 return (
@@ -128,12 +131,29 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
             </nav>
           )}
           {gym && (
-            <span className="hidden sm:block">
+            <span className="hidden shrink-0 lg:block">
               <Button small variant={codeOpen ? 'secondary' : 'primary'} aria-expanded={codeOpen} aria-controls="checkin-code" onClick={toggleCode}>
                 <QrCode aria-hidden size={16} strokeWidth={1.75} />
                 {codeOpen ? 'Hide code' : 'Show code'}
               </Button>
             </span>
+          )}
+          {gym && (messages?.open || messages?.started || pathname === MESSAGES) && (
+            <Link
+              href={MESSAGES}
+              aria-current={pathname === MESSAGES ? 'page' : undefined}
+              onClick={() => setCodeOpen(false)}
+              className={`relative inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-semibold transition-colors coarse:min-h-11 coarse:min-w-11 coarse:justify-center ${
+                pathname === MESSAGES ? 'bg-brand-soft text-brand-ink' : 'text-muted hover:bg-sunken hover:text-text'
+              }`}
+            >
+              <span className="relative">
+                <MessageSquare aria-hidden size={18} strokeWidth={1.75} />
+                {messages?.unread && pathname !== MESSAGES && <span aria-hidden className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border-2 border-background bg-brand-ink" />}
+              </span>
+              <span className="max-sm:sr-only">Messages</span>
+              {messages?.unread && pathname !== MESSAGES && <span className="sr-only">new</span>}
+            </Link>
           )}
           <button
             type="button"
@@ -146,7 +166,7 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main id="content" className="mx-auto max-w-5xl px-4 pt-5 pb-28 sm:pt-8 sm:pb-12">
+      <main id="content" className="mx-auto max-w-5xl px-4 pt-5 pb-28 sm:pt-8 lg:pb-12">
         {me.emailVerified === false && <ConfirmEmailNotice email={me.user.email} onConfirmed={() => void loadMe()} />}
 
         {me.memberOf.length > 1 && gym && (
@@ -169,7 +189,7 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
         )}
 
         {gym ? (
-          <Member key={gym.orgId} gym={gym} ownName={me.user.name} codeOpen={codeOpen} onHideCode={() => setCodeOpen(false)}>
+          <Member key={gym.orgId} gym={gym} ownName={me.user.name} codeOpen={codeOpen} onHideCode={() => setCodeOpen(false)} onMessages={setMessages}>
             {training && <SectionNav label="Training" sections={TRAINING} current={training} />}
             {children}
           </Member>
@@ -190,9 +210,9 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
         </footer>
       </main>
 
-      {/* Phone: the pages under the thumb, with the code for the door in the middle. */}
+      {/* Where the header has no room for them: the pages under the thumb, with the code for the door in the middle. */}
       {gym && (
-        <nav aria-label="Member" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden">
+        <nav aria-label="Member" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
           {NAV.slice(0, 2).map(tab)}
           <button
             type="button"
@@ -231,7 +251,23 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
 const childKey = (orgId: string) => `openjim.memberChild.${orgId}`;
 
 /** The pages of one gym: about the member, or about a child of theirs whom they switch to. */
-function Member({ gym, ownName, codeOpen, onHideCode, children }: { gym: MemberOf; ownName: string; codeOpen: boolean; onHideCode: () => void; children: ReactNode }) {
+function Member({
+  gym,
+  ownName,
+  codeOpen,
+  onHideCode,
+  onMessages,
+  children,
+}: {
+  gym: MemberOf;
+  ownName: string;
+  codeOpen: boolean;
+  onHideCode: () => void;
+  /** Whether they can write to the gym here, for the link to it in the header. */
+  onMessages: (state: MyConversationState | undefined) => void;
+  children: ReactNode;
+}) {
+  const pathname = usePathname();
   const { orgId } = gym;
   const family = useLoad<MyFamily>(() => api.GET('/v1/my/orgs/{orgId}/family', { params: { path: { orgId } } }), [orgId]);
   const [childId, setChildId] = useState<string>();
@@ -246,6 +282,14 @@ function Member({ gym, ownName, codeOpen, onHideCode, children }: { gym: MemberO
   }, [orgId, personId]);
 
   const loaded = family.data;
+  // Not before it is known whom the page is about. Read again on every page, so that what was read there no longer counts as new.
+  const messages = useLoad<MyConversationState>(loaded ? () => api.GET('/v1/my/orgs/{orgId}/conversation/state', { params: { path: { orgId } } }) : null, [orgId, personId, pathname]);
+  usePoll(!!loaded, messages, 30_000);
+  const state = messages.data;
+  useEffect(() => {
+    onMessages(state);
+    return () => onMessages(undefined);
+  }, [state, onMessages]);
   const pages = useMemo(() => loaded && { ...gym, child, payer: loaded.payer, mayPay: !child || !!loaded.payer?.isMe }, [gym, child, loaded]);
 
   if (!loaded || !pages) return family.error ? <LoadError error={family.error} onRetry={family.reload} /> : <Loading />;

@@ -13,7 +13,7 @@ export default function InboxLayout({ children }: { children: ReactNode }) {
   if (!can('inbox.read')) return <EmptyState title="Not available">Your role does not let you read messages to the gym.</EmptyState>;
   return (
     <>
-      <div className={conversationId ? 'hidden lg:block' : ''}>
+      <div className={conversationId ? 'sr-only lg:not-sr-only' : ''}>
         <PageHeader title="Inbox" subtitle="What members, leads and others write to the gym." />
       </div>
       <div className="gap-6 lg:grid lg:grid-cols-[20rem_minmax(0,1fr)]">
