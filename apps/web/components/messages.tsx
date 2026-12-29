@@ -9,10 +9,15 @@ import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Details, EmptyState, ErrorNote, LoadError, Loading, Modal, Notice, Select, Table, Td, Th, type Tone } from '@/app/ui';
 import { isKeyOf } from './options';
 
-export type Channel = Message['channel'];
+export type AnyChannel = Message['channel'];
+/** What staff write on. Notifications in the app only go out along with a built-in message. */
+export type Channel = Exclude<AnyChannel, 'push'>;
 type Status = Message['status'];
 
-export const channelLabels: Record<Channel, string> = { email: 'Email', sms: 'Text' };
+export const channelLabels: Record<AnyChannel, string> = { email: 'Email', sms: 'Text', push: 'App' };
+const nouns: Record<AnyChannel, string> = { email: 'email', sms: 'text', push: 'notification' };
+/** For a message without a subject or words to show. */
+const nameless: Record<AnyChannel, string> = { email: 'Email', sms: 'Text message', push: 'Notification' };
 
 const statusLabels: Record<Status, string> = {
   queued: 'Waiting to send',
@@ -50,7 +55,7 @@ const isMoving = (m: Message) => m.status === 'queued' || m.status === 'sending'
 const isDue = (m: Message) => isMoving(m) && Math.abs(Date.now() - new Date(m.sendAfter).getTime()) < 120_000;
 
 /** The status in words, with the reason or the time it is waiting for. */
-function MessageStatus({ message }: { message: Message }) {
+export function MessageStatus({ message }: { message: Pick<Message, 'status' | 'detail' | 'sendAfter'> }) {
   const { timezone } = useStaff();
   const waiting = message.status === 'queued' && new Date(message.sendAfter).getTime() > Date.now();
   const notes = [message.detail, waiting && `Goes out ${formatDateTime(message.sendAfter, timezone)}`].filter(Boolean);
@@ -140,11 +145,21 @@ function EmailFrame({ html, title }: { html: string; title: string }) {
   );
 }
 
+/** Roughly as a locked phone shows it. */
+function NotificationCard({ title, text }: { title: string | null; text: string }) {
+  return (
+    <div className="max-w-sm rounded-2xl bg-sunken px-4 py-3 text-sm break-words">
+      <p className="font-semibold">{title}</p>
+      <p>{text}</p>
+    </div>
+  );
+}
+
 function SmsBubble({ text }: { text: string }) {
   return <p className="max-w-sm rounded-2xl rounded-bl-sm bg-sunken px-4 py-2.5 text-sm break-words whitespace-pre-wrap">{text}</p>;
 }
 
-export type MessageText = { channel: Channel; category: Message['category']; subject: string; body: string };
+export type MessageText = { channel: AnyChannel; category: Message['category']; subject: string; body: string };
 
 /** What a recipient would see, with sample values, while the text is being written. */
 export function LivePreview({
@@ -163,7 +178,7 @@ export function LivePreview({
     // Each field rather than `settled`, which is a new object after every pause in typing: text that was changed and put back is not read again.
     [orgId, settled.channel, settled.category, settled.subject, settled.body, templateKey],
   );
-  if (!ready) return <p className="text-sm text-muted">Write {channel === 'email' ? 'a subject and a message' : 'a message'} to see it here.</p>;
+  if (!ready) return <p className="text-sm text-muted">Write {{ email: 'a subject and a message', sms: 'a message', push: 'a title and a message' }[channel]} to see it here.</p>;
   if (preview.error) return <ErrorNote>{preview.error}</ErrorNote>;
   if (!preview.data) return <Loading />;
   const { subject: line, text: plain, html, smsSegments } = preview.data;
@@ -176,6 +191,8 @@ export function LivePreview({
           </p>
           <EmailFrame html={html} title="Email preview" />
         </>
+      ) : settled.channel === 'push' ? (
+        <NotificationCard title={line} text={plain} />
       ) : (
         <>
           <SmsBubble text={plain} />
@@ -194,7 +211,7 @@ export function LivePreview({
 
 // Log ---------------------------------------------------------------------------------
 
-type LogFilter = { personId?: string; broadcastId?: string; automationId?: string; channel?: Channel; status?: Status };
+type LogFilter = { personId?: string; broadcastId?: string; automationId?: string; channel?: AnyChannel; status?: Status };
 
 /** Messages sent, newest first: for the whole gym, or for one person, broadcast or automation. A new `refresh` value reads them again. */
 export function MessageLog({
@@ -205,7 +222,7 @@ export function MessageLog({
   empty = 'Receipts, class notices, invites and messages from staff are listed here once they go out.',
 }: Pick<LogFilter, 'personId' | 'broadcastId' | 'automationId'> & { refresh?: number | string; empty?: string }) {
   const { orgId, can, timezone } = useStaff();
-  const [channel, setChannel] = useState<Channel | ''>('');
+  const [channel, setChannel] = useState<AnyChannel | ''>('');
   const [status, setStatus] = useState<Status | ''>('');
   const [open, setOpen] = useState<Message>();
 
@@ -234,9 +251,10 @@ export function MessageLog({
     <div className="space-y-4">
       <div className="grid max-w-md grid-cols-2 gap-3">
         <Select label="Channel" value={channel} onChange={(event) => pick(() => setChannel(isKeyOf(channelLabels, event.target.value) ? event.target.value : ''))}>
-          <option value="">Email and texts</option>
+          <option value="">All channels</option>
           <option value="email">Email</option>
           <option value="sms">Texts</option>
+          <option value="push">App notifications</option>
         </Select>
         <Select label="Status" value={status} onChange={(event) => pick(() => setStatus(isKeyOf(statusLabels, event.target.value) ? event.target.value : ''))}>
           <option value="">Any status</option>
@@ -288,7 +306,7 @@ export function MessageLog({
               </Td>
               <Td className="max-w-xs">
                 <button type="button" onClick={() => setOpen(m)} className="text-left font-medium break-words text-brand-ink underline">
-                  {m.subject || m.excerpt || 'Text message'}
+                  {m.subject || m.excerpt || nameless[m.channel]}
                 </button>
               </Td>
               <Td>{channelLabels[m.channel]}</Td>
@@ -338,7 +356,7 @@ function MessageDialog({ message, onClose, onChanged }: { message: Message; onCl
     [orgId, message.id, message.status],
   );
   return (
-    <Modal title={message.subject || 'Text message'} onClose={onClose} wide>
+    <Modal title={message.subject || nameless[message.channel]} onClose={onClose} wide>
       <div className="space-y-4">
         <Details
           items={[
@@ -346,7 +364,7 @@ function MessageDialog({ message, onClose, onChanged }: { message: Message; onCl
             ['Status', <MessageStatus key="status" message={message} />],
             ['Written', formatDateTime(message.createdAt, timezone)],
             ['Sent', message.sentAt ? formatDateTime(message.sentAt, timezone) : 'Not sent'],
-            ['Kind', message.category === 'marketing' ? `Marketing ${message.channel === 'email' ? 'email' : 'text'}` : `Service ${message.channel === 'email' ? 'email' : 'text'}`],
+            ['Kind', `${message.category === 'marketing' ? 'Marketing' : 'Service'} ${nouns[message.channel]}`],
           ]}
         />
         <ErrorNote>{detail.error}</ErrorNote>
@@ -356,6 +374,8 @@ function MessageDialog({ message, onClose, onChanged }: { message: Message; onCl
             <Notice>This message contained a personal sign-in link, so its text is not shown.</Notice>
           ) : detail.data.bodyHtml ? (
             <EmailFrame html={detail.data.bodyHtml} title="Email" />
+          ) : detail.data.channel === 'push' ? (
+            <NotificationCard title={detail.data.subject} text={detail.data.bodyText} />
           ) : (
             <SmsBubble text={detail.data.bodyText} />
           ))}
@@ -367,9 +387,9 @@ function MessageDialog({ message, onClose, onChanged }: { message: Message; onCl
 
 // Templates ---------------------------------------------------------------------------
 
-/** Merge fields every message may use. The API lists fields per template; these are the ones all of them share. */
+/** Merge fields every email and text may use. The API lists fields per template; these are the ones all of them share. */
 export const sharedFields = (templates: MessageTemplate[]): string[] => {
-  const [first, ...rest] = templates;
+  const [first, ...rest] = templates.filter((t) => t.channel !== 'push');
   return (first?.fields ?? []).filter((field) => rest.every((t) => t.fields.includes(field)));
 };
 

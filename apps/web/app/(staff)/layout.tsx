@@ -8,6 +8,7 @@ import { ConfirmEmailNotice, endSession } from '@/components/account';
 import { ORG_STORAGE_KEY, StaffContext, type Staff } from '@/lib/session';
 import { destinationsFor, groupsFor, shortcutsFor } from '@/lib/staff-nav';
 import { GymTheme } from '@/components/gym-theme';
+import { useUnreadConversations } from '@/components/inbox';
 import { BottomBar, CommandBar, GroupedNav, SearchButton } from '@/components/staff-nav';
 import { Button, ErrorNote, LinkButton, Loading, Modal } from '../ui';
 import { SourceLink } from '../../components/source-link';
@@ -163,6 +164,7 @@ function Frame({
 
   const viewer = { can: staff.can, coach: staff.membership.coach };
   const groups = groupsFor(viewer);
+  const counts = { '/inbox': useUnreadConversations() };
 
   // The till needs the width of a tablet for itself, so there the navigation stays behind the menu button until the screen has room for both.
   const roomy = pathname === '/till';
@@ -239,7 +241,7 @@ function Frame({
             <p className="mt-1 font-semibold break-words">{staff.org.name}</p>
           </div>
           <SearchButton onClick={() => onSearch(true)} />
-          <GroupedNav label="Main" groups={groups} pathname={pathname} />
+          <GroupedNav label="Main" groups={groups} pathname={pathname} counts={counts} />
           <div className="border-t border-border px-2.5 pt-3">{account}</div>
         </aside>
 
@@ -258,12 +260,12 @@ function Frame({
 
       {!roomy && (
         <div className="md:hidden">
-          <BottomBar areas={shortcutsFor(groups)} pathname={pathname} moreOpen={menuOpen} onMore={() => onMenu(true)} />
+          <BottomBar areas={shortcutsFor(groups)} pathname={pathname} counts={counts} moreOpen={menuOpen} onMore={() => onMenu(true)} />
         </div>
       )}
       {menuOpen && (
         <Modal title="All areas" onClose={() => onMenu(false)}>
-          <GroupedNav label="All areas" groups={groups} pathname={pathname} tiles />
+          <GroupedNav label="All areas" groups={groups} pathname={pathname} counts={counts} tiles />
           <div className="mt-3 border-t border-border pt-4">{account}</div>
         </Modal>
       )}

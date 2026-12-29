@@ -15,6 +15,7 @@ const ICONS: Record<IconName | 'search' | 'more', string> = {
   'front-desk': 'M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 12l3 3 5-6',
   till: 'M3 6h18v12H3zM3 10h18M7 15h3',
   'my-schedule': 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
+  inbox: 'M5 4h14l2 10v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5zM3 14h5l1.5 3h5l1.5-3h5',
   people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5a6 6 0 0 1 3.5 5.5',
   leads: 'M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3.5 20a6.5 6.5 0 0 1 13 0M19 7v6M16 10h6',
   waivers: 'M6 3h8l4 4v14H6zM14 3v4h4M9 16c1.5-3 2.5-3 3 0s1.5 1 3-1',
@@ -54,7 +55,20 @@ export function NavIcon({ name, size = 18 }: { name: keyof typeof ICONS; size?: 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink';
 const GROUP_LABEL = 'px-2.5 text-xs font-semibold tracking-wide text-muted uppercase';
 
-function AreaLink({ area, pathname, tile = false }: { area: Area; pathname: string; tile?: boolean }) {
+/** How many things wait in an area, by its address. */
+export type Counts = Partial<Record<string, number>>;
+
+function Count({ value, className = '' }: { value: number | undefined; className?: string }) {
+  if (!value) return null;
+  return (
+    <span className={`min-w-5 rounded-full bg-brand px-1.5 text-center text-xs font-semibold text-brand-text ${className}`}>
+      {value > 99 ? '99+' : value}
+      <span className="sr-only"> unread</span>
+    </span>
+  );
+}
+
+function AreaLink({ area, pathname, count, tile = false }: { area: Area; pathname: string; count?: number | undefined; tile?: boolean }) {
   const active = isActive(area.href, pathname);
   return (
     <Link
@@ -65,7 +79,7 @@ function AreaLink({ area, pathname, tile = false }: { area: Area; pathname: stri
       }`}
     >
       <NavIcon name={area.icon} />
-      {area.label}
+      {area.label} <Count value={count} className="ml-auto" />
     </Link>
   );
 }
@@ -74,7 +88,7 @@ function AreaLink({ area, pathname, tile = false }: { area: Area; pathname: stri
  * Every area the person may open, by group. `tiles` lays them out two across with room for a thumb, as the phone's sheet does.
  * Otherwise the groups fill the height they are given and scroll inside it, so that Settings and what is below stay in view on a low screen.
  */
-export function GroupedNav({ label, groups, pathname, tiles = false }: { label: string; groups: Group[]; pathname: string; tiles?: boolean }) {
+export function GroupedNav({ label, groups, pathname, counts = {}, tiles = false }: { label: string; groups: Group[]; pathname: string; counts?: Counts; tiles?: boolean }) {
   const id = useId();
   return (
     <nav aria-label={label} className={`flex flex-col gap-3 ${tiles ? '' : 'min-h-0 flex-1'}`}>
@@ -87,7 +101,7 @@ export function GroupedNav({ label, groups, pathname, tiles = false }: { label: 
           <ul aria-labelledby={`${id}-${index}`} className={tiles ? 'grid grid-cols-2 gap-x-2 gap-y-1' : 'space-y-0.5'}>
             {group.areas.map((area) => (
               <li key={area.href}>
-                <AreaLink area={area} pathname={pathname} tile={tiles} />
+                <AreaLink area={area} pathname={pathname} count={counts[area.href]} tile={tiles} />
               </li>
             ))}
           </ul>
@@ -102,9 +116,11 @@ export function GroupedNav({ label, groups, pathname, tiles = false }: { label: 
 }
 
 /** The phone's bar: the person's first four areas, and the way to the rest. */
-export function BottomBar({ areas, pathname, moreOpen, onMore }: { areas: Area[]; pathname: string; moreOpen: boolean; onMore: () => void }) {
-  const cell = `flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg text-[0.6875rem] ${FOCUS}`;
+export function BottomBar({ areas, pathname, counts, moreOpen, onMore }: { areas: Area[]; pathname: string; counts: Counts; moreOpen: boolean; onMore: () => void }) {
+  const cell = `relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg text-[0.6875rem] ${FOCUS}`;
+  const onIcon = 'absolute top-0.5 left-1/2 ml-1.5';
   // An area that is open but has no place in the bar is reached through More, so More is lit for it.
+  const waitingElsewhere = Object.entries(counts).reduce((sum, [href, count = 0]) => (areas.some((area) => area.href === href) ? sum : sum + count), 0);
   const elsewhere = !areas.some((area) => isActive(area.href, pathname));
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-surface px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
@@ -119,6 +135,7 @@ export function BottomBar({ areas, pathname, moreOpen, onMore }: { areas: Area[]
           >
             <NavIcon name={area.icon} size={22} />
             <span className="max-w-full truncate px-0.5">{area.label}</span>
+            <Count value={counts[area.href]} className={onIcon} />
           </Link>
         );
       })}
@@ -131,6 +148,7 @@ export function BottomBar({ areas, pathname, moreOpen, onMore }: { areas: Area[]
       >
         <NavIcon name="more" size={22} />
         More
+        <Count value={waitingElsewhere} className={onIcon} />
       </button>
     </nav>
   );

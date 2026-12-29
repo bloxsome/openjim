@@ -7,6 +7,7 @@ import {
   api,
   errorCode,
   failure,
+  OFFLINE,
   type Conversation,
   type ConversationSummary,
   type Inbox,
@@ -18,7 +19,9 @@ import { formatDateTime, fullName, text } from '@/lib/format';
 import { useDebounced, useLoad, useNewest, usePoll, useRequestId, useUnsavedWarning } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Checkbox, EmptyState, ErrorNote, Field, Form, LoadError, Loading, Modal, Notice, Select, Switch, Textarea } from '@/app/ui';
+import { AlreadyArrived, Bubble } from './conversation';
 import { MessageStatus } from './messages';
+import { isKeyOf } from './options';
 
 export const inboxChannels: Record<ReplyChannel['channel'], string> = { app: 'In the app', sms: 'Text', email: 'Email' };
 
@@ -33,29 +36,25 @@ function useAnnounced(reload: () => void) {
 }
 
 const useInbox = () => {
-  const { orgId } = useStaff();
-  const inbox = useLoad<Inbox>(() => api.GET('/v1/orgs/{orgId}/inbox', { params: { path: { orgId } } }), [orgId]);
+  const { orgId, can } = useStaff();
+  const allowed = can('inbox.read');
+  const inbox = useLoad<Inbox>(allowed ? () => api.GET('/v1/orgs/{orgId}/inbox', { params: { path: { orgId } } }) : null, [orgId, allowed]);
   useAnnounced(inbox.reload);
   return inbox;
 };
 
-/** How many conversations are unread, in the menu. */
-export function UnreadCount() {
+/** How many conversations are unread, for the menu. Nothing to those who may not read them. */
+export function useUnreadConversations(): number | undefined {
+  const { can } = useStaff();
   const inbox = useInbox();
-  usePoll(true, inbox, 30_000);
-  const count = inbox.data?.unread;
-  if (!count) return null;
-  return (
-    <span className="ml-2 rounded-full bg-brand px-2 py-0.5 text-xs font-semibold text-brand-text">
-      {count > 99 ? '99+' : count}
-      <span className="sr-only"> unread</span>
-    </span>
-  );
+  usePoll(can('inbox.read'), inbox, 30_000);
+  return can('inbox.read') ? inbox.data?.unread : undefined;
 }
 
 // List --------------------------------------------------------------------------------
 
-type Status = 'open' | 'done' | 'all';
+const statuses = { open: 'Open', done: 'Done', all: 'All' };
+type Status = keyof typeof statuses;
 const nameOf = (c: ConversationSummary) => c.person?.name ?? c.phone ?? 'Unknown';
 
 export function ConversationList() {
@@ -83,10 +82,12 @@ export function ConversationList() {
       <div className="space-y-3">
         <Field label="Search" type="search" maxLength={100} placeholder="Name, number, email or words" value={search} onChange={(event) => setSearch(event.target.value)} />
         <div className="grid grid-cols-2 gap-3">
-          <Select label="Show" value={status} onChange={(event) => setStatus(event.target.value as Status)}>
-            <option value="open">Open</option>
-            <option value="done">Done</option>
-            <option value="all">All</option>
+          <Select label="Show" value={status} onChange={(event) => isKeyOf(statuses, event.target.value) && setStatus(event.target.value)}>
+            {Object.entries(statuses).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
           </Select>
           <Select label="Assigned to" value={assigned} onChange={(event) => setAssigned(event.target.value)}>
             <option value="">Anyone</option>
@@ -117,11 +118,11 @@ export function ConversationList() {
               <Link
                 href={`/inbox/${c.id}`}
                 aria-current={c.id === conversationId ? 'page' : undefined}
-                className={`block px-4 py-3 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand ${c.id === conversationId ? 'bg-brand/10' : 'hover:bg-background'}`}
+                className={`block px-4 py-3 text-sm -outline-offset-2 ${c.id === conversationId ? 'bg-brand-soft' : 'hover:bg-sunken/60'}`}
               >
                 <span className="flex items-center gap-2">
                   {c.unread && (
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-brand">
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-brand-ink">
                       <span className="sr-only">Unread</span>
                     </span>
                   )}
@@ -132,7 +133,7 @@ export function ConversationList() {
                 </span>
                 {c.last && (
                   <span className={`mt-0.5 block truncate ${c.unread ? '' : 'text-muted'}`}>
-                    {c.last.fromGym && 'You: '}
+                    {c.last.fromGym && 'Gym: '}
                     {c.last.excerpt || 'No text'}
                   </span>
                 )}
@@ -166,7 +167,7 @@ export function ConversationList() {
           {!inbox.data.memberMessages && can('message.manage') && (
             <p className="mt-3 text-xs text-muted">
               Members cannot write to you in the app yet. Turn it on in the{' '}
-              <Link href="/settings" className="text-brand underline">
+              <Link href="/settings#email-and-texts" className="text-brand-ink underline">
                 settings
               </Link>
               .
@@ -186,10 +187,9 @@ export function ConversationView({ id }: { id: string }) {
   const path = { orgId, conversationId: id };
   const loaded = useLoad<Conversation>(() => api.GET('/v1/orgs/{orgId}/conversations/{conversationId}', { params: { path } }), [orgId, id]);
   usePoll(true, loaded, 5000);
-  // A read that fails must not take an answer half written off the screen.
-  const last = useRef<Conversation>(undefined);
-  if (loaded.data) last.current = loaded.data;
-  const c = loaded.data ?? last.current;
+  const c = loaded.data;
+  const wasThere = useRef(false);
+  if (c) wasThere.current = true;
   const mayReply = can('inbox.reply');
   const { reload } = loaded;
 
@@ -206,7 +206,7 @@ export function ConversationView({ id }: { id: string }) {
 
   const back = (
     <p className="text-sm lg:hidden">
-      <Link href="/inbox" className="text-brand underline">
+      <Link href="/inbox" className="inline-flex items-center text-brand-ink underline coarse:min-h-11">
         ← Inbox
       </Link>
     </p>
@@ -215,7 +215,13 @@ export function ConversationView({ id }: { id: string }) {
     return (
       <div className="space-y-4">
         {back}
-        {loaded.error ? <LoadError error={loaded.error} onRetry={reload} /> : <Loading />}
+        {wasThere.current ? (
+          <EmptyState title="This conversation is no longer here">It may have been moved into another one, or the person has deleted their account.</EmptyState>
+        ) : loaded.error ? (
+          <LoadError error={loaded.error} onRetry={reload} />
+        ) : (
+          <Loading />
+        )}
       </div>
     );
   }
@@ -231,7 +237,7 @@ export function ConversationView({ id }: { id: string }) {
       {back}
       <header className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="min-w-0 text-xl font-semibold break-words">
+          <h2 className="min-w-0 font-display text-xl break-words">
             {c.person && can('people.read') ? (
               <Link href={`/people/${c.person.id}`} className="hover:underline">
                 {c.person.name}
@@ -269,7 +275,7 @@ export function ConversationView({ id }: { id: string }) {
           {c.dropped === 1 ? '1 message was' : `${c.dropped} messages were`} not kept, because more came in within an hour than anybody could answer.
         </Notice>
       )}
-      {loaded.error && <ErrorNote>{loaded.error}</ErrorNote>}
+      <ErrorNote>{loaded.error}</ErrorNote>
       <ThreadBox conversation={c} timezone={timezone} onChanged={reload} />
       {mayReply && <Reply conversation={c} onSent={reload} />}
     </section>
@@ -287,7 +293,7 @@ function Assign({ conversation: c, onChange }: { conversation: Conversation; onC
       <Select
         label="Assigned to"
         value={c.assignedTo?.userId ?? ''}
-        onChange={async (event) => setError((await onChange(event.target.value || null).catch(() => 'Could not reach the server. Try again.')) ?? undefined)}
+        onChange={async (event) => setError((await onChange(event.target.value || null).catch(() => OFFLINE)) ?? undefined)}
       >
         <option value="">Nobody</option>
         {shown.map((s) => (
@@ -448,7 +454,7 @@ function LinkDialog({
             <div className="divide-y divide-border rounded-md border border-border">
               {people.map((p) => (
                 <label key={p.id} className="flex items-center gap-3 px-3 py-2 text-sm">
-                  <input type="radio" name="person" checked={chosen === p.id} onChange={() => setChosen(p.id)} className="h-4 w-4 accent-(--oj-brand)" />
+                  <input type="radio" name="person" checked={chosen === p.id} onChange={() => setChosen(p.id)} className="h-4.5 w-4.5 shrink-0 accent-(--oj-brand)" />
                   <span className="min-w-0">
                     <span className="block font-medium break-words">{p.name}</span>
                     {p.detail && <span className="block text-xs break-all text-muted">{p.detail}</span>}
@@ -516,13 +522,13 @@ function ThreadBox({ conversation: c, timezone, onChanged }: { conversation: Con
         </div>
       )}
       {items.length === 0 && <p className="py-8 text-center text-sm text-muted">Nothing has been written yet.</p>}
-      {groups.map((group) => (group[0]!.kind === 'automatic' ? <Automatic key={group[0]!.id} items={group} timezone={timezone} /> : <Bubble key={group[0]!.id} item={group[0]!} onChanged={onChanged} />))}
+      {groups.map((group) => (group[0]!.kind === 'automatic' ? <Automatic key={group[0]!.id} items={group} timezone={timezone} /> : <Written key={group[0]!.id} item={group[0]!} onChanged={onChanged} />))}
     </div>
   );
 }
 
 function Automatic({ items, timezone }: { items: ThreadItem[]; timezone: string }) {
-  const line = (i: ThreadItem) => `${i.subject} · ${i.channel === 'sms' ? 'text' : 'email'} · ${formatDateTime(i.at, timezone)}`;
+  const line = (i: ThreadItem) => `${i.subject} · ${inboxChannels[i.channel].toLowerCase()} · ${formatDateTime(i.at, timezone)}`;
   if (items.length === 1) return <p className="text-center text-xs break-words text-muted">Sent automatically: {line(items[0]!)}</p>;
   return (
     <details className="text-center text-xs text-muted">
@@ -538,23 +544,22 @@ function Automatic({ items, timezone }: { items: ThreadItem[]; timezone: string 
   );
 }
 
-function Bubble({ item: i, onChanged }: { item: ThreadItem; onChanged: () => void }) {
+function Written({ item: i, onChanged }: { item: ThreadItem; onChanged: () => void }) {
   const { orgId, can, timezone } = useStaff();
-  const gone = i.delivery && (i.delivery.status !== 'sent' && i.delivery.status !== 'delivered');
+  const notOut = i.delivery && i.delivery.status !== 'sent' && i.delivery.status !== 'delivered';
   return (
     <article className={`flex flex-col ${i.fromGym ? 'items-end' : 'items-start'}`}>
-      <div className={`max-w-[88%] rounded-2xl px-4 py-2.5 text-sm sm:max-w-[75%] ${i.fromGym ? 'rounded-br-sm bg-brand/10' : 'rounded-bl-sm bg-slate-100'}`}>
-        {i.subject && <p className="mb-1 font-medium break-words">{i.subject}</p>}
+      <Bubble mine={i.fromGym} subject={i.subject}>
         {i.body ? <p className="break-words whitespace-pre-wrap">{i.body}</p> : <p className="text-muted italic">No text</p>}
-      </div>
+      </Bubble>
       <div className={`mt-1 max-w-[88%] space-y-1 text-xs text-muted ${i.fromGym ? 'text-right' : ''}`}>
         <p className="break-words">
           {[i.by, inboxChannels[i.channel], formatDateTime(i.at, timezone), i.read === null ? null : i.read ? 'Read' : 'Not read yet'].filter(Boolean).join(' · ')}
         </p>
-        {i.otherAddress && <p className="break-words text-amber-900">From {i.address}, which is not an address of theirs. Anybody can have sent it.</p>}
+        {i.otherAddress && <p className="break-words text-warning">From {i.address}, which is not an address of theirs. Anybody can have sent it.</p>}
         {i.attachments > 0 && <p>{i.attachments === 1 ? 'A file' : `${i.attachments} files`} came with it. OpenJim does not keep files, so ask for them another way.</p>}
         {i.note && <p className="break-words">{i.note}</p>}
-        {gone && (
+        {notOut && (
           <div className="flex flex-wrap items-start justify-end gap-2">
             <MessageStatus message={i.delivery!} />
             {i.delivery!.status === 'queued' && can('message.send') && (
@@ -593,34 +598,57 @@ function Reply({ conversation: c, onSent }: { conversation: Conversation; onSent
   const [subject, setSubject] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const { idFor, settle } = useRequestId();
+  // The server said it is quiet hours before the conversation, read a moment earlier, did.
+  const [late, setLate] = useState(false);
+  const [arrived, setArrived] = useState(false);
+  // Without what is in it: after a lost answer, a corrected text must not go out next to the first one.
+  const { idFor, settle, startOver } = useRequestId();
   useUnsavedWarning(body.trim() !== '', 'Leave without sending your answer?');
-  const way = c.channels.find((w) => w.channel === (picked ?? likely(c)) && !w.reason);
-  const quiet = way?.channel === 'sms' ? c.quietUntil : null;
+  // What was on the screen when they began to write: the answer stays on that channel whatever comes in, and is refused if a colleague has answered since.
+  const [begun, setBegun] = useState<{ channel: ReplyChannel['channel'] | undefined; seen: string | null | undefined }>();
+  const way = c.channels.find((w) => w.channel === (picked ?? begun?.channel ?? likely(c)) && !w.reason);
+  const quiet = way?.channel === 'sms' && (c.quietUntil !== null || late);
+
+  function write(next: string) {
+    setBody(next);
+    if (next.trim() !== '') return setBegun(begun ?? { channel: way?.channel, seen: c.latestId });
+    // Whoever empties the field is done with that answer, whatever became of it.
+    setBegun(undefined);
+    setArrived(false);
+    setLate(false);
+    startOver();
+  }
+  function clear() {
+    write('');
+    setSubject(undefined);
+  }
 
   async function send(quietHours?: 'send' | 'wait') {
     if (!way || busy) return;
-    if (!body.trim()) return setError('Write a message');
+    if (!body.trim()) return setError('Write a message.');
     setBusy(true);
     setError(undefined);
     const answer = { channel: way.channel, body, ...(way.channel === 'email' && subject?.trim() ? { subject } : {}), ...(quietHours ? { quietHours } : {}) };
     try {
       const result = await api.POST('/v1/orgs/{orgId}/conversations/{conversationId}/replies', {
         params: { path: { orgId, conversationId: c.id } },
-        body: { ...answer, requestId: idFor(JSON.stringify(answer)), seen: c.latestId },
+        body: { ...answer, requestId: idFor(), seen: begun?.seen === undefined ? c.latestId : begun.seen },
       });
       settle(result);
       const problem = failure(result, 'Could not send this');
-      if (problem) setError(problem);
-      else {
-        setBody('');
-        setSubject(undefined);
+      const code = errorCode(result.error);
+      if (!problem) {
+        clear();
         announce();
-      }
-      // Also when it was refused for something that is not on the screen yet: a colleague's answer, or the hour.
-      if (!problem || errorCode(result.error)) onSent();
+      } else if (code === 'already_sent') setArrived(true);
+      else if (code === 'quiet_hours') setLate(true);
+      else setError(problem);
+      // What was sent meanwhile is shown now, so sending again is a decision made knowing it.
+      if (code === 'already_sent' || code === 'answered_meanwhile') setBegun({ channel: way.channel, seen: undefined });
+      // Also when it was refused for something that is not on the screen yet: a colleague's answer, or the first try.
+      if (code !== 'person_deleted') onSent();
     } catch {
-      setError('Could not reach the server. Check your connection and try again.');
+      setError(OFFLINE);
     }
     setBusy(false);
   }
@@ -631,7 +659,7 @@ function Reply({ conversation: c, onSent }: { conversation: Conversation; onSent
       className="space-y-4 rounded-xl border border-border bg-surface p-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!quiet) void send();
+        if (!quiet && !arrived) void send();
       }}
     >
       <fieldset>
@@ -645,7 +673,7 @@ function Reply({ conversation: c, onSent }: { conversation: Conversation; onSent
                 disabled={w.reason !== null}
                 checked={way?.channel === w.channel}
                 onChange={() => setPicked(w.channel)}
-                className="mt-0.5 h-4 w-4 shrink-0 accent-(--oj-brand)"
+                className="mt-0.5 h-4.5 w-4.5 shrink-0 accent-(--oj-brand)"
               />
               <span className="min-w-0 break-words">
                 <span className="font-medium">{inboxChannels[w.channel]}</span>{' '}
@@ -660,11 +688,20 @@ function Reply({ conversation: c, onSent }: { conversation: Conversation; onSent
       ) : (
         <>
           {way.channel === 'email' && <Field label="Subject" maxLength={250} value={subject ?? c.emailSubject} onChange={(event) => setSubject(event.target.value)} />}
-          <Textarea label="Message" rows={4} maxLength={5000} value={body} onChange={(event) => setBody(event.target.value)} />
+          <Textarea label="Message" rows={4} maxLength={5000} value={body} onChange={(event) => write(event.target.value)} />
           <ErrorNote>{error}</ErrorNote>
-          {quiet ? (
+          {arrived ? (
+            <AlreadyArrived
+              what="answer"
+              onAgain={() => {
+                startOver();
+                setArrived(false);
+              }}
+              onDiscard={clear}
+            />
+          ) : quiet ? (
             <>
-              <Notice tone="warning">It is quiet hours at the gym. A text can wait until {formatDateTime(quiet, timezone)}, or go out now and perhaps wake them.</Notice>
+              <Notice tone="warning">It is quiet hours at the gym. A text can wait until {c.quietUntil ? formatDateTime(c.quietUntil, timezone) : 'they end'}, or go out now and perhaps wake them.</Notice>
               <div className="flex flex-wrap gap-2">
                 <Button disabled={busy} onClick={() => void send('wait')}>
                   Send when quiet hours end

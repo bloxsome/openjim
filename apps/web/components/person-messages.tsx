@@ -7,7 +7,7 @@ import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { Badge, Button, Card, ErrorNote, Field, Form, Loading, Modal, Select, Switch, Textarea } from '@/app/ui';
 import { blockReason, channelLabels, LivePreview, MessageLog, SendOutcome, type Channel } from './messages';
-import { isKeyOf } from './options';
+import { isOneOf } from './options';
 
 export function MessagesTab({ person, startComposing = false }: { person: Person; startComposing?: boolean }) {
   const { orgId, can } = useStaff();
@@ -151,7 +151,7 @@ export function Composer({ person, onChanged, onClose }: { person: Pick<Person, 
           label="Send by"
           value={channel}
           onChange={(event) => {
-            if (!isKeyOf(channelLabels, event.target.value)) return;
+            if (!isOneOf(['email', 'sms'], event.target.value)) return;
             setChannel(event.target.value);
             setTemplateId('');
           }}

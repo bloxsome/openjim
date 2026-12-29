@@ -111,6 +111,7 @@ export type MessagingProviderInfo = Ok<'/v1/orgs/{orgId}/messaging/providers', '
 export type PersonMessaging = Ok<'/v1/orgs/{orgId}/people/{personId}/messaging', 'get'>;
 export type MessagePreferences = Ok<'/v1/my/orgs/{orgId}/message-preferences', 'get'>;
 export type PushPreferences = Ok<'/v1/my/orgs/{orgId}/push-preferences', 'get'>;
+export type StaffPushPreferences = Ok<'/v1/orgs/{orgId}/push-preferences', 'get'>;
 export type StaffInvite = Ok<'/v1/orgs/{orgId}/invites', 'get'>[number];
 export type StaffInviteIssued = Ok<'/v1/orgs/{orgId}/invites', 'post', 201>;
 export type StaffInviteLookup = Ok<'/v1/public/invites/lookup', 'post'>;
