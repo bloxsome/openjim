@@ -47,7 +47,7 @@ async function personMessaging(messenger: Messenger, tx: Tx, orgId: string, pers
 
 async function marketingMessage(db: Database, messageId: string) {
   const [row] = await db.system
-    .select({ orgId: orgs.id, orgName: orgs.name, personId: messages.personId, channel: messages.channel })
+    .select({ orgId: orgs.id, orgName: orgs.name, brandColor: orgs.brandColor, personId: messages.personId, channel: messages.channel })
     .from(messages)
     .innerJoin(orgs, eq(orgs.id, messages.orgId))
     .where(and(eq(messages.id, messageId), eq(messages.category, 'marketing')));
@@ -143,7 +143,7 @@ export const unsubscribeRoutes =
         if (req.headers.accept?.includes('text/html')) return reply.redirect(`${config.publicWebUrl}/unsubscribe?m=${req.params.messageId}`, 302);
         const m = await marketingMessage(db, req.params.messageId);
         const subscribed = await db.withOrg(m.orgId, (tx) => messenger.accepts(tx, m.orgId, m.personId, m.channel, 'marketing'));
-        return { orgName: m.orgName, channel: m.channel, subscribed };
+        return { orgName: m.orgName, brandColor: m.brandColor, channel: m.channel, subscribed };
       },
     );
 
@@ -161,7 +161,7 @@ export const unsubscribeRoutes =
           await db.withOrg(m.orgId, (tx) =>
             messenger.setConsent(tx, m.orgId, m.personId, [{ channel: m.channel, category: 'marketing', granted: false }], 'unsubscribe_link', { messageId: req.params.messageId }),
           );
-          return { orgName: m.orgName, channel: m.channel, subscribed: false };
+          return { orgName: m.orgName, brandColor: m.brandColor, channel: m.channel, subscribed: false };
         },
       );
     });

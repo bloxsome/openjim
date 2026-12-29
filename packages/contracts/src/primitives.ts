@@ -9,6 +9,11 @@ export const minorUnits = z.number().int().min(0).max(100_000_000);
 export const NamedRef = z.object({ id, name: z.string() });
 export const localTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour HH:MM');
 
+/** `#rgb` or `#rrggbb`. It ends up in stylesheets, so nothing else is let through. */
+export const hexColor = z.string().trim().toLowerCase().regex(/^#([0-9a-f]{3}|[0-9a-f]{6})$/, 'Use # and three or six digits, such as #2563eb');
+/** The gym's own color, as `#rgb` or `#rrggbb`; null for the default of the apps. */
+export const brandColor = z.string().nullable();
+
 /** One page of a list, as every list that is paged takes it. */
 export const page = {
   limit: z.coerce.number().int().min(1).max(200).default(50),

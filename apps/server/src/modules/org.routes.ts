@@ -102,7 +102,7 @@ const organizationRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, { db, aut
     async (req) => {
       const ctx = await auth.orgContext(req, req.params.orgId, 'org.update');
       const org = await db.withOrg(ctx.orgId, async (tx) => {
-        const [updated] = await tx.update(orgs).set({ name: req.body.name }).where(eq(orgs.id, ctx.orgId)).returning();
+        const [updated] = await tx.update(orgs).set({ ...req.body, name: req.body.name ?? sql`${orgs.name}` }).where(eq(orgs.id, ctx.orgId)).returning();
         if (!updated) throw notFound();
         await emit(tx, ctx.orgId, 'org.updated', { orgId: updated.id, name: updated.name });
         return updated;

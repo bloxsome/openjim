@@ -47,6 +47,7 @@ export const orgs = pgTable('orgs', {
   slug: text('slug').notNull(),
   defaultCurrency: char('default_currency', { length: 3 }).notNull().default('USD'),
   paymentProvider: text('payment_provider'),
+  brandColor: text('brand_color'),
   createdAt,
 });
 

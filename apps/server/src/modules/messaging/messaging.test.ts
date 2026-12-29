@@ -137,7 +137,7 @@ describe('sending', () => {
 
     // Opening the link changes nothing (mail scanners open links); the one-click form post does.
     const url = `/v1/public/unsubscribe/${allowed.id}`;
-    expect((await h.app.inject({ url })).json()).toEqual({ orgName: 'Iron Works', channel: 'email', subscribed: true });
+    expect((await h.app.inject({ url })).json()).toEqual({ orgName: 'Iron Works', brandColor: null, channel: 'email', subscribed: true });
     const posted = await h.app.inject({ method: 'POST', url, headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: 'List-Unsubscribe=One-Click' });
     expect(posted.json()).toMatchObject({ subscribed: false });
     const { rows: consents } = await h.db.pool.query("select message_id from message_consents where person_id = $1 and source = 'unsubscribe_link'", [person.id]);

@@ -47,12 +47,13 @@ const tags = ['kiosk'];
 const status = ({ db, config }: AppDeps, kiosk: KioskRow) =>
   db.withOrg(kiosk.orgId, async (tx) => {
     const settings = await getCheckinSettings(tx);
-    const [org] = await tx.select({ name: orgs.name }).from(orgs);
+    const [org] = await tx.select({ name: orgs.name, brandColor: orgs.brandColor }).from(orgs);
     const [location] = await tx.select().from(locations).where(eq(locations.id, kiosk.locationId));
     const asksForCode = settings.appCheckin === 'gym_code' || settings.appCheckin === 'kiosk_code';
     const code = asksForCode ? await currentKioskCode(tx, kiosk.orgId, kiosk.locationId, new Date()) : null;
     return {
       gymName: org!.name,
+      brandColor: org!.brandColor,
       locationName: location!.name,
       timezone: location!.timezone,
       lookup: settings.kioskLookup,

@@ -192,10 +192,11 @@ export async function guestAppointment(tx: Tx, token: string, now: Date) {
   const [found] = await bookingsOf(tx, eq(appointmentBookings.guestToken, token), 'soonest');
   if (!found) throw notFound('This booking does not exist. Check the link in your email');
   const { booking, appointment, type, coach, location } = found.row;
-  const [org] = await tx.select({ name: orgs.name, slug: orgs.slug }).from(orgs);
+  const [org] = await tx.select({ name: orgs.name, slug: orgs.slug, brandColor: orgs.brandColor }).from(orgs);
   const [invoice] = booking.invoiceId ? await tx.select().from(invoices).where(eq(invoices.id, booking.invoiceId)) : [];
   return {
     gymName: org!.name,
+    brandColor: org!.brandColor,
     gymSlug: org!.slug,
     type: type.name,
     coach: coach.name,

@@ -21,7 +21,7 @@ describe('pairing', () => {
 
     const device = await w.pairWith(made.pairingCode.toLowerCase().replace('-', ' '));
     expect((await w.pair(made.pairingCode)).statusCode).toBe(404);
-    expect(await w.ok(device.call('GET', ''))).toEqual({ gymName: 'Iron Works', locationName: 'Main floor', timezone: 'UTC', lookup: true, gymCode: null });
+    expect(await w.ok(device.call('GET', ''))).toEqual({ gymName: 'Iron Works', brandColor: null, locationName: 'Main floor', timezone: 'UTC', lookup: true, gymCode: null });
     const [listed] = await w.ok(w.call(g, 'GET', kioskUrl(g)));
     expect(listed).toMatchObject({ id: made.id, status: 'paired' });
     expect(Math.abs(Date.parse(listed.lastSeenAt) - Date.now())).toBeLessThan(60_000);
