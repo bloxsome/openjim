@@ -2,8 +2,11 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
   isE164,
   type DeliveryEvent,
+  type EmailEvent,
   type EmailInput,
   type EmailProvider,
+  type InboundEmail,
+  type InboundEmailText,
   type MessagingAccountRef,
   type MessagingWebhookRequest,
   type SendResult,
@@ -75,13 +78,16 @@ class FakeTransport<T extends { messageId: string }> {
   }
 }
 
+export type FakeReceivedEmail = InboundEmail & { content: InboundEmailText };
+
 /** Keeps emails in memory instead of sending them. For development and tests. */
 export class FakeEmailProvider implements EmailProvider {
   readonly id: string = 'fake-email';
   readonly displayName: string = 'Fake email (development only)';
   readonly channel = 'email';
-  readonly capabilities = { idempotentSends: true, attachments: true, deliveryEvents: true };
+  readonly capabilities = { idempotentSends: true, attachments: true, deliveryEvents: true, inbound: true };
   private readonly transport: FakeTransport<EmailInput>;
+  private readonly received = new Map<string, InboundEmailText>();
 
   constructor(secret = 'fake-email-secret') {
     this.transport = new FakeTransport('em', secret);
@@ -96,12 +102,24 @@ export class FakeEmailProvider implements EmailProvider {
     return this.transport.send(account, input, local === 'reject' || local === 'busy' || local === 'lost' ? local : 'ok');
   }
 
-  signWebhook(events: DeliveryEvent[], orgId: string | null = null): MessagingWebhookRequest {
+  /** An email's text travels in its webhook, as there is nowhere to keep it for a server in another process. */
+  signWebhook(events: Array<DeliveryEvent | FakeReceivedEmail>, orgId: string | null = null): MessagingWebhookRequest {
     return this.transport.sign(events, orgId);
   }
 
-  async parseWebhook(request: MessagingWebhookRequest): Promise<DeliveryEvent[]> {
-    return this.transport.parse<DeliveryEvent>(request);
+  async parseWebhook(request: MessagingWebhookRequest): Promise<EmailEvent[]> {
+    return this.transport.parse<DeliveryEvent | FakeReceivedEmail>(request).map((event) => {
+      if (event.type !== 'inbound') return event;
+      const { content, ...email } = event;
+      this.received.set(email.providerMessageId, content);
+      return email;
+    });
+  }
+
+  async readInbound(_account: MessagingAccountRef, providerMessageId: string): Promise<InboundEmailText> {
+    const content = this.received.get(providerMessageId);
+    if (!content) throw new Error('No such email');
+    return content;
   }
 }
 

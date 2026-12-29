@@ -247,6 +247,11 @@ describe('webhook events', () => {
     expect(await reply('STOP', undefined, `rcs:${INPUT.to}`)).toMatchObject({ from: INPUT.to, keyword: 'stop' });
   });
 
+  it('counts the pictures that come with a text', async () => {
+    const params = { MessageSid: 'MM1', From: INPUT.to, To: SENDER, Body: '', NumMedia: '2' };
+    expect(await provider.parseWebhook(twilio.webhook(SID, HOOK, params))).toMatchObject([{ type: 'inbound', body: '', attachments: 2 }]);
+  });
+
   it('ignores a signed request that is no message', async () => {
     expect(await provider.parseWebhook(twilio.webhook(SID, HOOK, { CallSid: 'CA1' }))).toEqual([]);
   });

@@ -18,11 +18,11 @@ export default defineConfig({
     alias: [
       { find: /^@\//, replacement: at('apps/web/') },
       { find: /^@openjim\/provider-kit\/testing$/, replacement: at('packages/provider-kit/src/testing.ts') },
-      { find: /^@openjim\/((?:payments|email|sms)-[a-z]+)\/testing$/, replacement: at('providers/$1/src/testing/index.ts') },
+      { find: /^@openjim\/((?:payments|email|sms|push)-[a-z]+)\/testing$/, replacement: at('providers/$1/src/testing/index.ts') },
       { find: /^@openjim\/(contracts|provider-kit|api-client|ui|training|checkin-code)$/, replacement: at('packages/$1/src/index.ts') },
-      { find: /^@openjim\/contracts\/(deletion|memberships|messages|money|plans|reports|zones)$/, replacement: at('packages/contracts/src/$1.ts') },
+      { find: /^@openjim\/contracts\/(deletion|memberships|messages|money|plans|push|reports|zones)$/, replacement: at('packages/contracts/src/$1.ts') },
       { find: /^@openjim\/checkin-code\/(qr|scan|reading|camera)$/, replacement: at('packages/checkin-code/src/$1.ts') },
-      { find: /^@openjim\/((?:payments|email|sms)-[a-z]+)$/, replacement: at('providers/$1/src/index.ts') },
+      { find: /^@openjim\/((?:payments|email|sms|push)-[a-z]+)$/, replacement: at('providers/$1/src/index.ts') },
     ],
   },
   test: {
@@ -34,7 +34,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       // Screens and components are covered by the browser tests in e2e/, which are not measured here.
-      include: ['apps/server/src/**', 'apps/web/lib/{api,format}.ts', 'apps/mobile/src/lib/{api,checkin,format,gymCode,hostedSetup,mode,refusals,staffClasses}.ts', 'packages/{api-client,checkin-code,contracts,provider-kit,training}/src/**', 'providers/*/src/**'],
+      include: ['apps/server/src/**', 'apps/web/lib/{api,format}.ts', 'apps/mobile/src/lib/{api,checkin,format,gymCode,hostedSetup,mode,notificationLink,refusals,staffClasses}.ts', 'packages/{api-client,checkin-code,contracts,provider-kit,training}/src/**', 'providers/*/src/**'],
       exclude: [
         '**/*.test.ts',
         '**/testing/**',

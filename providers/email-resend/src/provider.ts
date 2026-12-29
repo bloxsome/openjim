@@ -1,10 +1,13 @@
 import {
   WebhookVerificationError,
   type CredentialField,
-  type DeliveryEvent,
+  htmlToText,
+  isAutomatic,
   type EmailAddress,
+  type EmailEvent,
   type EmailInput,
   type EmailProvider,
+  type InboundEmailText,
   type MessagingAccountRef,
   type MessagingWebhookRequest,
   type RejectReason,
@@ -39,7 +42,7 @@ const CREDENTIAL_FIELDS: readonly CredentialField[] = [
   {
     key: 'apiKey',
     label: 'API key',
-    help: 'Starts with re_. In Resend, open API Keys and create one. "Sending access" is enough.',
+    help: 'Starts with re_. In Resend, open API Keys and create one. "Sending access" is enough, unless replies to your email should arrive in the inbox: reading them takes "Full access".',
     secret: true,
   },
   {
@@ -97,7 +100,7 @@ export class ResendEmailProvider implements EmailProvider {
   readonly id = 'resend';
   readonly displayName = 'Resend';
   readonly channel = 'email';
-  readonly capabilities = { idempotentSends: true, attachments: true, deliveryEvents: true };
+  readonly capabilities = { idempotentSends: true, attachments: true, deliveryEvents: true, inbound: true };
   readonly credentialFields = CREDENTIAL_FIELDS;
 
   private readonly resolveCredentials: ResendEmailProviderOptions['credentials'];
@@ -158,7 +161,7 @@ export class ResendEmailProvider implements EmailProvider {
     return { status: 'accepted', providerMessageId: id };
   }
 
-  async parseWebhook(request: MessagingWebhookRequest): Promise<DeliveryEvent[]> {
+  async parseWebhook(request: MessagingWebhookRequest): Promise<EmailEvent[]> {
     const credentials = await this.resolveCredentials(request.orgId);
     if (!credentials) throw new WebhookVerificationError(NOT_CONNECTED_MESSAGE);
     verifySignature(request, credentials.webhookSecret.trim());
@@ -169,6 +172,26 @@ export class ResendEmailProvider implements EmailProvider {
       throw new WebhookVerificationError('The webhook body is not valid JSON');
     }
     return translateEvent(payload);
+  }
+
+  /** The webhook leaves the text of an email out, so it is asked for. */
+  async readInbound(account: MessagingAccountRef, providerMessageId: string): Promise<InboundEmailText> {
+    const nothing = (problem: string): InboundEmailText => ({ text: null, problem, automatic: false });
+    const apiKey = (await this.resolveCredentials(account.orgId))?.apiKey.trim();
+    if (!apiKey || !API_KEY_PATTERN.test(apiKey)) return nothing(NOT_CONNECTED_MESSAGE);
+    // Pictures stay references: as part of the HTML, which is the default, they could make it many megabytes long.
+    const answer = await this.request(apiKey, 'GET', `/emails/receiving/${encodeURIComponent(providerMessageId)}?html_format=cid`);
+    if (!answer.ok) {
+      const failure = failureOf(answer, apiKey);
+      if (isKeyError(failure)) return nothing('The Resend API key may not read received email. Create one with "Full access" and enter it in the settings.');
+      if (answer.status === 404) return nothing('Resend no longer has this email');
+      throw new Error(`Resend answered with HTTP status ${answer.status} when asked for a received email`);
+    }
+    const { text, html, headers } = answer.body;
+    return {
+      text: typeof text === 'string' && text.trim() ? text : typeof html === 'string' ? htmlToText(html) : '',
+      automatic: isAutomatic(headers && typeof headers === 'object' ? (headers as Record<string, unknown>) : {}),
+    };
   }
 
   /** Throws only when no complete answer arrived. */

@@ -124,7 +124,7 @@ Some carriers never confirm delivery, so a text can stay at "sent" for good.
 ## Not supported yet
 
 - API keys, and webhooks signed with a Twilio shared key (HMAC-SHA256)
-- Pictures (MMS); an incoming picture arrives as its text only
+- Pictures (MMS); an incoming picture arrives as its text and the number of pictures
 - Short codes and names as a sender, except inside a messaging service
 - Twilio regions other than the default
 

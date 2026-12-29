@@ -49,12 +49,23 @@ export class FakeResend {
   /** Messages that went out, in order. */
   readonly emails: FakeEmail[] = [];
 
+  /** Emails somebody sent to an account's domain, by id. */
+  private readonly received = new Map<string, Json>();
+
   private readonly accounts = new Map<string, Account>();
   private readonly queued: Array<Reply | Error | 'hang'> = [];
 
   /** Make an API key valid. Each key is its own Resend account. */
   addAccount(apiKey: string, options: { domains: string[]; sendingOnly?: boolean }): void {
     this.accounts.set(apiKey, { domains: new Set(options.domains), sendingOnly: options.sendingOnly ?? false, idempotency: new Map() });
+  }
+
+  /** Take in an email. Returns the `data` of the webhook that reports it. */
+  receive(email: { from: string; to: string; subject: string; text?: string; html?: string; headers?: Record<string, string> }): Json {
+    const id = randomUUID();
+    const shared = { created_at: new Date().toISOString(), from: email.from, to: [email.to], cc: [], bcc: [], received_for: [email.to], message_id: `<${id}@mail>`, subject: email.subject, attachments: [] };
+    this.received.set(id, { object: 'email', id, ...shared, text: email.text ?? null, html: email.html ?? null, headers: email.headers ?? {} });
+    return { email_id: id, ...shared };
   }
 
   /** Answer the next request with this HTTP response instead of handling it. */
@@ -112,6 +123,12 @@ export class FakeResend {
     if (method === 'GET' && pathname === '/domains') {
       if (account.sendingOnly) return errorReply(401, 'restricted_api_key', 'This API key is restricted to only send emails');
       return { status: 200, body: { object: 'list', has_more: false, data: [...account.domains].map((name) => ({ id: randomUUID(), name, status: 'verified' })) } };
+    }
+    const receivedId = /^\/emails\/receiving\/([^/]+)$/.exec(pathname)?.[1];
+    if (method === 'GET' && receivedId) {
+      if (account.sendingOnly) return errorReply(401, 'restricted_api_key', 'This API key is restricted to only send emails');
+      const email = this.received.get(receivedId);
+      return email ? { status: 200, body: email } : errorReply(404, 'not_found', 'Email not found');
     }
     if (method === 'POST' && pathname === '/emails') return this.sendEmail(apiKey, account, headers['idempotency-key'], body ?? {});
     return errorReply(404, 'not_found', 'The requested endpoint does not exist');

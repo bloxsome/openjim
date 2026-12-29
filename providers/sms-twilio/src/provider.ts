@@ -293,5 +293,7 @@ function inboundEvents(params: URLSearchParams): SmsEvent[] {
   // With Advanced Opt-Out a gym can choose its own keywords; Twilio then says what the reply meant.
   const keyword = OPT_OUT_TYPES[(params.get('OptOutType') ?? '').toUpperCase()] ?? smsKeyword(body);
   if (keyword) event.keyword = keyword;
+  const attachments = Number(params.get('NumMedia')) || 0;
+  if (attachments > 0) event.attachments = attachments;
   return [event];
 }
