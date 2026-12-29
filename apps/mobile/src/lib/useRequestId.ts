@@ -13,5 +13,6 @@ export function useRequestId() {
       const { status, code } = toApiError(err);
       return request.answered(status, code);
     },
+    startOver: request.startOver,
   };
 }

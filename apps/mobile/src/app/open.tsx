@@ -2,16 +2,16 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 import { SignInFirst } from '@/components/SignInFirst';
-import { Button, Centered, ErrorNotice, Loading } from '@/components/ui';
+import { Button, Centered, ErrorNotice, Loading, useTextStyles } from '@/components/ui';
 import { toApiError, unwrap, type ApiError } from '@/lib/api';
 import { showPerson } from '@/lib/family';
 import { placeOf, readLink } from '@/lib/notificationLink';
 import { openOnTop } from '@/lib/onTop';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
 
 /** Where notifications lead: checks the link, turns the app to its gym, person and mode, and opens the screen. */
 export default function OpenScreen() {
+  const text = useTextStyles();
   const params = useLocalSearchParams();
   const link = readLink(params);
   const { api, me, refreshMe, selectGym, selectStaffGym, selectMode } = useSession();
@@ -57,6 +57,7 @@ export default function OpenScreen() {
   }, [key]);
 
   if (me === undefined) return <Loading />;
+  // Also after a session has ended here: whoever signs in next is let through only if the link is for them.
   if (me === null) return <SignInFirst signedOut={false} />;
   if (!link) return <Redirect href="/" />;
   if (outcome?.key !== key) return <Loading />;
@@ -64,7 +65,7 @@ export default function OpenScreen() {
   return (
     <Centered title="This could not be opened">
       <ErrorNotice error={outcome.error} />
-      {outcome.problem ? <Text style={{ fontSize: theme.font.size.md, lineHeight: 22, color: theme.color.text }}>{outcome.problem}</Text> : null}
+      {outcome.problem ? <Text style={text.body}>{outcome.problem}</Text> : null}
       {outcome.error ? <Button label="Try again" onPress={() => setAttempt((n) => n + 1)} /> : null}
       <Button label="Go to the app" variant={outcome.error ? 'secondary' : 'primary'} onPress={() => router.replace('/')} />
     </Centered>
