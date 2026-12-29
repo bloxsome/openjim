@@ -13,11 +13,16 @@ const nameHasItsText = (page: Page, selector: string) =>
     return words(control.getAttribute('aria-label') ?? '').includes(words((control as HTMLElement).innerText));
   });
 
+/** Until nothing fades or moves: half faded in, text is fainter than it will be. A spinner never ends, so it is not waited for. */
+const settled = (page: Page) =>
+  page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity));
+
 /** What a page must meet: WCAG 2.2 level A and AA, as far as a machine can tell. */
 const RULES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 /** Fails with each broken rule and the elements that break it, e.g. text too faint to read. `where` names the screen. */
 export async function expectAccessible(page: Page, where: string): Promise<void> {
+  await settled(page);
   const { violations } = await new AxeBuilder({ page }).withTags(RULES).analyze();
   const found: string[] = [];
   for (const { id, help, nodes } of violations) {
