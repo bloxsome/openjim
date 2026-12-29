@@ -157,7 +157,7 @@ describe('public join', () => {
     const owner = await registerOwner(h, 'Slug Gym');
     const res = await h.app.inject({ url: `/v1/public/orgs/${owner.slug}` });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ id: owner.orgId, name: 'Slug Gym', slug: owner.slug });
+    expect(res.json()).toEqual({ id: owner.orgId, name: 'Slug Gym', slug: owner.slug, brandColor: null });
     const missing = await h.app.inject({ url: '/v1/public/orgs/no-such-gym-anywhere' });
     expect(missing.statusCode).toBe(404);
   });
@@ -170,14 +170,14 @@ describe('public join', () => {
     const body = res.json();
     expect(body.user).toMatchObject({ email, name: 'Nia New' });
     expect(body.memberships).toEqual([]);
-    expect(body.memberOf).toEqual([{ orgId: owner.orgId, orgName: 'Join Gym', orgSlug: owner.slug, personId: expect.any(String), timezone: 'UTC' }]);
+    expect(body.memberOf).toEqual([{ orgId: owner.orgId, orgName: 'Join Gym', orgSlug: owner.slug, personId: expect.any(String), timezone: 'UTC', brandColor: null }]);
 
     const headers = { authorization: `Bearer ${body.token}` };
     const profile = await h.app.inject({ url: `/v1/my/orgs/${owner.orgId}/profile`, headers });
     expect(profile.statusCode).toBe(200);
     expect(profile.json()).toEqual({
       person: expect.objectContaining({ id: body.memberOf[0].personId, firstName: 'Nia', lastName: 'New', email, status: 'lead', hasAccount: true }),
-      org: { id: owner.orgId, name: 'Join Gym', slug: owner.slug },
+      org: { id: owner.orgId, name: 'Join Gym', slug: owner.slug, brandColor: null },
     });
 
     expect(await eventsOf(h, owner.orgId, 'person.created')).toEqual([{ personId: body.memberOf[0].personId, status: 'lead' }]);
