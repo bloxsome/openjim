@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Child, Gym, MyDocument } from '@/lib/api';
 import { useCheckinCredential } from '@/lib/checkinCredential';
 import { classActions } from '@/lib/classActions';
 import type { FamilyAtGym } from '@/lib/family';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { CheckinCode } from './CheckinCode';
 import { DocumentSigner } from './DocumentSigner';
 import { PersonSwitch } from './PersonSwitch';
@@ -14,6 +14,7 @@ import { Button, ErrorNotice, Loading, Muted } from './ui';
 
 /** Blocks the app until every required document is signed, one at a time. */
 export function WaiverStep({ gym, family, pending, onChanged }: { gym: Gym; family: FamilyAtGym; pending: MyDocument[]; onChanged: () => Promise<void> }) {
+  const styles = useStyles();
   const { api, me, signOut } = useSession();
   // A gym that only warns lets them in all the same, so the code must stay within reach.
   const [codeWorks, setCodeWorks] = useState(false);
@@ -51,6 +52,7 @@ export function WaiverStep({ gym, family, pending, onChanged }: { gym: Gym; fami
 }
 
 function Code({ gym, child, onBack }: { gym: Gym; child: Child | undefined; onBack: () => void }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { credential, error } = useCheckinCredential(api, gym, child);
   return (
@@ -67,14 +69,13 @@ function Code({ gym, child, onBack }: { gym: Gym; child: Child | undefined; onBa
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, type, font }) => ({
   screen: { flex: 1, backgroundColor: color.background },
   flex: { flex: 1 },
   column: { flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center', padding: space.lg, gap: space.md },
   code: { justifyContent: 'center' },
   header: { gap: space.xs },
-  title: { ...theme.type.title, color: color.text },
+  title: { ...type.title, color: color.text },
   muted: { fontSize: font.size.sm, color: color.textMuted, lineHeight: 18 },
   name: { fontSize: font.size.lg, fontWeight: '600', color: color.text, marginTop: space.sm },
-});
+}));

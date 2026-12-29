@@ -74,7 +74,7 @@ test('buy a membership, cancel it, undo that, and bill it to another method', as
   await phone.button('Cancel membership').click();
   expect((await sent).postDataJSON()).toEqual({ atPeriodEnd: true, reason: 'moving' });
   await expect(phone.text(/Cancels on /)).toBeVisible();
-  await phone.button('Undo cancellation of Monthly unlimited').click();
+  await phone.button('Keep my membership, Monthly unlimited').click();
   await expect(phone.text('Monthly unlimited will keep renewing.')).toBeVisible();
 
   await phone.button('Add payment method').click();

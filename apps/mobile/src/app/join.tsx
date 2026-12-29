@@ -1,15 +1,16 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Text, View } from 'react-native';
 import { Button, Card, ErrorNotice, Field, Notice, Screen, SwitchRow } from '@/components/ui';
 import { ApiError, unwrap, type PublicOrg } from '@/lib/api';
 import { gymCodeFrom } from '@/lib/gymCode';
 import { screenIn } from '@/lib/returnTo';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 
 export default function JoinScreen() {
+  const styles = useStyles();
   const { me, api, join } = useSession();
   const { next } = useLocalSearchParams<{ next?: string }>();
   const [code, setCode] = useState('');
@@ -131,9 +132,8 @@ export default function JoinScreen() {
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, font }) => ({
   flex: { flex: 1 },
   lead: { fontSize: font.size.md, color: color.text, lineHeight: 21 },
   spacer: { height: space.xl },
-});
+}));

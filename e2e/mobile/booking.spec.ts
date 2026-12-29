@@ -69,7 +69,7 @@ test('a full class offers the waitlist, and a canceled booking moves the next pe
   const phone = await openPhone(open, bob);
   await expect(phone.text('Full — join waitlist')).toBeVisible();
   await openClass(phone, 'Lunch HIIT');
-  await phone.button('Join waitlist').click();
+  await phone.button('Join waitlist', { exact: true }).click();
   await expect(phone.text(/You are on the waitlist at #1/)).toBeVisible();
   await gym.cancelBooking(reservation);
   await phone.page.goBack();

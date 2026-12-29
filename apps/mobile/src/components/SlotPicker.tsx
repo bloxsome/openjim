@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Segments } from '@/components/Segments';
 import { Button, Empty, ErrorNotice, Muted, SectionTitle } from '@/components/ui';
 import { unwrap, type AppointmentSlot, type AppointmentType } from '@/lib/api';
 import { calendarLong, calendarShort, dayIn, timeIn } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { spoken } from '@/lib/spoken';
+import { makeStyles } from '@/lib/theme';
 import { useQuery } from '@/lib/useQuery';
 
 const DAY_MS = 86_400_000;
@@ -27,6 +28,7 @@ interface Props {
 
 /** With whom, which day, what time: the free times of one type of appointment. */
 export function SlotPicker({ type, moving, coachUserId, value, onChange, tick }: Props) {
+  const styles = useStyles();
   const [coachId, setCoachId] = useState(coachUserId ?? ANY);
   const [locationId, setLocationId] = useState(type.locations[0]?.id ?? '');
   const [page, setPage] = useState(0);
@@ -125,23 +127,26 @@ function byDayAndTime(slots: AppointmentSlot[], zone: string): Map<string, Map<s
 
 /** One time of the chosen day. `places` is how many are left, or null where there is only ever one. */
 function Time({ time, places, selected, onPress }: { time: string; places: number | null; selected: boolean; onPress: () => void }) {
+  const styles = useStyles();
+  const left = places === null ? null : places === 1 ? '1 place' : `${places} places`;
   return (
     <Pressable
       accessibilityRole="radio"
-      accessibilityLabel={time}
+      accessibilityLabel={spoken(time, left)}
       accessibilityState={{ selected, checked: selected }}
       aria-checked={selected}
       onPress={onPress}
       style={({ pressed }) => [styles.time, selected && styles.selected, pressed && styles.pressed]}
     >
       <Text style={[styles.timeText, selected && styles.selectedText]}>{time}</Text>
-      {places === null ? null : <Text style={[styles.left, selected && styles.selectedText]}>{places === 1 ? '1 place' : `${places} places`}</Text>}
+      {left ? <Text style={[styles.left, selected && styles.selectedText]}>{left}</Text> : null}
     </Pressable>
   );
 }
 
 /** To the days before and after those shown, where the booking horizon reaches past one page. */
 function Pages({ page, last, onTurn }: { page: number; last: number; onTurn: (to: number) => void }) {
+  const styles = useStyles();
   if (last === 0) return null;
   return (
     <View style={styles.pages}>
@@ -151,8 +156,7 @@ function Pages({ page, last, onTurn }: { page: number; last: number; onTurn: (to
   );
 }
 
-const { color, radius, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, radius, space, font }) => ({
   all: { gap: space.md },
   times: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   time: {
@@ -172,4 +176,4 @@ const styles = StyleSheet.create({
   left: { fontSize: font.size.sm, color: color.textMuted },
   selectedText: { color: color.brandText },
   pages: { flexDirection: 'row', justifyContent: 'space-between' },
-});
+}));

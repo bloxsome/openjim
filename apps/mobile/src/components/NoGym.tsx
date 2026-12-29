@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { Text } from 'react-native';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { Button, Centered } from './ui';
 
 /** Shown to someone who signed in with an account that belongs to no gym, or whose gyms this device could not ask for. */
 export function NoGym() {
+  const styles = useStyles();
   const { me, offline, refreshMe, signOut } = useSession();
   const [retrying, setRetrying] = useState(false);
   if (offline) {
@@ -34,7 +35,6 @@ export function NoGym() {
   );
 }
 
-const { color, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, font }) => ({
   text: { fontSize: font.size.md, lineHeight: 22, color: color.text },
-});
+}));

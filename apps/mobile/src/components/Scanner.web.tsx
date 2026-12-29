@@ -1,11 +1,12 @@
 import { readFromCamera } from '@openjim/checkin-code/camera';
 import { useEffect, useRef, useState } from 'react';
-import { theme } from '@/lib/theme';
+import { useTheme } from '@/lib/theme';
 import type { ScannerProps } from './Scanner';
 import { Notice } from './ui';
 
 /** The web build reads with the same code as the web console: expo-camera would fetch its decoder from another server. */
 export function Scanner({ onRead, active }: ScannerProps) {
+  const { color, radius } = useTheme();
   const video = useRef<HTMLVideoElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const latest = useRef({ onRead, active });
@@ -24,5 +25,5 @@ export function Scanner({ onRead, active }: ScannerProps) {
   );
 
   if (problem) return <Notice>{problem}</Notice>;
-  return <video ref={video} muted playsInline aria-label="Camera" style={{ width: '100%', aspectRatio: 4 / 3, objectFit: 'cover', borderRadius: theme.radius.md, backgroundColor: theme.color.surfaceSunken }} />;
+  return <video ref={video} muted playsInline aria-label="Camera" style={{ width: '100%', aspectRatio: 4 / 3, objectFit: 'cover', borderRadius: radius.md, backgroundColor: color.surfaceSunken }} />;
 }

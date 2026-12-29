@@ -29,7 +29,7 @@ test('book with a chosen coach, see it beside the classes, change the time and c
   await expect(phone.text('With Robin Coach, Main Floor')).toBeVisible();
   await expect(phone.text('Paid', { exact: true })).toBeVisible();
 
-  await phone.button('Change the time of Personal training').click();
+  await phone.button('Change time of Personal training').click();
   await phone.radio('3:00 PM').click();
   await phone.button('Change to this time').click();
   await expect(phone.text('Your new time')).toBeVisible();

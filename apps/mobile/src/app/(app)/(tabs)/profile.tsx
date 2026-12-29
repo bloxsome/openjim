@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { ConfirmEmail } from '@/components/ConfirmEmail';
 import { ModeSwitch } from '@/components/ModeSwitch';
 import { SourceLink } from '@/components/SourceLink';
@@ -10,11 +10,13 @@ import { Badge, Button, Card, Choice, Empty, ErrorNotice, Field, Loading, Notice
 import { unwrap, type MyDocument } from '@/lib/api';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { spoken } from '@/lib/spoken';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { useQuery } from '@/lib/useQuery';
 
 export default function ProfileScreen() {
+  const styles = useStyles();
   const { api, me, selectGym, signOut, refreshMe } = useSession();
   const { orgId, gym, child, family } = useGym();
   const { busy, error, run, clearError } = useAction();
@@ -147,11 +149,13 @@ export default function ProfileScreen() {
 }
 
 function DocumentLink({ document: d }: { document: MyDocument }) {
+  const styles = useStyles();
   const router = useRouter();
+  const state = d.signed ? 'Signed' : 'Not signed';
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${d.name}, ${d.signed ? 'signed' : 'not signed'}`}
+      accessibilityLabel={spoken(d.name, `Version ${d.version}`, state)}
       accessibilityHint={d.signed ? 'Opens the document' : 'Opens the document to sign it'}
       onPress={() => router.push({ pathname: '/document/[documentId]', params: { documentId: d.id } })}
       style={({ pressed }) => [styles.document, pressed && styles.pressed]}
@@ -160,14 +164,13 @@ function DocumentLink({ document: d }: { document: MyDocument }) {
         <Text style={styles.documentName}>{d.name}</Text>
         <Text style={styles.muted}>Version {d.version}</Text>
       </View>
-      <Badge label={d.signed ? 'Signed' : 'Not signed'} tone={d.signed ? 'success' : 'neutral'} />
+      <Badge label={state} tone={d.signed ? 'success' : 'neutral'} />
     </Pressable>
   );
 }
 
-const { color, radius, space, font } = theme;
-const styles = StyleSheet.create({
-  name: { ...theme.type.title, color: color.text },
+const useStyles = makeStyles(({ color, radius, space, type, font }) => ({
+  name: { ...type.title, color: color.text },
   muted: { fontSize: font.size.sm, color: color.textMuted },
   centered: { textAlign: 'center' },
   document: {
@@ -186,4 +189,4 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.75 },
   gyms: { gap: space.sm },
   signOut: { marginTop: space.xl, gap: space.sm },
-});
+}));

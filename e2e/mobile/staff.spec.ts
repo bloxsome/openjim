@@ -188,11 +188,11 @@ test('a coach takes a colleague’s class; one that was taken meanwhile is said 
   await expect(phone.text('Colleagues are looking for cover for 2 classes.')).toBeVisible();
   await phone.button('Have a look').click();
   await expect(phone.text('For Alex Away: Dentist')).toBeVisible();
-  await phone.button('Take Morning Strength').click();
+  await phone.button('Take this class, Morning Strength').click();
   await expect(phone.text(/Morning Strength is yours: .* Alex Away has been told\./)).toBeVisible();
   await expect(phone.button(/^Morning Strength,/)).toBeVisible();
   await ok(casey.api.POST('/v1/orgs/{orgId}/cover-requests/{coverId}/accept', { params: { path: { orgId: gym.id, coverId: lost.id } } }));
-  await phone.button('Take Evening Strength').click();
+  await phone.button('Take this class, Evening Strength').click();
   await expect(phone.text(/Someone else has already taken Evening Strength/)).toBeVisible();
   await expect(phone.text('Can you cover?')).toBeHidden();
   await expect(phone.button(/^Evening Strength,/)).toBeHidden();
@@ -224,7 +224,7 @@ test('a coach enters the results of a class, corrects one, and a lost answer log
   await expect(phone.text(/0 of 2 entered/)).toBeVisible();
   await phone.button('Bob Strong, log result').click();
   await expect(phone.text('Bob Strong')).toBeVisible();
-  await phone.page.getByLabel(/^Set 1 weight/).filter({ visible: true }).fill('100');
+  await phone.page.getByLabel(/^Weight .*, set 1$/).filter({ visible: true }).fill('100');
   await loseNextAnswer(phone.page, '/orgs/*/workout-parts/*/results');
   await phone.button('Save result').click();
   await expect(phone.text(/Could not reach the server/)).toBeVisible();
@@ -243,10 +243,10 @@ test('a coach enters the results of a class, corrects one, and a lost answer log
   await expect(phone.text('Choose a level.')).toBeVisible();
   await phone.radio('Scaled').click();
   await phone.button('Save result').click();
-  await phone.button(/^Cara Quick, 4:30, change/).click();
+  await phone.button(/^Cara Quick, Scaled, 4:30, change/).click();
   await phone.field('Seconds').fill('15');
   await phone.button('Save result').click();
-  await expect(phone.button(/^Cara Quick, 4:15, change/)).toBeVisible();
+  await expect(phone.button(/^Cara Quick, Scaled, 4:15, change/)).toBeVisible();
   await expect(phone.text('Scaled', { exact: true })).toBeVisible();
 
   const path = { orgId: gym.id };

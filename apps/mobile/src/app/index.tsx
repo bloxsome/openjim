@@ -4,9 +4,10 @@ import { NoGym } from '@/components/NoGym';
 import { Button, Centered, Loading } from '@/components/ui';
 import { openingMode } from '@/lib/mode';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { useTheme } from '@/lib/theme';
 
 export default function Index() {
+  const { color, type } = useTheme();
   const { me, mode, selectMode } = useSession();
   if (me === undefined) return <Loading />;
   if (me === null) return <Redirect href="/sign-in" />;
@@ -20,7 +21,7 @@ export default function Index() {
     case 'choose':
       return (
         <Centered title="How do you want to use the app?">
-          <Text style={{ fontSize: theme.font.size.md, lineHeight: 22, color: theme.color.text }}>
+          <Text style={{ ...type.body, color: color.text }}>
             You work at a gym and are a member of one. You can switch at any time with the button at the top of the screen.
           </Text>
           <Button label="As staff" onPress={() => void selectMode('staff')} />

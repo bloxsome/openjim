@@ -14,12 +14,12 @@ import {
 import { uuid } from 'expo';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Segments } from '@/components/Segments';
 import { Button, ErrorNotice, Field, Muted, Notice, Screen, SwitchRow } from '@/components/ui';
 import type { MyWorkoutPart, RecordMade, WorkoutPart } from '@/lib/api';
 import { confirm } from '@/lib/confirm';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 
 type Part = WorkoutPart & { workingLoads?: MyWorkoutPart['workingLoads'] };
@@ -44,6 +44,7 @@ export function ResultForm({
   onSave: (fields: ResultFields, result: StoredResult | null, requestId: string) => Promise<RecordMade[]>;
   onDelete: (result: StoredResult) => Promise<unknown>;
 }) {
+  const styles = useStyles();
   const router = useRouter();
   const { busy, error, run, clearError } = useAction();
   // What was there when the screen opened; a reload in the background must not change the form under anyone's fingers.
@@ -133,6 +134,7 @@ export function ResultForm({
 }
 
 function ScoreFields({ part, draft, onChange }: { part: Part; draft: ScoreDraft; onChange: (fields: Partial<ScoreDraft>) => void }) {
+  const styles = useStyles();
   const box = (key: 'minutes' | 'seconds' | 'repsLeft' | 'rounds' | 'reps' | 'calories' | 'distance', label: string, { decimal = false, first = false } = {}) => (
     <View style={styles.cell}>
       <Field label={label} keyboardType={decimal ? 'decimal-pad' : 'number-pad'} autoFocus={first} selectTextOnFocus value={draft[key]} onChangeText={(value) => onChange({ [key]: value })} />
@@ -196,6 +198,7 @@ function ScoreFields({ part, draft, onChange }: { part: Part; draft: ScoreDraft;
 }
 
 function LoadFields({ part, draft, onChange }: { part: Part; draft: ScoreDraft; onChange: (fields: Partial<ScoreDraft>) => void }) {
+  const styles = useStyles();
   const set = (index: number, fields: Partial<ScoreDraft['sets'][number]>) => onChange({ sets: draft.sets.map((s, i) => (i === index ? { ...s, ...fields } : s)) });
   return (
     <>
@@ -204,12 +207,12 @@ function LoadFields({ part, draft, onChange }: { part: Part; draft: ScoreDraft; 
         return (
           <View key={i} style={styles.line}>
             <View style={styles.reps}>
-              <Field label="Reps" accessibilityLabel={`Set ${i + 1} reps`} keyboardType="number-pad" selectTextOnFocus value={s.reps} onChangeText={(reps) => set(i, { reps })} />
+              <Field label="Reps" accessibilityLabel={`Reps, set ${i + 1}`} keyboardType="number-pad" selectTextOnFocus value={s.reps} onChangeText={(reps) => set(i, { reps })} />
             </View>
             <View style={styles.cell}>
               <Field
                 label={`Weight (${draft.loadUnit})`}
-                accessibilityLabel={`Set ${i + 1} weight in ${draft.loadUnit}`}
+                accessibilityLabel={`Weight (${draft.loadUnit}), set ${i + 1}`}
                 keyboardType="decimal-pad"
                 autoFocus={i === 0}
                 selectTextOnFocus
@@ -237,9 +240,8 @@ function LoadFields({ part, draft, onChange }: { part: Part; draft: ScoreDraft; 
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
-  title: { ...theme.type.title, color: color.text },
+const useStyles = makeStyles(({ color, space, type, font }) => ({
+  title: { ...type.title, color: color.text },
   person: { fontSize: font.size.lg, fontWeight: '600', color: color.text },
   label: { fontSize: font.size.sm, fontWeight: '600', color: color.text },
   group: { gap: space.xs },
@@ -248,4 +250,4 @@ const styles = StyleSheet.create({
   cell: { flex: 1 },
   reps: { width: 84 },
   note: { minHeight: 80, textAlignVertical: 'top' },
-});
+}));

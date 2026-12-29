@@ -1,6 +1,6 @@
 import { Redirect, Stack } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { CheckinCode } from '@/components/CheckinCode';
 import { ForWhom } from '@/components/ForWhom';
 import { PersonSwitch } from '@/components/PersonSwitch';
@@ -12,7 +12,7 @@ import { useCheckinCredential } from '@/lib/checkinCredential';
 import { useFamilyAtGym, type FamilyAtGym } from '@/lib/family';
 import { GymContext } from '@/lib/gym';
 import { useSession } from '@/lib/session';
-import { headerOptions, theme } from '@/lib/theme';
+import { makeStyles, useStackOptions } from '@/lib/theme';
 import { useWasSignedIn } from '@/lib/useWasSignedIn';
 
 const forWhom = () => <ForWhom />;
@@ -37,6 +37,8 @@ function GymArea({ gym }: { gym: Gym }) {
 }
 
 function PersonArea({ gym, family }: { gym: Gym; family: FamilyAtGym }) {
+  const stackOptions = useStackOptions();
+  const styles = useStyles();
   const { api, actFor, signOut, refreshMe } = useSession();
   const { child } = family;
   const childId = child?.personId;
@@ -95,10 +97,9 @@ function PersonArea({ gym, family }: { gym: Gym; family: FamilyAtGym }) {
     <GymContext.Provider value={context}>
       <Stack
         screenOptions={{
-          ...headerOptions,
+          ...stackOptions,
           headerBackTitle: 'Back',
           headerRight: forWhom,
-          contentStyle: { backgroundColor: theme.color.background },
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -131,7 +132,6 @@ function OfflineCode({ gym, child }: { gym: Gym; child: Child | undefined }) {
   return credential ? <CheckinCode credential={credential} name={child?.firstName} /> : null;
 }
 
-const { color, space } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space }) => ({
   problem: { flex: 1, justifyContent: 'center', padding: space.xl, gap: space.md, backgroundColor: color.background },
-});
+}));

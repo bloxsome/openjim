@@ -1,14 +1,15 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Badge, Button, Card, Empty, ErrorNotice, Loading, Muted, Row, Screen } from '@/components/ui';
 import { toApiError, unwrap } from '@/lib/api';
 import { dateIn, invoiceTone, money, statusLabel, taxLabel } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useQuery } from '@/lib/useQuery';
 
 export default function InvoiceScreen() {
+  const styles = useStyles();
   const { invoiceId } = useLocalSearchParams<{ invoiceId: string }>();
   const { api } = useSession();
   const { orgId, gym } = useGym();
@@ -86,11 +87,10 @@ export default function InvoiceScreen() {
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, type, font }) => ({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
-  title: { ...theme.type.title, color: color.text },
+  title: { ...type.title, color: color.text },
   line: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
   lineText: { flex: 1, gap: 2 },
   name: { fontSize: font.size.md, fontWeight: '600', color: color.text },
-});
+}));

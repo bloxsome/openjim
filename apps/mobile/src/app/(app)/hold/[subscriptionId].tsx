@@ -1,7 +1,7 @@
 import { HOLD_REASON_KEYS, HOLD_REASONS, type HoldReason } from '@openjim/contracts/memberships';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { DateField } from '@/components/DateField';
 import { BookingLines } from '@/components/membership/BookingLines';
 import { Segments } from '@/components/Segments';
@@ -10,7 +10,7 @@ import { unwrap, type BillingSettings, type Subscription } from '@/lib/api';
 import { dateIn, dayIn, money, shiftDay } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { useQuery } from '@/lib/useQuery';
 import { useRequestId } from '@/lib/useRequestId';
@@ -46,6 +46,7 @@ export default function HoldScreen() {
 }
 
 function HoldForm({ sub, settings, onDone }: { sub: Subscription; settings: BillingSettings; onDone: () => void }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { orgId } = useGym();
   const { busy, error, run } = useAction();
@@ -129,10 +130,9 @@ function HoldForm({ sub, settings, onDone }: { sub: Subscription; settings: Bill
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
-  title: { ...theme.type.heading, color: color.text },
+const useStyles = makeStyles(({ color, space, type, font }) => ({
+  title: { ...type.heading, color: color.text },
   label: { fontSize: font.size.sm, fontWeight: '600', color: color.text },
   text: { fontSize: font.size.md, color: color.text, lineHeight: 21 },
   choices: { gap: space.sm },
-});
+}));

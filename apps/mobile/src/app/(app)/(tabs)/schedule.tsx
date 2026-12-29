@@ -1,16 +1,17 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { availabilityLabel, myStateLabel } from '@/components/ClassState';
 import { MyBookings } from '@/components/MyBookings';
 import { WorkoutLink } from '@/components/WorkoutLink';
-import { Badge, Button, Capacity, Empty, ErrorNotice, Loading, Screen, text } from '@/components/ui';
+import { Badge, Button, Capacity, Empty, ErrorNotice, Loading, Screen, useTextStyles } from '@/components/ui';
 import { unwrap } from '@/lib/api';
 import { calendarLong, calendarNumber, calendarWeekday, dayIn, timeRangeIn, withCoaches } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { scheduleDays, scheduleRange } from '@/lib/schedule';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { spoken } from '@/lib/spoken';
+import { makeStyles } from '@/lib/theme';
 import { useNow } from '@/lib/useNow';
 import { useQuery } from '@/lib/useQuery';
 
@@ -21,6 +22,7 @@ const VIEWS = [
 
 /** The gym's classes, and beside them what you have booked: two views of one tab. */
 export default function ScheduleScreen() {
+  const styles = useStyles();
   const router = useRouter();
   // In the address, so that a link or another screen can open either view.
   const view = useLocalSearchParams<{ view?: string }>().view === 'bookings' ? 'bookings' : 'classes';
@@ -54,6 +56,8 @@ export default function ScheduleScreen() {
 }
 
 function Classes() {
+  const styles = useStyles();
+  const text = useTextStyles();
   const { api } = useSession();
   const { orgId, gym } = useGym();
   const router = useRouter();
@@ -91,17 +95,18 @@ function Classes() {
           {days.map((d) => {
             const active = d.day === day;
             const count = d.sessions.length;
+            const weekday = d.day === today ? 'Today' : calendarWeekday(d.day);
             return (
               <Pressable
                 key={d.day}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
                 aria-selected={active}
-                accessibilityLabel={`${d.day === today ? 'Today, ' : ''}${calendarLong(d.day)}, ${count} ${count === 1 ? 'class' : 'classes'}`}
+                accessibilityLabel={spoken(`${weekday} ${calendarNumber(d.day)}`, calendarLong(d.day), `${count} ${count === 1 ? 'class' : 'classes'}`)}
                 onPress={() => setPicked(d.day)}
                 style={({ pressed }) => [styles.day, active && styles.dayActive, pressed && styles.pressed]}
               >
-                <Text style={[styles.dayName, active && styles.dayTextActive]}>{d.day === today ? 'Today' : calendarWeekday(d.day)}</Text>
+                <Text style={[styles.dayName, active && styles.dayTextActive]}>{weekday}</Text>
                 <Text style={[styles.dayNumber, active && styles.dayTextActive]}>{calendarNumber(d.day)}</Text>
                 <View style={[styles.dot, count > 0 && (active ? styles.dotActive : styles.dotOn)]} />
               </Pressable>
@@ -122,29 +127,26 @@ function Classes() {
           <View style={styles.list}>
             {sessions.map((session, i) => {
               const mine = query.data?.mine.get(session.id);
-              const full = session.bookedCount >= session.capacity;
+              const state = mine && myStateLabel(mine);
+              const notIncluded = !mine && session.access.refusal?.reason === 'not_covered' && 'Not included in what you have';
+              const availability = mine && session.bookedCount >= session.capacity ? 'Full' : availabilityLabel(session);
               return (
                 <Pressable
                   key={session.id}
                   accessibilityRole="button"
-                  accessibilityLabel={[session.name, timeRangeIn(session, session.timezone), withCoaches(session)].filter(Boolean).join(', ')}
+                  accessibilityLabel={spoken(session.name, state, timeRangeIn(session, session.timezone), withCoaches(session), notIncluded, availability)}
                   accessibilityHint="Opens the class"
                   onPress={() => router.push({ pathname: '/class/[sessionId]', params: { sessionId: session.id } })}
                   style={({ pressed }) => [styles.item, i > 0 && styles.divider, pressed && styles.pressed]}
                 >
                   <View style={styles.itemHead}>
                     <Text style={[text.heading, styles.itemName]}>{session.name}</Text>
-                    {mine ? <Badge label={myStateLabel(mine)} tone={mine.checkedIn ? 'success' : mine.status === 'waitlisted' ? 'neutral' : 'brand'} /> : null}
+                    {state ? <Badge label={state} tone={mine.checkedIn ? 'success' : mine.status === 'waitlisted' ? 'neutral' : 'brand'} /> : null}
                   </View>
-                  <Text style={[text.body, theme.type.figures]}>{timeRangeIn(session, session.timezone)}</Text>
+                  <Text style={[text.body, styles.figures]}>{timeRangeIn(session, session.timezone)}</Text>
                   {session.coaches.length > 0 ? <Text style={text.muted}>{withCoaches(session)}</Text> : null}
-                  {!mine && session.access.refusal?.reason === 'not_covered' ? <Text style={text.muted}>Not included in what you have</Text> : null}
-                  <Capacity
-                    booked={session.bookedCount}
-                    capacity={session.capacity}
-                    caption={mine ? (full ? 'Full' : availabilityLabel(session)) : availabilityLabel(session)}
-                    style={styles.capacity}
-                  />
+                  {notIncluded ? <Text style={text.muted}>{notIncluded}</Text> : null}
+                  <Capacity booked={session.bookedCount} capacity={session.capacity} caption={availability} style={styles.capacity} />
                 </Pressable>
               );
             })}
@@ -156,8 +158,8 @@ function Classes() {
   );
 }
 
-const { color, radius, space, type } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, radius, space, type }) => ({
+  figures: type.figures,
   flex: { flex: 1, backgroundColor: color.background },
   viewBar: { backgroundColor: color.surface, paddingHorizontal: space.lg, paddingTop: space.xs, paddingBottom: space.sm },
   views: { flexDirection: 'row', width: '100%', maxWidth: 640, alignSelf: 'center', padding: 2, gap: 2, borderRadius: radius.md, backgroundColor: color.surfaceSunken },
@@ -192,4 +194,4 @@ const styles = StyleSheet.create({
   itemHead: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   itemName: { flex: 1 },
   capacity: { marginTop: space.xs },
-});
+}));

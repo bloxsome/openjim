@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { Button, Notice } from '@/components/ui';
 import { toApiError, unwrap, type ApiError } from '@/lib/api';
 import { canBookAnyway } from '@/lib/refusals';
 import { useSession } from '@/lib/session';
 import { useStaff } from '@/lib/staff';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 
 /** Books someone into a class. When the rules refuse, or only the waitlist is left, offers to give them a spot regardless. */
@@ -23,6 +23,7 @@ export function BookPerson({
   /** The class may have changed since it was loaded. */
   onRefused?: () => void;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { orgId } = useStaff();
   const { busy, run } = useAction();
@@ -68,4 +69,4 @@ export function BookPerson({
   );
 }
 
-const styles = StyleSheet.create({ actions: { gap: theme.space.sm } });
+const useStyles = makeStyles(({ space }) => ({ actions: { gap: space.sm } }));

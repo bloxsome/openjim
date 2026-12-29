@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { BookPerson } from '@/components/staff/BookPerson';
 import { CheckIn, type CheckinResult } from '@/components/staff/CheckIn';
 import { Segments } from '@/components/Segments';
@@ -10,11 +10,12 @@ import { fullName, statusLabel, timeIn, zoneNote } from '@/lib/format';
 import { checkinNews } from '@/lib/refusals';
 import { useSession } from '@/lib/session';
 import { useStaff } from '@/lib/staff';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useQuery } from '@/lib/useQuery';
 
 /** Someone found by code, card or name: who they are, and what they can check in to now. */
 export default function PersonScreen() {
+  const styles = useStyles();
   const { personId, ...given } = useLocalSearchParams<{ personId: string; firstName?: string; lastName?: string }>();
   const { api } = useSession();
   const { orgId, can, location, locations, selectLocation } = useStaff();
@@ -52,6 +53,7 @@ export default function PersonScreen() {
 }
 
 function Options({ personId, firstName, location }: { personId: string; firstName: string; location: Location }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { orgId } = useStaff();
   const [news, setNews] = useState<{ tone: 'success' | 'neutral'; text: string } | null>(null);
@@ -103,8 +105,7 @@ function Options({ personId, firstName, location }: { personId: string; firstNam
   );
 }
 
-const { color, font } = theme;
-const styles = StyleSheet.create({
-  name: { ...theme.type.title, color: color.text },
+const useStyles = makeStyles(({ color, type, font }) => ({
+  name: { ...type.title, color: color.text },
   what: { fontSize: font.size.md, fontWeight: '600', color: color.text },
-});
+}));

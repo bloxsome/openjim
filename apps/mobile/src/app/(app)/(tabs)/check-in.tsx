@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { CheckinCode } from '@/components/CheckinCode';
 import { Badge, Button, Card, ErrorNotice, Loading, Muted, Notice, Screen, SectionTitle } from '@/components/ui';
 import { canCheckIn, checkinOpensAt, checkinOpensLabel, needsGymCode, visitsOf, type Visit } from '@/lib/checkin';
@@ -9,7 +9,7 @@ import { classActions } from '@/lib/classActions';
 import { dayTimeIn } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { useNow } from '@/lib/useNow';
 import { useQuery } from '@/lib/useQuery';
@@ -17,6 +17,7 @@ import { useQuery } from '@/lib/useQuery';
 const DAY_MS = 86_400_000;
 
 export default function CheckInScreen() {
+  const styles = useStyles();
   const { api } = useSession();
   const { gym, orgId, child } = useGym();
   const router = useRouter();
@@ -98,10 +99,9 @@ export default function CheckInScreen() {
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, font }) => ({
   centered: { textAlign: 'center' },
   booking: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   what: { flex: 1, gap: 2 },
   name: { fontSize: font.size.md, fontWeight: '600', color: color.text },
-});
+}));

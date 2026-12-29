@@ -81,6 +81,8 @@ The browser tests need Chromium once: `pnpm --filter @openjim/e2e exec playwrigh
 - Colors, sizes, radii, shadows and timing come from `packages/ui`. On web they are Tailwind classes named for their purpose (`bg-surface`, `text-muted`, `bg-success-soft text-success`); never a palette class such as `bg-slate-100` or a hex value.
 - A gym's brand color can be any color. Use `brand` only as a fill with `brand-text` on it; for text, links, outlines and focus rings use `brand-ink`, which is the brand color adjusted until it can be read.
 - Web follows the device's light or dark setting. `data-theme="light"` fixes the scheme where it must not change, such as a page made for printing.
+- The mobile app follows it too. Styles that use tokens come from `makeStyles` in `apps/mobile/src/lib/theme.tsx`, and other colors from `useTheme()`; read when a file loads, a token would keep the colors of one scheme.
+- What a control is called for screen readers and voice control starts with the text shown on it. In the mobile app, `spoken()` puts such an `accessibilityLabel` together.
 
 **Tests**
 

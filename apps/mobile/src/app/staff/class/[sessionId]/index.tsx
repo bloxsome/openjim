@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { CheckIn, type CheckinResult } from '@/components/staff/CheckIn';
 import { ClassGone } from '@/components/staff/ClassGone';
 import { ClassHeader } from '@/components/ClassHeader';
@@ -11,11 +11,12 @@ import { fullName } from '@/lib/format';
 import { checkinNews } from '@/lib/refusals';
 import { useStaff } from '@/lib/staff';
 import { coachLine, partsToLog } from '@/lib/staffClasses';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useNow } from '@/lib/useNow';
 import { useClassWorkout, useStaffClass, type OnRoster } from '@/lib/useStaffClass';
 
 export default function StaffClassScreen() {
+  const styles = useStyles();
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
   const { can, placeOf } = useStaff();
   const router = useRouter();
@@ -83,6 +84,7 @@ export default function StaffClassScreen() {
 }
 
 function Workout({ workout }: { workout: StaffWorkout }) {
+  const styles = useStyles();
   return (
     <>
       <SectionTitle>{`Workout: ${workout.title}`}</SectionTitle>
@@ -98,6 +100,7 @@ function Workout({ workout }: { workout: StaffWorkout }) {
 
 /** Someone on the roster or the waitlist. With `checkIn`, the line has the button that checks them in. */
 function RosterLine({ entry: r, checkIn }: { entry: OnRoster; checkIn: { sessionId: string; what: string; onDone: (result: CheckinResult) => void } | undefined }) {
+  const styles = useStyles();
   const about = (
     <>
       <Text style={styles.person}>{fullName(r.person)}</Text>
@@ -127,8 +130,7 @@ function RosterLine({ entry: r, checkIn }: { entry: OnRoster; checkIn: { session
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, font }) => ({
   booked: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   person: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
@@ -136,4 +138,4 @@ const styles = StyleSheet.create({
   line: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space.sm },
   about: { flex: 1, gap: 2 },
   description: { fontSize: font.size.md, color: color.text, lineHeight: 22 },
-});
+}));
