@@ -3,8 +3,9 @@ import { and, count, eq, isNotNull, like, sql } from 'drizzle-orm';
 import type { Tx } from '../../db/client.js';
 import { conversations, inboxNotices, messages, people } from '../../db/schema.js';
 import type { EventSubscriber, SubscriberDeps } from '../../events/subscribers.js';
-import { nameOf } from '../families/relations.js';
+import { guardiansOf, nameOf } from '../families/relations.js';
 import { writeToStaff } from '../messaging/staff.js';
+import { lockPerson, unreadKey } from './conversations.js';
 import { inboxStaff } from './thread.js';
 
 /** Per gym, person and hour. When this many people write at once, the inbox says as much as more notices would. */
@@ -17,7 +18,8 @@ const HOW: Record<string, string> = { sms: 'by text', email: 'by email', app: 'i
 
 /**
  * Email and notifications about something unread, once until it is read: to staff when somebody writes, and to a member the
- * gym answered in the app. Staff have to ask for the email; a notification goes to phones that allow them, unless switched off. The time since when it is unread is part of the key, so that a repeated or late event adds nothing.
+ * gym answered in the app. Staff have to ask for the email; a notification goes to phones that allow them, unless switched
+ * off. The time since when it is unread is part of the key, so that a repeated or late event adds nothing.
  */
 export function inboxMessages({ db, config, messenger }: SubscriberDeps): EventSubscriber {
   /** Whether so many notices went out in the last hour that more would not help. */
@@ -41,7 +43,7 @@ export function inboxMessages({ db, config, messenger }: SubscriberDeps): EventS
         body: `Somebody has written ${HOW[channel]}. Open it to read and answer.`,
         opens: { as: 'staff', to: 'conversation' },
         id: c.id,
-        key: `${PUSH_KEY}:${c.id}:${c.unreadSince!.toISOString()}`,
+        key: `${PUSH_KEY}:${unreadKey(c.id, c.unreadSince!)}`,
       });
     if (c.assignedUserId && able.includes(c.assignedUserId) && (await notify(c.assignedUserId))) return;
     for (const userId of able) if (userId !== c.assignedUserId) await notify(userId);
@@ -59,7 +61,7 @@ export function inboxMessages({ db, config, messenger }: SubscriberDeps): EventS
     // If whoever it is assigned to does not want email, the others are told, so that it does not lie there.
     const told = c.assignedUserId && wanting.includes(c.assignedUserId) ? [c.assignedUserId] : wanting;
     if (await enough(tx, NOTICE, wanting.length)) return;
-    await writeToStaff(messenger, tx, orgId, told, NOTICE, `${c.id}:${c.unreadSince!.toISOString()}`, {
+    await writeToStaff(messenger, tx, orgId, told, NOTICE, unreadKey(c.id, c.unreadSince!), {
       conversation: { with: person ? nameOf(person) : c.phone, how: HOW[channel] },
       link: { url: `${config.publicWebUrl}/inbox/${c.id}` },
     }, person ? { aboutPersonId: person.id } : {});
@@ -67,14 +69,20 @@ export function inboxMessages({ db, config, messenger }: SubscriberDeps): EventS
 
   async function tellMember(tx: Tx, orgId: string, { conversationId, byUserId }: EventPayload<'conversation.answered'>): Promise<void> {
     const [c] = await tx.select().from(conversations).where(and(eq(conversations.id, conversationId), isNotNull(conversations.memberUnreadSince)));
-    if (!c?.personId) return;
-    await messenger.enqueue(tx, orgId, {
-      template: { key: 'inbox.answer' },
-      personId: c.personId,
-      data: { link: { url: `${config.publicWebUrl}/member/messages` } },
-      push: { byUserId },
-      key: `inbox.answer:${c.id}:${c.memberUnreadSince!.toISOString()}`,
-    });
+    if (!c?.personId || !(await lockPerson(tx, orgId, c.personId))) return;
+    // Every guardian who can read it, as any of them may have asked. For one without an account there is nothing to open.
+    const guardians = await guardiansOf(tx, orgId, c.personId);
+    const readers = guardians.length ? guardians.filter((g) => g.userId).map((g) => g.id) : [c.personId];
+    for (const personId of readers) {
+      await messenger.enqueue(tx, orgId, {
+        template: { key: 'inbox.answer' },
+        personId,
+        aboutPersonId: c.personId,
+        data: { link: { url: `${config.publicWebUrl}/member/messages` } },
+        push: { byUserId },
+        key: `inbox.answer:${unreadKey(c.id, c.memberUnreadSince!)}:${personId}`,
+      });
+    }
   }
 
   return {

@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Db, Tx } from '../../db/client.js';
-import { conversationMessages, conversationNumbers, conversations, messages, people } from '../../db/schema.js';
+import { conversationMessages, conversationNumbers, conversations, messages, orgMembers, people } from '../../db/schema.js';
 import { notFound, personDeleted } from '../../lib/errors.js';
 import { guardiansOf, isChild } from '../families/relations.js';
 import { toE164 } from '../messaging/address.js';
@@ -9,8 +9,9 @@ import type { MessageRow } from '../messaging/messenger.js';
 /**
  * Conversations and what is written in them. Whoever writes locks the conversation first, so that its messages, who has
  * read them and whether it is open agree. Before it come the people it is with, and then a number whose owner is asked for
- * or changes; of two conversations, the one with a person comes first. Some callers are outside row-level security (reports from providers), so
- * every query names the gym.
+ * or changes; of two conversations, the one with a person comes first. Whoever a conversation is or becomes assigned to is
+ * locked before all of these, see `holdStaff`. Some callers are outside row-level security (reports from providers), so every
+ * query names the gym.
  */
 
 export type ConversationRow = typeof conversations.$inferSelect;
@@ -38,6 +39,13 @@ export async function lockPerson(tx: Tx, orgId: string, personId: string): Promi
     .for('key share');
   return rows.some((p) => p.id === personId && !p.deletedAt);
 }
+
+/**
+ * Keep someone on the staff until a conversation has been assigned to them. Before anything else is locked, as taking them
+ * off the staff locks them first and then the conversations they have.
+ */
+export const holdStaff = async (tx: Tx, orgId: string, userId: string): Promise<void> =>
+  void (await tx.select({ id: orgMembers.userId }).from(orgMembers).where(and(eq(orgMembers.orgId, orgId), eq(orgMembers.userId, userId))).for('key share'));
 
 /** Whose number this is stays as it is until the transaction ends. */
 export const lockNumber = async (tx: Tx, orgId: string, phone: string): Promise<void> =>
@@ -141,6 +149,20 @@ export async function ownersOf(tx: Tx | Db, orgId: string, phone: string, countr
 
 /** What the notices to staff about something unread in a conversation have as their key, before the time since when. */
 export const noticeKey = (conversationId: string) => `inbox.staff_notice:${conversationId}`;
+
+/** The part of a key that says about what, in which conversation, something goes out once. */
+export const unreadKey = (conversationId: string, since: Date) => `${conversationId}:${since.toISOString()}`;
+
+const NOTIFICATION_KEY = /^inbox\.(staff|answer)_push:([0-9a-f-]{36}):(\d{4}-[^Z]+Z):/;
+
+/** Whether a notification about something unread has nothing to say any more. False for any other notification. */
+export async function isRead(db: Db, orgId: string, notificationKey: string): Promise<boolean> {
+  const [, side, id, since] = NOTIFICATION_KEY.exec(notificationKey) ?? [];
+  if (!id) return false;
+  const [c] = await db.select().from(conversations).where(and(eq(conversations.orgId, orgId), eq(conversations.id, id)));
+  const unread = side === 'staff' ? c?.unreadSince : c?.memberUnreadSince;
+  return !unread || unread > new Date(since!);
+}
 
 /** Move the conversation with a number into the one with the person it belongs to. Both are locked. */
 export async function mergeInto(tx: Tx, from: ConversationRow, into: ConversationRow): Promise<void> {

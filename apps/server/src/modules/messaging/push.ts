@@ -6,6 +6,7 @@ import type { Db, Tx } from '../../db/client.js';
 import { messages, orgMembers, people, pushDevices, pushPreferences, pushReceipts, sessions, users } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
 import { guardiansOf, isGuardianOf, nameOf } from '../families/relations.js';
+import { isRead } from '../inbox/conversations.js';
 import { afterQuietHours } from './address.js';
 import { NOTIFICATIONS } from './catalogue.js';
 import type { MessageContent, MessageRow, Outgoing } from './messenger.js';
@@ -45,6 +46,7 @@ export const PUSH_SKIP = {
   noProvider: 'This server no longer sends notifications',
   gone: 'No longer belongs to the gym, or to the child it is about',
   late: 'It would have come too late',
+  read: 'Nothing was left to read there',
 } as const;
 
 export const PUSH_RECIPIENT = 'OpenJim app';
@@ -265,6 +267,7 @@ export function createPusher(deps: PusherDeps) {
     if (!service) return skip(PUSH_SKIP.noProvider);
     if ((m.relevantUntil && m.relevantUntil <= now) || now.getTime() - m.sendAfter.getTime() > OLD_NEWS_MS) return skip(PUSH_SKIP.late);
     if (!(await stillTheirs(m))) return skip(PUSH_SKIP.gone);
+    if (await isRead(db.system, m.orgId!, m.idempotencyKey)) return skip(PUSH_SKIP.read);
     if (!(await wants(db.system, m.orgId!, m.userId!, m.pushKind!))) return skip(PUSH_SKIP.off);
     if (!m.urgent) {
       const org = await orgContext(db.system, m.orgId!);

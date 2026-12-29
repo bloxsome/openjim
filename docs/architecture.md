@@ -166,7 +166,7 @@ A gym has one conversation with each person, and one with each number that nobod
 - **The server's shared number** cannot say which gym is meant. A text is given to the only gym that texted that number from it in the last 90 days, or to the only gym on the server. Otherwise its words are kept nowhere, since a guess would show one gym what was written to another. STOP counts for all of them either way.
 - **Email** is matched by a secret address per conversation, never by its sender, which anybody can make up. An email from an address that is not the person's is marked. Only text is stored; HTML is reduced to its words.
 - **Members** see only what was written in the app. A phone number can be shared, so texts and email stay with staff. What was written with guardians stays hidden from a child who later has an account of their own.
-- **Writing** locks the person, then the conversation, as deleting an account does. Whose number it is is decided under a lock on the number. An answer carries the last message its writer had seen, and is refused if a colleague has answered since.
+- **Writing** locks the person, then the conversation, as deleting an account does. Whoever a conversation is assigned to is locked before both. Whose number it is is decided under a lock on the number. An answer carries the last message its writer had seen, and is refused if a colleague has answered since.
 - **Limits.** 30 messages an hour are kept per conversation, and 60 new unknown numbers an hour per gym. Provider ids make a repeated report count once.
 - **Permissions.** `inbox.read` and `inbox.reply`. The default Admin and Front desk roles were given both if they could already read and send messages; coaches and custom roles were not.
 - **Events.** `message.received` for whatever comes in, with `needsAnswer` when staff should be told; `conversation.answered` when staff reply.
@@ -361,7 +361,7 @@ A subscriber keeps grants in step from the membership, document and `checkin_cre
 - **Phones belong to sessions, not to gyms.** `push_devices` has no `org_id`, and code working for a gym cannot read it. It can ask one question, whether an account it knows can be reached. Signing out, or whatever else ends the session, ends its notifications, and a token that turns up in another session leaves the first.
 - **Little is said.** Others can read a locked phone, so there are no amounts, full names, notes, reasons or kinds of appointment, and templates cannot ask for the fields that hold them.
 - **Links are ids, and are not trusted.** The app takes only the screens listed in `packages/contracts/src/push.ts`, for the signed-in account, a gym it belongs to and a child it looks after, and then turns to that gym, person and mode.
-- **When.** Quiet hours hold what is not urgent. What is about a class or appointment is not sent once that has begun. One whose outcome is unknown is not sent again, and one that was due more than 12 hours ago, as after a restored backup, is left out.
+- **When.** Quiet hours hold what is not urgent. What is about a class or appointment is not sent once that has begun, nor what is about a message once that has been read. One whose outcome is unknown is not sent again, and one that was due more than 12 hours ago, as after a restored backup, is left out.
 
 ## 9. Security and compliance
 
