@@ -7,7 +7,7 @@ import {
   appointmentBookings, appointments, appointmentTypes, automationRuns, checkinCredentials, checkins, classSessions, clientNotes, coachDateHours, coachNotes,
   coachProfiles, coachQualifications, coachTimeOff, coachWeeklyHours, conversationMessages, conversationNumbers, conversations, coverRequests, families, familyMembers, invoices, kioskVisits, manualLifts,
   membershipHolds, messages, messageSuppressions, orgMembers, orgs, outboxEvents, paymentMethods, payments, people, personActivities, personDivisions, plans,
-  providerCustomers, pushPreferences, reservations, results, roles, sessions, signatures, staffInvites, subscriptions, trainingPreferences, trialLinks, trials, users, userTokens,
+  providerCustomers, pushPreferences, pushReceipts, reservations, results, roles, sessions, signatures, staffInvites, subscriptions, trainingPreferences, trialLinks, trials, users, userTokens,
 } from '../db/schema.js';
 import { emit } from '../events/outbox.js';
 import { conflict, HttpError } from '../lib/errors.js';
@@ -550,6 +550,9 @@ async function eraseLogin({ db, config, messenger }: DeletionDeps, userId: strin
     if ((await orgsOf(tx, userId)).length) return false;
 
     const email = user.email.trim().toLowerCase();
+    // With their phones, and what is still to be heard of notifications, before the messages: sending one locks them in this order.
+    await tx.delete(sessions).where(eq(sessions.userId, userId));
+    await tx.delete(pushReceipts).where(inArray(pushReceipts.messageId, tx.select({ id: messages.id }).from(messages).where(eq(messages.userId, userId))));
     await tx.delete(messages).where(eq(messages.userId, userId));
     if ((await tx.$count(people, eq(lower(people.email), email))) === 0) {
       await tx.delete(messageSuppressions).where(and(sql`${messageSuppressions.orgId} is null`, eq(messageSuppressions.channel, 'email'), eq(messageSuppressions.address, email)));
@@ -557,7 +560,6 @@ async function eraseLogin({ db, config, messenger }: DeletionDeps, userId: strin
     if (hasSystemSender(config)) {
       await messenger.enqueueAccount(tx, { key: 'account.deleted', userId: null, to: { address: user.email, name: user.name }, data: {}, idempotencyKey: `account.deleted:${userId}` });
     }
-    await tx.delete(sessions).where(eq(sessions.userId, userId));
     await tx.delete(userTokens).where(eq(userTokens.userId, userId));
     // The classes and the pay of someone who has coached hang on this row, at every gym where they did.
     const [coached] = await tx.select({ orgId: coachProfiles.orgId }).from(coachProfiles).where(eq(coachProfiles.userId, userId)).limit(1);

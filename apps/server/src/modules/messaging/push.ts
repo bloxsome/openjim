@@ -391,12 +391,13 @@ export function createPusher(deps: PusherDeps) {
       const answer = answers.get(c.receiptId);
       if (!answer && c.checks < CHECK_MINUTES.length) continue;
       if (answer?.status === 'rejected' && operatorsBusiness(answer)) log.error({ messageId: c.messageId, provider: service.id, reason: answer.reason }, answer.message);
+      // By itself, and then the receipt before the message: whoever signs out or deletes their account locks them in this order.
+      if (answer?.status === 'rejected' && answer.reason === 'device_gone' && c.deviceId) await forget(db.system, c.deviceId, c.sentAt);
       await db.system.transaction(async (tx) => {
-        const [m] = await tx.select().from(messages).where(eq(messages.id, c.messageId)).for('update');
         const [mine] = await tx.delete(pushReceipts).where(and(eq(pushReceipts.service, service.id), eq(pushReceipts.receiptId, c.receiptId))).returning();
-        if (!m || !mine || !answer) return;
-        if (answer.status === 'rejected' && answer.reason === 'device_gone' && mine.deviceId) await forget(tx, mine.deviceId, mine.sentAt);
-        if (m.status !== 'sent') return;
+        if (!mine || !answer) return;
+        const [m] = await tx.select().from(messages).where(eq(messages.id, c.messageId)).for('update');
+        if (m?.status !== 'sent') return;
         const base = { messageId: m.id, personId: m.personId, channel: m.channel };
         if (answer.status === 'delivered') {
           await tx.update(messages).set({ status: 'delivered', finishedAt: now }).where(eq(messages.id, m.id));
