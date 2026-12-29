@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { api, failure, newRequestId, type ClientNote } from '@/lib/api';
+import { api, errorCode, failure, newRequestId, type ClientNote } from '@/lib/api';
 import { formatDateTime, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
@@ -23,6 +23,12 @@ export function ClientNotes({ personId }: { personId: string }) {
         onSubmit={async (form) => {
           const result = await api.POST('/v1/orgs/{orgId}/people/{personId}/client-notes', { params: { path }, body: { requestId, body: text(form, 'body') ?? '' } });
           const message = failure(result, 'Could not save the note');
+          // There is no form to close here: the first version appears in the list below, and what is sent after that is another note.
+          if (errorCode(result.error) === 'already_sent') {
+            setRequestId(newRequestId());
+            notes.reload();
+            return 'This note was already saved as you first wrote it. Look at it below, and change it there.';
+          }
           if (message) return message;
           setRequestId(newRequestId());
           notes.reload();
