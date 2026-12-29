@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMMON_FIELDS, PRIVATE_FIELDS, SYSTEM_TEMPLATES } from './catalogue.js';
+import { fieldsOf, PRIVATE_FIELDS, SYSTEM_TEMPLATES } from './catalogue.js';
 import { PRESETS } from './presets.js';
 import { fieldsIn, misplacedField, renderHtml, renderSubject, renderText, saysNothing, smsSegments } from './render.js';
 
@@ -136,9 +136,9 @@ describe('message rendering', () => {
 
   it('ships defaults that only use fields they declare', () => {
     for (const t of SYSTEM_TEMPLATES.values()) {
-      const allowed = new Set<string>([...COMMON_FIELDS, ...t.fields]);
+      const allowed = new Set<string>(fieldsOf(t));
       expect(fieldsIn(t.subject, t.body).filter((f) => !allowed.has(f)), t.key).toEqual([]);
-      expect(t.subject !== undefined, t.key).toBe(t.channel === 'email');
+      expect(t.subject !== undefined, t.key).toBe(t.channel !== 'sms');
     }
   });
 });

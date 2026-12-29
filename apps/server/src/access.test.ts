@@ -75,6 +75,8 @@ const OWN_ONLY = [
   'POST /v1/orgs/{orgId}/appointment-bookings/{bookingId}/cancel',
   'POST /v1/orgs/{orgId}/appointment-bookings/{bookingId}/outcome',
   'POST /v1/orgs/{orgId}/appointment-bookings/{bookingId}/series/cancel',
+  // Which notifications someone on the staff wants on their own phone.
+  /^\w+ \/v1\/orgs\/{orgId}\/push-preferences$/,
 ];
 
 /** What `sample` cannot know: rules that a schema does not state, or states only as a pattern. */
@@ -202,9 +204,9 @@ const ofMembers = () => routes.filter((r) => r.path.startsWith('/v1/my/orgs/{org
 
 it('knows every route it is told to leave out', () => {
   for (const entry of [...NO_SESSION, ...ANY_STAFF, ...OWN_ONLY]) expect(routes.some((r) => listed([entry], r.name)), String(entry)).toBe(true);
-  // Whatever is about one gym is asked below, so nothing may live anywhere else without being listed.
+  // These are only about the account that asks. Whatever is about one gym is asked below, so nothing may live anywhere else without being listed.
   const elsewhere = routes.filter((r) => !ofStaff().includes(r) && !ofMembers().includes(r) && !listed(NO_SESSION, r.name));
-  expect(elsewhere.map((r) => r.name)).toEqual(['POST /v1/auth/resend-verification', 'GET /v1/me', 'GET /v1/me/deletion', 'POST /v1/me/deletion']);
+  expect(elsewhere.map((r) => r.name)).toEqual(['POST /v1/auth/resend-verification', 'GET /v1/me', 'GET /v1/me/deletion', 'POST /v1/me/deletion', 'GET /v1/me/device', 'PUT /v1/me/device', 'DELETE /v1/me/device']);
 });
 
 it('refuses everyone without a session', async () => {

@@ -2,6 +2,7 @@ import { eq, inArray, or, sql } from 'drizzle-orm';
 import type { Tx } from '../../db/client.js';
 import { orgMembers, people, roles, users } from '../../db/schema.js';
 import type { Messenger } from './messenger.js';
+import type { NotificationFacts } from './push.js';
 import type { MergeData } from './render.js';
 
 /** Staff whose role lets them do this. */
@@ -16,7 +17,8 @@ export async function staffWith(tx: Tx, permission: string): Promise<string[]> {
 
 /** Write to staff at the address they sign in with, once per colleague and fact. Say which person it is about, if it is. */
 export async function writeToStaff(
-  messenger: Messenger, tx: Tx, orgId: string, userIds: Iterable<string>, template: string, fact: string, data: MergeData, aboutPersonId?: string,
+  messenger: Messenger, tx: Tx, orgId: string, userIds: Iterable<string>, template: string, fact: string, data: MergeData,
+  { aboutPersonId, push }: { aboutPersonId?: string; push?: NotificationFacts } = {},
 ): Promise<void> {
   const ids = [...new Set(userIds)];
   if (!ids.length) return;
@@ -31,6 +33,6 @@ export async function writeToStaff(
     .innerJoin(users, eq(users.id, orgMembers.userId))
     .where(inArray(orgMembers.userId, ids));
   for (const s of staff) {
-    await messenger.enqueue(tx, orgId, { template: { key: template }, to: { address: s.email, name: s.name }, key: `${template}:${fact}:${s.id}`, data, ...(aboutPersonId ? { aboutPersonId } : {}) });
+    await messenger.enqueue(tx, orgId, { template: { key: template }, to: { address: s.email, name: s.name, userId: s.id }, key: `${template}:${fact}:${s.id}`, data, ...(aboutPersonId ? { aboutPersonId } : {}), ...(push ? { push } : {}) });
   }
 }

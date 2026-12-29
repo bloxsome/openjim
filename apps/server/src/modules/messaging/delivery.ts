@@ -1,12 +1,14 @@
-import type { DeliveryEvent, MessagingAccountRef, SendResult, SmsEvent } from '@openjim/provider-kit';
+import type { EmailEvent, InboundEmail, InboundSms, MessagingAccountRef, SendResult, SmsEvent } from '@openjim/provider-kit';
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import type { Database, Db, Tx } from '../../db/client.js';
-import { automations, broadcasts, inboundTexts, messageConsents, messages, messageSuppressions } from '../../db/schema.js';
+import { automations, broadcasts, conversationMessages, conversations, inboundTexts, messageConsents, messages, messageSuppressions } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
+import { conversationMeant, gymMeant, replyAddress, takeEmail, takeText } from '../inbox/inbound.js';
 import { afterQuietHours } from './address.js';
 import type { Channel, MessageRow } from './messenger.js';
 import { CALLED_OFF, objection, SKIP } from './objections.js';
-import { orgContext, providerOn, senderFor, webhookUrl, type MessengerDeps, type Sender } from './sender.js';
+import { LOOK_AGAIN_MS } from './push.js';
+import { orgContext, providerOn, replyDomain, senderFor, webhookUrl, type MessengerDeps, type OrgContext, type Sender, type SendingDeps } from './sender.js';
 
 const MAX_ATTEMPTS = 5;
 const RETRY_MINUTES = [1, 5, 30, 120];
@@ -16,6 +18,10 @@ const STALE_CLAIM_MS = 5 * 60_000;
 const REPEAT_WINDOW_MS = 12 * 3_600_000;
 const CONCURRENCY = 5;
 
+/** An email or a text, not a notification. */
+type Written = MessageRow & { channel: Channel };
+const isWritten = (m: MessageRow): m is Written => m.channel !== 'push';
+
 /** The last message to someone whose account is gone by then: nothing else says where to write to, so this must not either. */
 const isFarewell = (m: MessageRow) => m.orgId === null && m.templateKey === 'account.deleted';
 const erased = (m: MessageRow) => ({ ...(m.sensitive ? { bodyText: '', bodyHtml: null } : {}), ...(isFarewell(m) ? { recipient: '', recipientName: null } : {}) });
@@ -23,7 +29,7 @@ const erased = (m: MessageRow) => ({ ...(m.sensitive ? { bodyText: '', bodyHtml:
 const saidOf = (detail: string | null) => sql<string | null>`case when ${messages.recipient} = '' then null else ${detail}::text end`;
 
 /** Record a final outcome, erase anything secret and tell the rest of the system. */
-async function finish(db: Database, m: MessageRow, set: { status: 'skipped' | 'failed' | 'canceled'; detail: string }, now: Date): Promise<void> {
+export async function finish(db: Database, m: MessageRow, set: { status: 'skipped' | 'failed' | 'canceled'; detail: string }, now: Date): Promise<void> {
   await db.system.transaction(async (tx) => {
     const [row] = await tx
       .update(messages)
@@ -46,16 +52,24 @@ async function suppress(tx: Tx | Db, orgId: string | null, channel: Channel, add
 async function suppressRecipient(db: Database, messageId: string, reason: Reason): Promise<void> {
   await db.system.transaction(async (tx) => {
     const [m] = await tx.select().from(messages).where(eq(messages.id, messageId)).for('update');
-    if (m?.orgId && m.recipient) await suppress(tx, m.orgId, m.channel, m.recipient, reason);
+    if (m?.orgId && m.recipient && isWritten(m)) await suppress(tx, m.orgId, m.channel, m.recipient, reason);
   });
 }
 
-async function retryOrFail(db: Database, m: MessageRow, message: string, now: Date): Promise<void> {
+export async function retryOrFail(db: Database, m: MessageRow, message: string, now: Date): Promise<void> {
   if (m.attempts >= MAX_ATTEMPTS) return finish(db, m, { status: 'failed', detail: message }, now);
   const wait = RETRY_MINUTES[m.attempts - 1] ?? RETRY_MINUTES.at(-1)!;
   await db.system
     .update(messages)
     .set({ status: 'queued', detail: saidOf(message), sendAfter: new Date(now.getTime() + wait * 60_000), claimedAt: null })
+    .where(and(eq(messages.id, m.id), eq(messages.status, 'sending')));
+}
+
+/** Put a claimed message back until later. That does not count as an attempt. */
+export async function putOff(db: Database, m: MessageRow, until: Date): Promise<void> {
+  await db.system
+    .update(messages)
+    .set({ status: 'queued', sendAfter: until, claimedAt: null, attempts: m.attempts - 1 })
     .where(and(eq(messages.id, m.id), eq(messages.status, 'sending')));
 }
 
@@ -88,8 +102,20 @@ async function accountSender(deps: MessengerDeps, m: MessageRow, now: Date): Pro
   return sender;
 }
 
-/** The account a gym's message goes out through now. Undefined when it does not: it was called off, may not be sent, or waits for morning. */
-async function gymSender(deps: MessengerDeps, m: MessageRow, orgId: string, now: Date): Promise<Sender | undefined> {
+/** Where answers to an email go that staff wrote to one person: into their conversation, if the gym takes email in. */
+async function inboxAddress(deps: MessengerDeps, m: MessageRow, org: OrgContext): Promise<string | undefined> {
+  const domain = m.channel === 'email' ? replyDomain(deps, org) : undefined;
+  if (!domain) return undefined;
+  const [found] = await deps.db.system
+    .select({ token: conversations.replyToken })
+    .from(conversationMessages)
+    .innerJoin(conversations, eq(conversations.id, conversationMessages.conversationId))
+    .where(eq(conversationMessages.messageId, m.id));
+  return found && replyAddress(found.token, domain);
+}
+
+/** The account a gym's message goes out through now. Undefined when it does not: it was called off, may not be sent, or waits. */
+async function gymSender(deps: SendingDeps, m: Written, orgId: string, now: Date): Promise<Sender | undefined> {
   const { db } = deps;
   const off = await calledOff(db, m);
   if (off) {
@@ -106,11 +132,19 @@ async function gymSender(deps: MessengerDeps, m: MessageRow, orgId: string, now:
   if (m.channel === 'sms' && !m.urgent) {
     const resume = afterQuietHours(now, org.timezone, org.settings.quietStart, org.settings.quietEnd);
     if (resume > now) {
-      await db.system.update(messages).set({ status: 'queued', sendAfter: resume, claimedAt: null, attempts: m.attempts - 1 }).where(eq(messages.id, m.id));
+      await putOff(db, m, resume);
       return;
     }
   }
-  return senderFor(deps, m.channel, org)!;
+  if (m.sparedBy) {
+    const verdict = await deps.push.verdict(m, now);
+    if (verdict === 'spared') await finish(db, m, { status: 'skipped', detail: SKIP.spared }, now);
+    if (verdict === 'wait') await putOff(db, m, new Date(now.getTime() + LOOK_AGAIN_MS));
+    if (verdict !== 'send') return;
+  }
+  const sender = senderFor(deps, m.channel, org)!;
+  const replyTo = await inboxAddress(deps, m, org);
+  return { ...sender, ...(replyTo ? { replyTo } : {}) };
 }
 
 function sendThrough(deps: MessengerDeps, { provider, account, from, fromName, replyTo }: Sender, m: MessageRow): Promise<SendResult> {
@@ -168,7 +202,7 @@ async function takePlace({ db, config }: MessengerDeps, m: MessageRow, providerI
   });
 }
 
-async function deliverOne(deps: MessengerDeps, m: MessageRow, now: Date): Promise<void> {
+async function deliverOne(deps: SendingDeps, m: Written, now: Date): Promise<void> {
   const { db, log } = deps;
   const sender = m.orgId === null ? await accountSender(deps, m, now) : await gymSender(deps, m, m.orgId, now);
   if (!sender) return;
@@ -216,7 +250,7 @@ async function deliverOne(deps: MessengerDeps, m: MessageRow, now: Date): Promis
  * can run this at once. Returns how many were handled. `onlyOrg` narrows it
  * to one organization (null: account messages), for tests.
  */
-export async function deliverDue(deps: MessengerDeps, now = new Date(), limit = 50, onlyOrg?: string | null): Promise<number> {
+export async function deliverDue(deps: SendingDeps, now = new Date(), limit = 50, onlyOrg?: string | null): Promise<number> {
   const { db, messaging, log } = deps;
   const scope = onlyOrg === undefined ? undefined : onlyOrg === null ? isNull(messages.orgId) : eq(messages.orgId, onlyOrg);
 
@@ -226,7 +260,7 @@ export async function deliverDue(deps: MessengerDeps, now = new Date(), limit = 
     .where(and(eq(messages.status, 'sending'), lt(messages.claimedAt, new Date(now.getTime() - STALE_CLAIM_MS)), scope))
     .limit(limit);
   for (const m of stale) {
-    const provider = m.provider ? providerOn(messaging, m.channel, m.provider) : undefined;
+    const provider = m.provider && isWritten(m) ? providerOn(messaging, m.channel, m.provider) : undefined;
     // No provider recorded means it stopped before the send began.
     const recent = now.getTime() - m.claimedAt!.getTime() < REPEAT_WINDOW_MS;
     if (!m.provider || (recent && provider?.capabilities.idempotentSends)) await retryOrFail(db, m, 'Interrupted while sending', now);
@@ -250,9 +284,10 @@ export async function deliverDue(deps: MessengerDeps, now = new Date(), limit = 
       .returning();
   });
 
-  const queue = [...claimed];
-  await Promise.all(
-    Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
+  const queue = claimed.filter(isWritten);
+  await Promise.all([
+    deps.push.deliver(claimed.filter((m) => !isWritten(m)), now),
+    ...Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
       for (let m = queue.shift(); m; m = queue.shift()) {
         try {
           await deliverOne(deps, m, now);
@@ -262,11 +297,11 @@ export async function deliverDue(deps: MessengerDeps, now = new Date(), limit = 
         }
       }
     }),
-  );
+  ]);
   return claimed.length;
 }
 
-async function handleInbound(db: Database, providerId: string, event: Extract<SmsEvent, { type: 'inbound' }>, scope: string | null): Promise<void> {
+async function handleText({ db, log }: MessengerDeps, providerId: string, event: InboundSms, scope: string | null): Promise<void> {
   await db.system.transaction(async (tx) => {
     // Providers report a text again when our answer got lost. A late START must not undo the STOP that followed it.
     const [first] = await tx.insert(inboundTexts).values({ orgId: scope, provider: providerId, providerMessageId: event.providerMessageId }).onConflictDoNothing().returning();
@@ -284,21 +319,33 @@ async function handleInbound(db: Database, providerId: string, event: Extract<Sm
           ),
         );
     }
-    // A reply to the shared number cannot be attributed to one gym.
-    if (scope === null) return;
-    const [last] = await tx
-      .select({ personId: messages.personId })
-      .from(messages)
-      .where(and(eq(messages.orgId, scope), eq(messages.channel, 'sms'), eq(messages.recipient, event.from)))
-      .orderBy(desc(messages.createdAt))
-      .limit(1);
-    await emit(tx, scope, 'message.received', { personId: last?.personId ?? null, channel: 'sms', from: event.from, body: event.body.slice(0, 2000) });
+    const orgId = scope ?? (await gymMeant(tx, event.from));
+    // Its words are kept nowhere: they may be meant for a gym that did not text this person lately.
+    if (!orgId) return log.info({ provider: providerId }, 'a text to the shared number could be for several gyms');
+    await takeText(tx, orgId, event, (await orgContext(tx, orgId)).settings.countryCode);
+  });
+}
+
+async function handleEmail({ db, messaging }: MessengerDeps, providerId: string, event: InboundEmail, scope: string | null): Promise<void> {
+  const same = and(
+    scope === null ? isNull(inboundTexts.orgId) : eq(inboundTexts.orgId, scope),
+    eq(inboundTexts.provider, providerId),
+    eq(inboundTexts.providerMessageId, event.providerMessageId),
+  );
+  const conversation = await conversationMeant(db.system, event, scope);
+  // Asked for only now: anybody can send email to the domain, and most of what they send is nothing to a gym.
+  if (!conversation || (await db.system.select({ id: inboundTexts.id }).from(inboundTexts).where(same)).length) return;
+  const content = await messaging.email(providerId)!.readInbound!({ orgId: scope }, event.providerMessageId);
+  await db.system.transaction(async (tx) => {
+    const [first] = await tx.insert(inboundTexts).values({ orgId: scope, provider: providerId, providerMessageId: event.providerMessageId }).onConflictDoNothing().returning();
+    if (first) await takeEmail(tx, conversation, event, content);
   });
 }
 
 /** Apply a verified provider event. `scope` is the account whose signature it carried: it can only touch messages sent through that account. */
-export async function handleEvent({ db }: MessengerDeps, channel: Channel, providerId: string, event: DeliveryEvent | SmsEvent, scope: string | null): Promise<void> {
-  if (event.type === 'inbound') return handleInbound(db, providerId, event, scope);
+export async function handleEvent(deps: MessengerDeps, channel: Channel, providerId: string, event: EmailEvent | SmsEvent, scope: string | null): Promise<void> {
+  if (event.type === 'inbound') return 'subject' in event ? handleEmail(deps, providerId, event, scope) : handleText(deps, providerId, event, scope);
+  const { db } = deps;
   const ours = event.messageId && /^[0-9a-f-]{36}$/i.test(event.messageId) ? eq(messages.id, event.messageId) : undefined;
   const handled = await db.system.transaction(async (tx) => {
     const [m] = await tx
@@ -333,7 +380,7 @@ export async function handleEvent({ db }: MessengerDeps, channel: Channel, provi
       if (event.type === 'delivered') await emit(tx, m.orgId, 'message.delivered', base);
       else if (event.type !== 'complained') await emit(tx, m.orgId, 'message.failed', { ...base, status: event.type, detail });
       if (event.type === 'complained' && m.personId && m.recipient) {
-        await tx.insert(messageConsents).values({ orgId: m.orgId, personId: m.personId, channel: m.channel, category: 'marketing', granted: false, source: 'complaint' });
+        await tx.insert(messageConsents).values({ orgId: m.orgId, personId: m.personId, channel, category: 'marketing', granted: false, source: 'complaint' });
       }
     }
     return m;

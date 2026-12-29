@@ -29,6 +29,10 @@
       "types": "./dist/plans.d.ts",
       "default": "./dist/plans.js"
     },
+    "./push": {
+      "types": "./dist/push.d.ts",
+      "default": "./dist/push.js"
+    },
     "./reports": {
       "types": "./dist/reports.d.ts",
       "default": "./dist/reports.js"
@@ -41,7 +45,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
   },
   "dependencies": {
     "@openjim/training": "workspace:*",

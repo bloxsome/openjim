@@ -86,7 +86,8 @@ export const broadcastRoutes =
           if (!row) {
             await checkPlans(tx, filter.planIds);
             const text = message ?? (await tx.select().from(messageTemplates).where(and(eq(messageTemplates.id, templateId!), isNull(messageTemplates.key))))[0];
-            if (!text) throw notFound('Template not found');
+            // Broadcasts do not go out as notifications.
+            if (!text || text.channel === 'push') throw notFound('Template not found');
             const { channel, subject, body } = text;
             [row] = await tx
               .insert(broadcasts)

@@ -22,6 +22,7 @@ export const SKIP = {
   shared: 'Shares this address with someone else who gets the message',
   onlyLink: 'Has no account, and the message only links to the member page',
   child: 'A child in a family. Guardians get messages of their own',
+  spared: 'Has been told by email and by a notification in the app',
   noPostalAddress: 'Marketing email needs the gym’s postal address in the messaging settings',
 } as const;
 

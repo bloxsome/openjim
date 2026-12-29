@@ -89,6 +89,7 @@ const pay: ScheduledJob = {
               personId: booking.personId,
               data: { appointment: { ...fields, payment: payment.problem }, link },
               key: `${key}:${id}:${appointment.startsAt.toISOString()}`,
+              push: { until: appointment.startsAt },
             });
           }
           return rest;
@@ -137,6 +138,7 @@ const reminders: ScheduledJob = {
               personId: row.booking.personId,
               data: { appointment: fields, link },
               key: `${key}:${id}:${row.appointment.startsAt.toISOString()}`,
+              push: { until: row.appointment.startsAt },
             });
           }
         });

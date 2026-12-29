@@ -8,6 +8,8 @@ import { formatAmount, formatClock, formatDay } from '../../lib/format.js';
 import { findTaxRate } from '../billing/invoices.js';
 import { totalOf } from '../billing/tax.js';
 import { nameOf } from '../families/relations.js';
+import type { NotificationFacts } from '../messaging/push.js';
+import type { MergeData } from '../messaging/render.js';
 import { agreedPrice, chargeLeadMinutes, paymentsOf, type AppointmentRow, type BookingRow, type PaymentView } from './payment.js';
 import { duration, termsOf } from './types.js';
 import { bookingRows } from './views.js';
@@ -136,8 +138,8 @@ const ownDates = (rows: Loaded[]) => rows.map((row) => ({ coachUserId: row.appoi
 
 /** How the client and the coaches are written to. */
 function senders({ config, messenger }: Pick<SubscriberDeps, 'config' | 'messenger'>) {
-  const toClient = (tx: Tx, event: DomainEvent, template: string, booking: BookingRow, data: Parameters<typeof messenger.enqueue>[2]['data']) =>
-    messenger.enqueue(tx, event.orgId, { template: { key: template }, personId: booking.personId, key: `${template}:${booking.id}:${event.id}`, ...(data ? { data } : {}) });
+  const toClient = (tx: Tx, event: DomainEvent, template: string, booking: BookingRow, data: MergeData, push: NotificationFacts) =>
+    messenger.enqueue(tx, event.orgId, { template: { key: template }, personId: booking.personId, key: `${template}:${booking.id}:${event.id}`, data, push });
 
   /** Tell each coach about their dates of a series, unless it was their own doing. */
   async function toCoachesOfSeries(
@@ -154,9 +156,10 @@ function senders({ config, messenger }: Pick<SubscriberDeps, 'config' | 'messeng
       const theirs = dates.filter((d) => d.coachUserId === userId);
       await messenger.enqueue(tx, event.orgId, {
         template: { key: template },
-        to: { address: coach.email, name: coach.name },
+        to: { address: coach.email, name: coach.name, userId },
         aboutPersonId: client.id,
         key: `${template}:${about.seriesId}:${event.id}:${userId}`,
+        push: { until: theirs.at(-1)!.at },
         data: {
           appointment: { type: theirs[0]!.row.type.name, dates: dateList(theirs.map((d) => ({ at: d.at, location: d.row.location }))), client: client.name },
           link: { url: `${config.publicWebUrl}/coaching` },
@@ -165,7 +168,7 @@ function senders({ config, messenger }: Pick<SubscriberDeps, 'config' | 'messeng
     }
   }
 
-  const toClientOfSeries = (tx: Tx, event: DomainEvent, template: string, rows: Loaded[], more: Record<string, string> = {}) =>
+  const toClientOfSeries = (tx: Tx, event: DomainEvent, template: string, byUserId: string | null, rows: Loaded[], more: Record<string, string> = {}) =>
     toClient(tx, event, template, rows[0]!.booking, {
       appointment: {
         type: rows[0]!.type.name,
@@ -175,7 +178,7 @@ function senders({ config, messenger }: Pick<SubscriberDeps, 'config' | 'messeng
         ...more,
       },
       link: { url: `${config.publicWebUrl}/member/appointments` },
-    });
+    }, { byUserId, until: rows.at(-1)!.appointment.startsAt });
 
   /** Tell a coach, unless it was their own doing. What happens to several clients in one go is one message. */
   async function toCoach(
@@ -191,10 +194,11 @@ function senders({ config, messenger }: Pick<SubscriberDeps, 'config' | 'messeng
     const { appointment: a, type, location } = about.row;
     await messenger.enqueue(tx, event.orgId, {
       template: { key: template },
-      to: { address: coach.email, name: coach.name },
+      to: { address: coach.email, name: coach.name, userId: to.userId },
       // One of several does not take the news of the others along when they leave.
       ...(about.clients.length === 1 ? { aboutPersonId: about.clients[0]!.id } : {}),
       key: `${template}:${a.id}:${event.occurredAt}:${to.userId}`,
+      push: { until: about.startsAt ? new Date(about.startsAt) : a.startsAt },
       data: {
         appointment: {
           type: type.name,
@@ -236,7 +240,7 @@ export function appointmentMessages({ db, config, messenger }: SubscriberDeps): 
       db.withOrg(event.orgId, async (tx) => {
         const rows = (await loadAll(tx, p.bookingIds)).filter((r) => r.booking.status === 'booked' && r.appointment.startsAt.getTime() > Date.now());
         if (!rows.length) return;
-        await toClientOfSeries(tx, event, 'appointment.series_booked', rows, { payment: await forEach(tx, rows, howPaid), terms: termsOf(rows[0]!.type, false) });
+        await toClientOfSeries(tx, event, 'appointment.series_booked', p.byUserId, rows, { payment: await forEach(tx, rows, howPaid), terms: termsOf(rows[0]!.type, false) });
         await toCoachesOfSeries(tx, event, 'coach.series_booked', p, ownDates(rows));
       }),
 
@@ -245,7 +249,7 @@ export function appointmentMessages({ db, config, messenger }: SubscriberDeps): 
         const moves = new Map(p.moved.map((m) => [m.bookingId, m]));
         const rows = (await loadAll(tx, [...moves.keys()])).filter((r) => r.booking.status === 'booked' && isAhead(r.appointment, moves.get(r.booking.id)!));
         if (!rows.length) return;
-        await toClientOfSeries(tx, event, 'appointment.series_moved', rows);
+        await toClientOfSeries(tx, event, 'appointment.series_moved', p.byUserId, rows);
         const gained = (r: Loaded) => moves.get(r.booking.id)!.previousCoachUserId !== r.appointment.coachUserId;
         await toCoachesOfSeries(tx, event, 'coach.series_moved', p, ownDates(rows.filter((r) => !gained(r))));
         await toCoachesOfSeries(tx, event, 'coach.series_booked', p, ownDates(rows.filter(gained)));
@@ -260,19 +264,19 @@ export function appointmentMessages({ db, config, messenger }: SubscriberDeps): 
       db.withOrg(event.orgId, async (tx) => {
         const rows = (await loadAll(tx, p.bookingIds)).filter((r) => r.booking.status === 'canceled' && r.appointment.startsAt.getTime() > Date.now());
         if (!rows.length) return;
-        await toClientOfSeries(tx, event, 'appointment.series_canceled', rows, { payment: await forEach(tx, rows, whatComesBack) });
+        await toClientOfSeries(tx, event, 'appointment.series_canceled', p.byUserId, rows, { payment: await forEach(tx, rows, whatComesBack) });
         await toCoachesOfSeries(tx, event, 'coach.series_canceled', p, ownDates(rows));
       }),
 
     'appointment.booked': (event, p) =>
       whileCurrent(event, p, async (tx, { row, fields, link }) => {
-        await toClient(tx, event, 'appointment.confirmed', row.booking, { appointment: { ...fields, payment: await howPaid(tx, row, await paymentOf(tx, row.booking)), terms: termsOf(row.type, row.booking.guestToken !== null) }, link });
+        await toClient(tx, event, 'appointment.confirmed', row.booking, { appointment: { ...fields, payment: await howPaid(tx, row, await paymentOf(tx, row.booking)), terms: termsOf(row.type, row.booking.guestToken !== null) }, link }, { byUserId: p.byUserId, until: row.appointment.startsAt });
         await toCoach(tx, event, 'coach.appointment_booked', { userId: p.coachUserId, byUserId: p.byUserId }, { row, clients: [await clientById(tx, p.personId)] });
       }),
 
     'appointment.rescheduled': (event, p) =>
       whileCurrent(event, p, async (tx, { row, fields, link }) => {
-        await toClient(tx, event, 'appointment.rescheduled', row.booking, { appointment: fields, link });
+        await toClient(tx, event, 'appointment.rescheduled', row.booking, { appointment: fields, link }, { byUserId: p.byUserId, until: row.appointment.startsAt });
         const clients = await clientsOf(tx, p.appointmentId);
         const { byUserId } = p;
         if (p.previousCoachUserId === p.coachUserId) {
@@ -289,7 +293,7 @@ export function appointmentMessages({ db, config, messenger }: SubscriberDeps): 
         if (p.seriesId) return;
         const { row, fields, link } = await appointmentData(tx, config, p.bookingId);
         if (row.booking.status !== 'canceled' || !isAhead(row.appointment, p)) return;
-        await toClient(tx, event, 'appointment.canceled', row.booking, { appointment: { ...fields, payment: await whatComesBack(tx, row, await paymentOf(tx, row.booking)) }, link });
+        await toClient(tx, event, 'appointment.canceled', row.booking, { appointment: { ...fields, payment: await whatComesBack(tx, row, await paymentOf(tx, row.booking)) }, link }, { byUserId: p.byUserId, until: row.appointment.startsAt });
         const clients = await clientsOf(tx, p.appointmentId, { canceledAt: row.booking.canceledAt });
         await toCoach(tx, event, 'coach.appointment_canceled', { userId: p.coachUserId, byUserId: p.byUserId }, { row, clients });
       }),
@@ -297,7 +301,7 @@ export function appointmentMessages({ db, config, messenger }: SubscriberDeps): 
     'appointment.payment_failed': (event, p) =>
       db.withOrg(event.orgId, async (tx) => {
         const { row, fields, link } = await appointmentData(tx, config, p.bookingId);
-        if (row.appointment.startsAt.getTime() > Date.now()) await toClient(tx, event, 'appointment.payment_failed', row.booking, { appointment: fields, link });
+        if (row.appointment.startsAt.getTime() > Date.now()) await toClient(tx, event, 'appointment.payment_failed', row.booking, { appointment: fields, link }, { until: row.appointment.startsAt });
       }),
   };
 

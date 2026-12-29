@@ -3,12 +3,14 @@ import {
   FakeCommerceProvider,
   FakeEmailProvider,
   FakePaymentProvider,
+  FakePushProvider,
   FakeSmsProvider,
   MessagingRegistry,
   PaymentProviderRegistry,
   type CommerceProvider,
   type EmailProvider,
   type PaymentProvider,
+  type PushProvider,
   type SmsProvider,
 } from '@openjim/provider-kit';
 import type { DomainEvent } from '@openjim/contracts';
@@ -35,6 +37,7 @@ export interface Harness {
   /** Everything "sent" through the server's shared sender. */
   email: FakeEmailProvider;
   sms: FakeSmsProvider;
+  push: FakePushProvider;
   messenger: Messenger;
   /** The till outside OpenJim that every gym could connect. */
   register: FakeCommerceProvider;
@@ -58,7 +61,7 @@ export interface HarnessOptions {
   /** Extra payment providers to install next to the fake one. */
   providers?: PaymentProvider[];
   commerceProviders?: CommerceProvider[];
-  messagingProviders?: Array<EmailProvider | SmsProvider>;
+  messagingProviders?: Array<EmailProvider | SmsProvider | PushProvider>;
   /** Extra settings, e.g. SECRETS_KEY. */
   env?: Record<string, string>;
   /** Another server of the test, to run this one on its database, e.g. with other settings. Close this one first. */
@@ -75,7 +78,8 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   for (const provider of options.providers ?? []) payments.register(provider);
   const email = new FakeEmailProvider();
   const sms = new FakeSmsProvider();
-  const messaging = new MessagingRegistry().register(email).register(sms);
+  const push = new FakePushProvider();
+  const messaging = new MessagingRegistry().register(email).register(sms).register(push);
   for (const provider of options.messagingProviders ?? []) messaging.register(provider);
   const register = new FakeCommerceProvider();
   const commerce = new CommerceRegistry().register(register);
@@ -96,6 +100,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     payments,
     email,
     sms,
+    push,
     messenger,
     register,
     errors,

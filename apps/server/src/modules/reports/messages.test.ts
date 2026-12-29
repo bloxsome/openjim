@@ -33,6 +33,8 @@ beforeAll(async () => {
   await message('sent');
   // The template is gone.
   await message('sent', { template_id: randomUUID() });
+  // Only says again what an email said.
+  await message('delivered', { channel: 'push', category: 'transactional', recipient: 'OpenJim app', user_id: g.owner.userId, push_kind: 'reminders', push_link: '{}' });
   // Never left the building.
   for (const status of ['queued', 'skipped', 'failed', 'canceled']) await message(status, { sent_at: null });
   // The last half hour of February and the first of April.

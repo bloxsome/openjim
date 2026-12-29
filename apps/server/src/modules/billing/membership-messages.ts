@@ -75,7 +75,7 @@ export function membershipMessages({ db, config, messenger }: SubscriberDeps): E
       plan,
       change: { when: change.invoiceId ? 'at once' : `when the membership renews${on}`, by: by && person!.userId !== change.createdBy ? `${by.name} made this change.` : '' },
       link: { url: `${config.publicWebUrl}/people/${view.personId}?tab=memberships` },
-    }, view.personId);
+    }, { aboutPersonId: view.personId });
   }
 
   const handlers: Handlers = {
@@ -122,7 +122,7 @@ export function membershipMessages({ db, config, messenger }: SubscriberDeps): E
           ...data,
           member: { name: nameOf(person) },
           link: { url: `${config.publicWebUrl}/people/${person.id}?tab=memberships` },
-        }, person.id);
+        }, { aboutPersonId: person.id });
       }),
 
     'subscription.hold_set': (event, p) =>

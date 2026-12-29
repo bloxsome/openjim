@@ -38,6 +38,7 @@ async function settingsView({ messenger, config }: Pick<AppDeps, 'messenger' | '
   return {
     emailFrom: s.emailFrom, senderName: s.senderName, replyTo: s.replyTo, postalAddress: s.postalAddress,
     quietStart: s.quietStart, quietEnd: s.quietEnd, countryCode: s.countryCode,
+    memberMessages: s.memberMessages, emailReplyDomain: s.emailReplyDomain, emailRepliesToInbox: messenger.replyDomain(org) !== undefined,
     email: status('email'), sms: status('sms'),
   };
 }

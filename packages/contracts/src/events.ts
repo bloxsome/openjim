@@ -208,7 +208,21 @@ export const EVENT_PAYLOADS = {
   'message.delivered': z.object({ messageId: id, personId: id.nullable(), channel: z.string() }),
   'message.failed': z.object({ messageId: id, personId: id.nullable(), channel: z.string(), status: z.string(), detail: z.string().nullable() }),
   'broadcast.created': z.object({ broadcastId: id, name: z.string() }),
-  'message.received': z.object({ personId: id.nullable(), channel: z.string(), from: z.string(), body: z.string() }),
+  /**
+   * Somebody wrote to the gym by text, email or in the app. `from` is their number, address or name. Without a conversation it
+   * was only a STOP or START; `needsAnswer` is false for those and for what programs write.
+   */
+  'message.received': z.object({
+    personId: id.nullable(),
+    channel: z.string(),
+    /** A number or an email address. In the app the id of the person who wrote it, who can be the guardian of `personId`. */
+    from: z.string(),
+    body: z.string(),
+    conversationId: id.nullable(),
+    needsAnswer: z.boolean(),
+  }),
+  /** Staff answered in the inbox. On the channel "app" nothing else tells the person about it. */
+  'conversation.answered': z.object({ conversationId: id, entryId: id, personId: id.nullable(), channel: z.string(), byUserId: id }),
 } as const;
 
 export type EventType = keyof typeof EVENT_PAYLOADS;

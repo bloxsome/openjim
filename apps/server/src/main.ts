@@ -1,7 +1,8 @@
 import { ResendEmailProvider } from '@openjim/email-resend';
 import { SquareCommerceProvider, SquarePaymentProvider, type SquareOptions } from '@openjim/payments-square';
 import { StripePaymentProvider } from '@openjim/payments-stripe';
-import { CommerceRegistry, FakeEmailProvider, FakePaymentProvider, FakeSmsProvider, MessagingRegistry, PaymentProviderRegistry } from '@openjim/provider-kit';
+import { CommerceRegistry, FakeEmailProvider, FakePaymentProvider, FakePushProvider, FakeSmsProvider, MessagingRegistry, PaymentProviderRegistry } from '@openjim/provider-kit';
+import { ExpoPushProvider } from '@openjim/push-expo';
 import { TwilioSmsProvider } from '@openjim/sms-twilio';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from './app.js';
@@ -51,7 +52,7 @@ const commerce = new CommerceRegistry().register(new SquareCommerceProvider(squa
 // also set up a shared sender (organization null), whose keys come from the
 // environment.
 const messaging = new MessagingRegistry();
-if (config.env !== 'production') messaging.register(new FakeEmailProvider()).register(new FakeSmsProvider());
+if (config.env !== 'production') messaging.register(new FakeEmailProvider()).register(new FakeSmsProvider()).register(new FakePushProvider());
 messaging
   .register(
     new ResendEmailProvider({
@@ -70,10 +71,12 @@ messaging
           : undefined;
       },
     }),
-  );
+  )
+  .register(new ExpoPushProvider(config.systemSender.expoAccessToken ? { accessToken: config.systemSender.expoAccessToken } : {}));
 for (const [name, id, found] of [
   ['SYSTEM_EMAIL_PROVIDER', config.systemSender.emailProvider, messaging.email(config.systemSender.emailProvider ?? '')],
   ['SYSTEM_SMS_PROVIDER', config.systemSender.smsProvider, messaging.sms(config.systemSender.smsProvider ?? '')],
+  ['SYSTEM_PUSH_PROVIDER', config.systemSender.pushProvider, messaging.push(config.systemSender.pushProvider ?? '')],
 ] as const) {
   if (id && !found) throw new Error(`${name}: "${id}" is not a provider this server has`);
 }
@@ -95,6 +98,7 @@ if (config.role !== 'api') {
     jobs: scheduledJobs,
     jobDeps: { db, payments, messenger, config, log: app.log },
     deliverMessages: () => messenger.deliverDue(),
+    checkReceipts: () => messenger.push.checkReceipts(),
     syncCommerce: () => syncNext({ db, commerce, log: app.log }),
     log: app.log,
   });

@@ -1,4 +1,4 @@
-import { FakeEmailProvider, FakeSmsProvider, MessagingRegistry, PaymentProviderRegistry } from '@openjim/provider-kit';
+import { FakeEmailProvider, FakePushProvider, FakeSmsProvider, MessagingRegistry, PaymentProviderRegistry } from '@openjim/provider-kit';
 import { expect, it } from 'vitest';
 import { buildApp } from '../../app.js';
 import { loadConfig } from '../../config.js';
@@ -19,8 +19,10 @@ async function outbox(env: Record<string, string>) {
     html: '<p class="x">Hi</p>',
   });
   await sms.send(account, { messageId: 'm2', to: '+15550101234', webhookUrl: '', body: 'See you <b>soon</b>' });
+  const push = new FakePushProvider();
+  await push.send([{ messageId: 'm3', token: 'FakePush[mia]', title: 'You are in', body: 'At <i>six</i>', data: { to: 'bookings' }, urgent: false }]);
   const config = loadConfig({ NODE_ENV: 'development', DATABASE_URL, LOG_LEVEL: 'silent', ...env });
-  const app = await buildApp({ config, db, payments: new PaymentProviderRegistry(), messaging: new MessagingRegistry().register(email).register(sms) });
+  const app = await buildApp({ config, db, payments: new PaymentProviderRegistry(), messaging: new MessagingRegistry().register(email).register(sms).register(push) });
   const res = await app.inject({ url: '/v1/dev/outbox' });
   await app.close();
   await db.close();
@@ -33,6 +35,7 @@ it('shows what development providers sent, as text', async () => {
   expect(body).toContain('mia@example.com');
   expect(body).toContain('Hi &lt;script&gt;');
   expect(body).toContain('See you &lt;b&gt;soon');
+  expect(body).toContain('At &lt;i&gt;six');
   expect(body).not.toContain('<script>');
 });
 

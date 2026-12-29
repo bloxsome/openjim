@@ -19,7 +19,7 @@ interface SentMessages {
   unsubscribed: number;
 }
 
-/** Only numbers: neither who a message went to nor what it said leaves this query. */
+/** Emails and texts; a notification in the app only repeats an email. Only numbers: neither who a message went to nor what it said leaves this query. */
 const sentMessages = (ctx: ReportContext): Promise<SentMessages[]> =>
   ctx.once('messages', () =>
     query<SentMessages>(
@@ -30,7 +30,7 @@ const sentMessages = (ctx: ReportContext): Promise<SentMessages[]> =>
             (count(*) filter (where m.status = 'complained'))::int as complained, count(u.message_id)::int as unsubscribed
           from messages m
           left join (select distinct message_id from message_consents where message_id is not null and source = 'unsubscribe_link' and not granted) u on u.message_id = m.id
-          where ${within(sql`m.sent_at`, ctx.range, ctx.zone)} and m.status in ('sent', 'delivered', 'bounced', 'complained')
+          where ${within(sql`m.sent_at`, ctx.range, ctx.zone)} and m.status in ('sent', 'delivered', 'bounced', 'complained') and m.channel <> 'push'
           group by 1, 2, 3, 4, 5, 6
         )
         select m.day, m.channel, m.template_key as "templateKey", m.template_id as "templateId", t.name as template, m.automation_id as "automationId", a.name as automation,

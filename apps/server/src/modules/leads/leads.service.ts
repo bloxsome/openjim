@@ -2,7 +2,7 @@ import type { api } from '@openjim/contracts';
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lte, ne, sql, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
-import { checkins, classSessions, locations, messages, orgMembers, people, personActivities, plans, reservations, subscriptions, users } from '../../db/schema.js';
+import { checkins, classSessions, conversationMessages, conversations, locations, messages, orgMembers, people, personActivities, plans, reservations, subscriptions, users } from '../../db/schema.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { uniquely } from '../../lib/pg.js';
 import { assertSameRequest, requestHash } from '../../lib/requests.js';
@@ -173,7 +173,7 @@ export async function logActivity(tx: Tx, personId: string, entry: z.infer<typeo
 }
 
 /** What has happened with a person, newest first. */
-export async function timeline(tx: Tx, personId: string, opts: { withMessages: boolean }): Promise<TimelineEntry[]> {
+export async function timeline(tx: Tx, personId: string, opts: { withMessages: boolean; withInbox: boolean }): Promise<TimelineEntry[]> {
   await loadPerson(tx, personId);
   const blank = { by: null, body: null, enquiry: null, stage: null, message: null, session: null };
   const activities = await tx
@@ -190,6 +190,17 @@ export async function timeline(tx: Tx, personId: string, opts: { withMessages: b
         .leftJoin(users, eq(users.id, messages.sentByUserId))
         .where(eq(messages.personId, personId))
         .orderBy(desc(messages.createdAt))
+        .limit(TIMELINE_LIMIT)
+    : [];
+  // What they wrote. The gym's emails and texts are above; its answers in the app are only here.
+  const inbox = opts.withInbox
+    ? await tx
+        .select({ entry: conversationMessages, by: users.name })
+        .from(conversationMessages)
+        .innerJoin(conversations, eq(conversations.id, conversationMessages.conversationId))
+        .leftJoin(users, eq(users.id, conversationMessages.authorUserId))
+        .where(and(eq(conversations.personId, personId), isNull(conversationMessages.messageId)))
+        .orderBy(desc(conversationMessages.createdAt))
         .limit(TIMELINE_LIMIT)
     : [];
   const booked = await tx
@@ -229,6 +240,15 @@ export async function timeline(tx: Tx, personId: string, opts: { withMessages: b
       at: m.createdAt.toISOString(),
       by,
       message: { channel: m.channel, subject: m.subject, status: m.status },
+    })),
+    ...inbox.map(({ entry: e, by }) => ({
+      ...blank,
+      id: e.id,
+      kind: e.fromGym ? ('message' as const) : ('received' as const),
+      at: e.createdAt.toISOString(),
+      by,
+      body: e.fromGym ? null : e.body.slice(0, 200).toWellFormed(),
+      message: { channel: e.channel, subject: e.subject, status: e.fromGym ? 'sent' : 'received' },
     })),
     ...booked.map(({ reservation: r, session: s, timezone, trial }) => ({
       ...blank,

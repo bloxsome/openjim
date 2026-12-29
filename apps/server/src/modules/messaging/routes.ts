@@ -7,10 +7,11 @@ import { messages, messageTemplates } from '../../db/schema.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { assertSameRequest, requestHash } from '../../lib/requests.js';
 import { requireCurrentPerson } from '../billing/person.js';
+import { addSent, openConversation } from '../inbox/conversations.js';
 import { leadContacted } from '../leads/pipeline.js';
 import { toE164 } from './address.js';
-import { COMMON_FIELDS, fieldsOf } from './catalogue.js';
-import type { MessageContent, MessageRow } from './messenger.js';
+import { COMMON_FIELDS, fieldsFor } from './catalogue.js';
+import type { MessageRow, Outgoing } from './messenger.js';
 import { preferenceRoutes, unsubscribeRoutes } from './preferences.routes.js';
 import { smsSegments, type MergeData } from './render.js';
 import { settingsRoutes } from './settings.routes.js';
@@ -63,7 +64,7 @@ const tryOutRoutes =
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'message.read');
         const { channel, category, subject, body } = req.body;
-        checkContent(channel, subject, body, fieldsOf(req.body.templateKey));
+        checkContent(channel, subject, body, fieldsFor(req.body.templateKey, channel));
         const org = await db.withOrg(ctx.orgId, (tx) => messenger.orgContext(tx, ctx.orgId));
         const data = { ...SAMPLE, ...messenger.commonData(org, { firstName: 'Mia', lastName: 'Member' }) };
         const { subject: rendered, text, html } = messenger.compose(org, { channel, category, subject: subject ?? null, body }, data, 'preview');
@@ -86,7 +87,7 @@ const tryOutRoutes =
       async (req, reply) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'message.manage');
         const { channel, subject, body, to } = req.body;
-        checkContent(channel, subject, body, fieldsOf(req.body.templateKey));
+        checkContent(channel, subject, body, fieldsFor(req.body.templateKey, channel));
         if (channel === 'sms' && !to) throw badRequest('Enter the phone number to send the test to');
         const row = await db.withOrg(ctx.orgId, async (tx) => {
           if (channel === 'sms') {
@@ -200,7 +201,7 @@ const messageRoutes =
         const { templateId, message } = asked;
         const hash = requestHash(asked);
         if ((templateId === undefined) === (message === undefined)) throw badRequest('Send either templateId or message');
-        let template: { id: string } | MessageContent;
+        let template: Outgoing['template'];
         if (message) {
           checkContent(message.channel, message.subject, message.body, COMMON_FIELDS);
           template = { channel: message.channel, category: 'transactional', subject: message.subject ?? null, body: message.body };
@@ -222,6 +223,8 @@ const messageRoutes =
           const queued = await messenger.enqueue(tx, ctx.orgId, { template, personId, key, requestHash: hash, sentByUserId: ctx.user.id });
           // Another one with this id may have been written a moment ago.
           assertSameRequest(queued!, hash);
+          const conversation = await openConversation(tx, ctx.orgId, { personId });
+          await addSent(tx, conversation, queued!);
           if (queued!.status !== 'skipped') await leadContacted(tx, personId, ctx.user.id);
           return queued;
         });

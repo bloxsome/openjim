@@ -5,9 +5,9 @@ import type { z } from 'zod';
 import type { Db, Tx } from '../db/client.js';
 import {
   appointmentBookings, appointments, appointmentTypes, automationRuns, checkinCredentials, checkins, classSessions, clientNotes, coachDateHours, coachNotes,
-  coachProfiles, coachQualifications, coachTimeOff, coachWeeklyHours, coverRequests, families, familyMembers, invoices, kioskVisits, manualLifts,
+  coachProfiles, coachQualifications, coachTimeOff, coachWeeklyHours, conversationMessages, conversationNumbers, conversations, coverRequests, families, familyMembers, invoices, kioskVisits, manualLifts,
   membershipHolds, messages, messageSuppressions, orgMembers, orgs, outboxEvents, paymentMethods, payments, people, personActivities, personDivisions, plans,
-  providerCustomers, reservations, results, roles, sessions, signatures, staffInvites, subscriptions, trainingPreferences, trialLinks, trials, users, userTokens,
+  providerCustomers, pushPreferences, reservations, results, roles, sessions, signatures, staffInvites, subscriptions, trainingPreferences, trialLinks, trials, users, userTokens,
 } from '../db/schema.js';
 import { emit } from '../events/outbox.js';
 import { conflict, HttpError } from '../lib/errors.js';
@@ -20,6 +20,7 @@ import { findProvider, type BillingDeps } from './billing/provider.js';
 import { cancelSubscription } from './billing/subscriptions.js';
 import { removeMember } from './families/families.service.js';
 import { nameOf, placeInFamily } from './families/relations.js';
+import { noticeKey, recount } from './inbox/conversations.js';
 import { toE164 } from './messaging/address.js';
 import { CALLED_OFF } from './messaging/objections.js';
 import { staffWith, writeToStaff } from './messaging/staff.js';
@@ -329,7 +330,7 @@ async function settled(tx: Tx, orgId: string, personId: string, now: Date): Prom
  * for them. Never found by their name, which can be that of somebody else, or of the gym. So a message from before
  * `about_person_id` was recorded, and one about several people, stays as it is.
  */
-async function eraseMessages(tx: Tx, orgId: string, personId: string | undefined, login: string, now: Date): Promise<void> {
+async function eraseMessages(tx: Tx, orgId: string, personId: string | undefined, login: string, conversationIds: string[], now: Date): Promise<void> {
   await tx
     .update(messages)
     .set({
@@ -340,6 +341,8 @@ async function eraseMessages(tx: Tx, orgId: string, personId: string | undefined
       bodyHtml: null,
       providerMessageId: null,
       requestHash: null,
+      // It names the account a notification was for, and the child.
+      pushLink: sql`case when ${messages.channel} = 'push' then '{}'::jsonb end`,
       status: sql`case when ${messages.status} = 'queued' then 'canceled' else ${messages.status} end`,
       detail: sql`case when ${messages.status} = 'queued' then ${CALLED_OFF.account} end`,
       finishedAt: sql`case when ${messages.status} = 'queued' then ${now.toISOString()}::timestamptz else ${messages.finishedAt} end`,
@@ -350,6 +353,13 @@ async function eraseMessages(tx: Tx, orgId: string, personId: string | undefined
         or(
           ...(personId ? [eq(messages.personId, personId), eq(messages.aboutPersonId, personId)] : []),
           and(isNull(messages.personId), eq(messages.recipient, login)),
+          // What staff wrote to a number that was with nobody yet, and the notices to staff that name the number.
+          ...(conversationIds.length
+            ? [
+                inArray(messages.id, tx.select({ id: conversationMessages.messageId }).from(conversationMessages).where(inArray(conversationMessages.conversationId, conversationIds))),
+                ...conversationIds.map((id) => sql`starts_with(${messages.idempotencyKey}, ${`${noticeKey(id)}:`})`),
+              ]
+            : []),
         ),
       ),
     );
@@ -363,14 +373,47 @@ interface Addresses {
 }
 
 /** Of someone's addresses, those that nobody else at the gym has, such as their family. For once their own profile is empty. */
-async function onlyTheirs(tx: Tx, orgId: string, { emails, phones }: Addresses): Promise<Addresses> {
+async function onlyTheirs(tx: Tx, orgId: string, personId: string | undefined, { emails, phones }: Addresses): Promise<Addresses> {
   const nobody = async (has: SQL) => (await tx.$count(people, and(eq(people.orgId, orgId), has))) === 0;
   const left: Addresses = { emails: [], phones: [] };
   for (const address of emails) if (await nobody(eq(lower(people.email), address))) left.emails.push(address);
   for (const address of phones) {
-    if (await nobody(sql`right(regexp_replace(${people.phone}, '\\D', '', 'g'), 9) = right(${address}, 9)`)) left.phones.push(address);
+    const linked = await tx.$count(conversationNumbers, and(eq(conversationNumbers.orgId, orgId), eq(conversationNumbers.phone, address), personId ? ne(conversationNumbers.personId, personId) : undefined));
+    if (!linked && (await nobody(sql`right(regexp_replace(${people.phone}, '\\D', '', 'g'), 9) = right(${address}, 9)`))) left.phones.push(address);
   }
   return left;
+}
+
+/** Their conversation, and those with numbers that are only theirs, from before anybody said so. */
+async function conversationsOf(tx: Tx, orgId: string, personId: string, phones: string[]): Promise<string[]> {
+  const rows = await tx
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(and(eq(conversations.orgId, orgId), or(eq(conversations.personId, personId), inArray(conversations.phone, phones))))
+    .orderBy(asc(conversations.id));
+  return rows.map((r) => r.id);
+}
+
+/**
+ * What was written with them goes, also where they are a guardian in the conversation about a child: what they wrote
+ * there and what was sent to them. The rest of it stays for the other guardians and the gym.
+ */
+async function eraseConversations(tx: Tx, orgId: string, personId: string, ids: string[], { emails, phones }: Addresses): Promise<void> {
+  await tx.delete(conversationNumbers).where(and(eq(conversationNumbers.orgId, orgId), eq(conversationNumbers.personId, personId)));
+  // Locked before what is in it, as by everyone who writes.
+  await tx.select({ id: conversations.id }).from(conversations).where(inArray(conversations.id, ids)).orderBy(asc(conversations.id)).for('update');
+  await tx.delete(conversations).where(and(eq(conversations.orgId, orgId), inArray(conversations.id, ids)));
+
+  const sent = tx.select({ id: messages.id }).from(messages).where(and(eq(messages.orgId, orgId), eq(messages.personId, personId)));
+  const theirs = and(
+    eq(conversationMessages.orgId, orgId),
+    or(eq(conversationMessages.authorPersonId, personId), inArray(conversationMessages.messageId, sent), inArray(lower(conversationMessages.address), [...emails, ...phones])),
+  );
+  const others = (await tx.selectDistinct({ id: conversationMessages.conversationId }).from(conversationMessages).where(theirs)).map((r) => r.id);
+  if (!others.length) return;
+  await tx.select({ id: conversations.id }).from(conversations).where(inArray(conversations.id, others)).orderBy(asc(conversations.id)).for('update');
+  await tx.delete(conversationMessages).where(theirs);
+  for (const id of others) await recount(tx, id);
 }
 
 /** A block on writing to an address goes with the address. */
@@ -380,7 +423,7 @@ async function eraseSuppressions(tx: Tx, orgId: string, { emails, phones }: Addr
 }
 
 /** Events hold ids, apart from texts people wrote, what providers said about an address, and where a lead came from. */
-async function eraseEvents(tx: Tx, orgId: string, personId: string, phones: string[]): Promise<void> {
+async function eraseEvents(tx: Tx, orgId: string, personId: string, { emails, phones }: Addresses): Promise<void> {
   const clear = async (type: 'message.received' | 'message.failed' | 'lead.created', empty: object, whose: SQL | undefined) => {
     await tx
       .update(outboxEvents)
@@ -388,7 +431,8 @@ async function eraseEvents(tx: Tx, orgId: string, personId: string, phones: stri
       .where(and(eq(outboxEvents.orgId, orgId), eq(outboxEvents.type, type), whose));
   };
   const theirs = sql`${outboxEvents.payload} ->> 'personId' = ${personId}`;
-  const fromThem = phones.length ? inArray(sql`${outboxEvents.payload} ->> 'from'`, phones) : undefined;
+  // What they wrote in the app as a child's guardian says that it is from them.
+  const fromThem = inArray(sql`lower(${outboxEvents.payload} ->> 'from')`, [...emails, ...phones, personId]);
   await clear('message.received', { from: '', body: '' }, or(theirs, fromThem));
   await clear('message.failed', { detail: null }, theirs);
   await clear('lead.created', { source: null }, theirs);
@@ -466,26 +510,33 @@ async function erase({ db, messenger }: DeletionDeps, { orgId, userId, personId 
       const { settings } = await messenger.orgContext(tx, orgId);
       const phone = person.phone ? toE164(person.phone, settings.countryCode) : undefined;
       if (person.email) addresses.emails.push(person.email.trim().toLowerCase());
-      if (phone) addresses.phones.push(phone);
+      const linked = await tx.select({ phone: conversationNumbers.phone }).from(conversationNumbers).where(and(eq(conversationNumbers.orgId, orgId), eq(conversationNumbers.personId, personId)));
+      addresses.phones.push(...new Set([...(phone ? [phone] : []), ...linked.map((l) => l.phone)]));
       const no = { category: 'marketing', granted: false } as const;
       await messenger.setConsent(tx, orgId, personId, [{ channel: 'email', ...no }, { channel: 'sms', ...no }], 'member');
       await erasePerson(tx, orgId, personId, now);
       await emit(tx, orgId, 'person.deleted', { personId });
     }
     await eraseCoach(tx, orgId, userId);
-    await eraseMessages(tx, orgId, personId, login, now);
-    const theirs = await onlyTheirs(tx, orgId, addresses);
-    if (personId) await eraseEvents(tx, orgId, personId, theirs.phones);
+    await tx.delete(pushPreferences).where(and(eq(pushPreferences.orgId, orgId), eq(pushPreferences.userId, userId)));
+    const theirs = await onlyTheirs(tx, orgId, personId, addresses);
+    const talks = personId ? await conversationsOf(tx, orgId, personId, theirs.phones) : [];
+    await eraseMessages(tx, orgId, personId, login, talks, now);
+    if (personId) {
+      await eraseConversations(tx, orgId, personId, talks, theirs);
+      await eraseEvents(tx, orgId, personId, theirs);
+    }
     await eraseSuppressions(tx, orgId, theirs);
     await tx.delete(staffInvites).where(and(eq(staffInvites.orgId, orgId), eq(staffInvites.email, login)));
     return true;
   });
 }
 
-/** Every gym that knows the account: those it belongs to, those where it once worked, those that invited its address to the staff, and those that wrote to it outside a profile. */
+/** Every gym that knows the account: those it belongs to, those where it once worked, those where it chose its notifications, those that invited its address to the staff, and those that wrote to it outside a profile. */
 async function gymsWithTraces(tx: Tx | Db, userId: string): Promise<string[]> {
   const { rows } = await tx.execute<{ org_id: string }>(sql`
     select org_id from coach_profiles where user_id = ${userId}
+    union select org_id from push_preferences where user_id = ${userId}
     union select i.org_id from staff_invites i join users u on lower(u.email) = lower(i.email) where u.id = ${userId}
     union select m.org_id from messages m join users u on lower(u.email) = m.recipient where u.id = ${userId} and m.person_id is null and m.org_id is not null`);
   return [...new Set([...(await orgsOf(tx, userId)), ...rows.map((r) => r.org_id)])];

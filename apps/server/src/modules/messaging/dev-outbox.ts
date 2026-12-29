@@ -1,4 +1,4 @@
-import { FakeEmailProvider, FakeSmsProvider } from '@openjim/provider-kit';
+import { FakeEmailProvider, FakePushProvider, FakeSmsProvider } from '@openjim/provider-kit';
 import type { FastifyPluginAsync } from 'fastify';
 import type { AppDeps } from '../../app.js';
 import { isLocal } from '../../config.js';
@@ -18,9 +18,11 @@ export const devOutboxRoutes =
     app.get('/dev/outbox', { schema: { hide: true } }, async (_req, reply) => {
       const emails = messaging.list('email').flatMap((p) => (p instanceof FakeEmailProvider ? p.sent : []));
       const texts = messaging.list('sms').flatMap((p) => (p instanceof FakeSmsProvider ? p.sent : []));
+      const notifications = messaging.list('push').flatMap((p) => (p instanceof FakePushProvider ? p.sent : []));
       const items = [
         ...emails.map((m) => ({ at: m.at, to: m.input.to.address, title: m.input.subject, html: `<iframe sandbox="allow-popups allow-top-navigation-by-user-activation" srcdoc="${escapeHtml(m.input.html)}"></iframe>` })),
         ...texts.map((m) => ({ at: m.at, to: m.input.to, title: 'Text message', html: `<pre>${escapeHtml(m.input.body)}</pre>` })),
+        ...notifications.map(({ at, input }) => ({ at, to: input.token, title: input.title, html: `<pre>${escapeHtml(input.body)}</pre><pre data-link>${escapeHtml(JSON.stringify(input.data))}</pre>` })),
       ].sort((a, b) => b.at.getTime() - a.at.getTime());
       const list = items.map(
         (i) => `<details><summary>${i.at.toISOString().slice(11, 19)} <b>${escapeHtml(i.to)}</b> ${escapeHtml(i.title)}</summary>${i.html}</details>`,
