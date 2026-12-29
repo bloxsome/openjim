@@ -34,10 +34,11 @@ export const providerRoutes =
         if (provider !== null && !adapter) throw badRequest(`Payment provider "${provider}" is not installed on this server`);
 
         if (adapter) {
-          const [org] = await db.withOrg(ctx.orgId, (tx) => tx.select({ currency: orgs.defaultCurrency }).from(orgs));
+          const [org] = await db.withOrg(ctx.orgId, (tx) => tx.select({ currency: orgs.defaultCurrency, provider: orgs.paymentProvider }).from(orgs));
           await credentials.connect(ctx.orgId, adapter, req.body.credentials, org);
-          // Asked once connected: some accounts take only the currency of the place they are for.
-          await assertCharges(adapter, ctx.orgId, org!.currency);
+          // Asked once connected: some accounts take only the currency of the place they are for. A gym that charges through this
+          // provider already may enter new keys, whatever its currency.
+          if (org!.provider !== adapter.id) await assertCharges(adapter, ctx.orgId, org!.currency);
         }
         const org = await db.withOrg(ctx.orgId, async (tx) => {
           const [updated] = await tx.update(orgs).set({ paymentProvider: provider }).where(eq(orgs.id, ctx.orgId)).returning();

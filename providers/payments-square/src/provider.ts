@@ -148,12 +148,18 @@ export class SquarePaymentProvider extends SquareAccounts implements PaymentProv
     assertMoney(input.amount);
     const { client, credentials } = await this.connect(account);
     const { amount, currency } = input.amount;
+    // Square keeps one reference with a payment and returns it in events.
+    const reference = input.metadata?.paymentId?.slice(0, MAX_REFERENCE_LENGTH);
     if (credentials.currency && credentials.currency !== currency) {
+      // The gym may have been paid at another location when this was first sent. Only Square knows whether it went through.
+      const { locations = [] } = reference ? await client.request<{ locations?: Array<{ id?: string }> }>('GET', '/v2/locations') : {};
+      for (const { id } of locations) {
+        const earlier = id && (await findPayment(client, id, reference!, amount, input.firstSentAt));
+        if (earlier) return chargeResult(earlier);
+      }
       return { status: 'failed', reason: 'amount_refused', retryable: false, message: `This Square location only takes payments in ${credentials.currency}` };
     }
 
-    // Square keeps one reference with a payment and returns it in events.
-    const reference = input.metadata?.paymentId?.slice(0, MAX_REFERENCE_LENGTH);
     const body = {
       idempotency_key: idempotencyKey(input.idempotencyKey),
       source_id: input.providerMethodId,
