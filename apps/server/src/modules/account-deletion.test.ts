@@ -272,6 +272,27 @@ describe('people who work at a gym', () => {
   });
 });
 
+it('keeps no hash of what someone asked for, from which their words could be guessed', async () => {
+  const g = await world.gym();
+  const mia = await g.member();
+  const { rows: tables } = await h.db.pool.query("select table_name as name from information_schema.columns where table_schema = 'public' and column_name = 'request_hash'");
+  // Of a broadcast, a sale and a series it is of ids, times and prices, or of words to everyone.
+  const decided = ['appointment_bookings', 'appointment_series', 'broadcasts', 'client_notes', 'cover_requests', 'kiosk_visits', 'messages', 'person_activities', 'sales'];
+  expect(tables.map((t) => t.name).sort()).toEqual(decided);
+
+  await world.created(g.staffBook(mia.personId, world.at(3, '10:00')));
+  await ok(g.owner, 'POST', `/people/${mia.personId}/messages`, { requestId: randomUUID(), message: { channel: 'email', subject: 'Hi', body: 'Get well soon' } });
+  await ok(g.owner, 'POST', `/people/${mia.personId}/activities`, { requestId: randomUUID(), kind: 'note', body: 'Has the flu' });
+  const sessionId = await kit.addClass(g.owner, g.locationId, new Date(Date.now() + 50 * HOUR), { coachUserId: g.coach.userId });
+  await ok(g.coach, 'POST', `/class-sessions/${sessionId}/cover`, { requestId: randomUUID(), note: 'Dentist' });
+  const hashes = async () =>
+    (await Promise.all(['appointment_bookings', 'messages', 'person_activities', 'cover_requests'].map((name) => rows(`select request_hash from ${name} where org_id = $1 and request_hash is not null`, g.owner.orgId)))).map((r) => r.length);
+  expect(await hashes()).toEqual([1, 1, 1, 1]);
+  await deleted(mia);
+  await deleted(g.coach, 'another long password');
+  expect(await hashes()).toEqual([0, 0, 0, 0]);
+});
+
 describe('what is left afterwards', () => {
   const [first, last] = ['Zebedee', 'O’Quagga-Smith'];
   const SMITH = `${first} ${last}`;

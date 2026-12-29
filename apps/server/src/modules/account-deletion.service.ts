@@ -327,6 +327,7 @@ async function eraseMessages(tx: Tx, orgId: string, personId: string | undefined
       bodyText: '',
       bodyHtml: null,
       providerMessageId: null,
+      requestHash: null,
       status: sql`case when ${messages.status} = 'queued' then 'canceled' else ${messages.status} end`,
       detail: sql`case when ${messages.status} = 'queued' then ${CALLED_OFF.account} end`,
       finishedAt: sql`case when ${messages.status} = 'queued' then ${now.toISOString()}::timestamptz else ${messages.finishedAt} end`,
@@ -380,7 +381,8 @@ async function erasePerson(tx: Tx, orgId: string, personId: string, now: Date): 
   }
   await tx.update(trials).set({ emailKey: null }).where(its(trials));
   await tx.update(automationRuns).set({ status: 'stopped', detail: CALLED_OFF.account, nextStepAt: null, endedAt: now }).where(and(its(automationRuns), eq(automationRuns.status, 'active')));
-  await tx.update(appointmentBookings).set({ guestToken: null }).where(its(appointmentBookings));
+  // Of a booking from the public page, the hash is of a name and an address too, and who guesses them right can tell.
+  await tx.update(appointmentBookings).set({ guestToken: null, requestHash: null }).where(its(appointmentBookings));
   await tx.update(checkins).set({ overrideReason: null }).where(its(checkins));
   await tx.update(subscriptions).set({ cancelReason: null }).where(its(subscriptions));
   // One of the reasons is an injury.
@@ -419,7 +421,7 @@ async function eraseCoach(tx: Tx, orgId: string, userId: string): Promise<void> 
   for (const table of [coachQualifications, coachNotes, coachWeeklyHours, coachDateHours, coachTimeOff]) {
     await tx.delete(table).where(and(eq(table.orgId, orgId), eq(table.userId, userId)));
   }
-  await tx.update(coverRequests).set({ note: null }).where(and(eq(coverRequests.orgId, orgId), eq(coverRequests.userId, userId)));
+  await tx.update(coverRequests).set({ note: null, requestHash: null }).where(and(eq(coverRequests.orgId, orgId), eq(coverRequests.userId, userId)));
 }
 
 /** Erase someone at one gym. False when something has been added since it was settled. */
