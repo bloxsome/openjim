@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { ConfirmEmail } from '@/components/ConfirmEmail';
 import { ModeSwitch } from '@/components/ModeSwitch';
 import { SourceLink } from '@/components/SourceLink';
@@ -10,11 +10,12 @@ import { Badge, Button, Card, Choice, Empty, ErrorNotice, Field, Loading, Notice
 import { unwrap, type MyDocument } from '@/lib/api';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { useQuery } from '@/lib/useQuery';
 
 export default function ProfileScreen() {
+  const styles = useStyles();
   const { api, me, selectGym, signOut, refreshMe } = useSession();
   const { orgId, gym, child, family } = useGym();
   const { busy, error, run, clearError } = useAction();
@@ -147,6 +148,7 @@ export default function ProfileScreen() {
 }
 
 function DocumentLink({ document: d }: { document: MyDocument }) {
+  const styles = useStyles();
   const router = useRouter();
   return (
     <Pressable
@@ -165,9 +167,8 @@ function DocumentLink({ document: d }: { document: MyDocument }) {
   );
 }
 
-const { color, radius, space, font } = theme;
-const styles = StyleSheet.create({
-  name: { ...theme.type.title, color: color.text },
+const useStyles = makeStyles(({ color, radius, space, type, font }) => ({
+  name: { ...type.title, color: color.text },
   muted: { fontSize: font.size.sm, color: color.textMuted },
   centered: { textAlign: 'center' },
   document: {
@@ -186,4 +187,4 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.75 },
   gyms: { gap: space.sm },
   signOut: { marginTop: space.xl, gap: space.sm },
-});
+}));

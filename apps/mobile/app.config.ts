@@ -22,7 +22,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     version: process.env.OPENJIM_APP_VERSION ?? '0.0.0',
     orientation: 'default',
     icon: './assets/icon.png',
-    userInterfaceStyle: 'light',
+    // On Android this also needs expo-system-ui.
+    userInterfaceStyle: 'automatic',
     ios: { supportsTablet: true, bundleIdentifier: appId },
     android: {
       package: appId,
@@ -37,6 +38,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     plugins: [
       'expo-router',
       'expo-secure-store',
+      // Until the app is there: the screens' background (`background` of @openjim/ui) in the device's scheme.
+      [
+        'expo-splash-screen',
+        // Without an image the plugin leaves the launch screen of iOS white.
+        { image: './assets/android-icon-foreground.png', imageWidth: 160, backgroundColor: '#f7f7f8', dark: { backgroundColor: '#0e0e10' } },
+      ],
       [
         'expo-camera',
         // Only pictures are looked at, for the codes in them; without these two the plugin would also ask for the microphone.

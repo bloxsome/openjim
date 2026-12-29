@@ -1,6 +1,6 @@
 import { CANCEL_REASON_KEYS } from '@openjim/contracts/reports';
 import { useRouter } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Badge, Button, Card, Choice, Muted, Row } from '@/components/ui';
 import { unwrap, type BillingSettings, type PaymentMethod, type Plan, type Subscription } from '@/lib/api';
 import { CANCEL_REASONS, type CancelReason } from '@/lib/cancelReasons';
@@ -9,7 +9,7 @@ import { dateIn, methodLabel, money, statusLabel } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { changeablePlans } from '@/lib/plans';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { CardHead } from './CardHead';
 
 type Hold = NonNullable<Subscription['hold']>;
@@ -64,6 +64,7 @@ interface Props {
 
 /** One membership, with what whoever looks at it can do about it. */
 export function MembershipCard({ subscription: s, methods, plans, settings, busy, act, changing, onChanging, canceling, onCanceling }: Props) {
+  const styles = useStyles();
   const { api } = useSession();
   const { orgId, gym, child, mayPay, family } = useGym();
   const personId = child?.personId ?? gym.personId;
@@ -132,6 +133,7 @@ interface PartProps {
 }
 
 function MethodChooser({ subscription: s, methods, busy, act, onDone }: PartProps & { methods: PaymentMethod[]; onDone: () => void }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { orgId } = useGym();
   const change = (method: PaymentMethod) =>
@@ -167,6 +169,7 @@ function MethodChooser({ subscription: s, methods, busy, act, onDone }: PartProp
 }
 
 function CancelPanel({ subscription: s, busy, act, canceling, onCanceling }: PartProps & { canceling: Canceling; onCanceling: (canceling: Canceling | null) => void }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { orgId } = useGym();
   const { reason } = canceling;
@@ -275,10 +278,9 @@ function PlanActions({ subscription: s, busy, act, canChange }: PartProps & { ca
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, font }) => ({
   text: { fontSize: font.size.md, color: color.text, lineHeight: 21 },
   label: { fontSize: font.size.sm, fontWeight: '600', color: color.text },
   actions: { gap: space.sm, marginTop: space.xs },
   changer: { gap: space.sm, marginTop: space.xs },
-});
+}));

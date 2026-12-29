@@ -1,19 +1,20 @@
 import { formatScore } from '@openjim/training';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Segments } from '@/components/Segments';
 import { Button, Card, Empty, ErrorNotice, Loading, Muted, Notice, Screen } from '@/components/ui';
 import { unwrap, type Leaderboard } from '@/lib/api';
 import { timeIn } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useQuery } from '@/lib/useQuery';
 
 const ALL = 'all';
 
 export default function LeaderboardScreen() {
+  const styles = useStyles();
   const { partId } = useLocalSearchParams<{ partId: string }>();
   const { api } = useSession();
   const { orgId } = useGym();
@@ -76,9 +77,8 @@ export default function LeaderboardScreen() {
   );
 }
 
-const { color, radius, space, font } = theme;
-const styles = StyleSheet.create({
-  title: { ...theme.type.title, color: color.text },
+const useStyles = makeStyles(({ color, radius, space, type, font }) => ({
+  title: { ...type.title, color: color.text },
   list: { padding: space.sm, gap: 0 },
   entry: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, paddingHorizontal: space.sm, paddingVertical: space.xs, borderRadius: radius.sm },
   me: { backgroundColor: color.brandSoft },
@@ -86,4 +86,4 @@ const styles = StyleSheet.create({
   name: { flex: 1 },
   text: { fontSize: font.size.md, color: color.text },
   strong: { fontWeight: '700' },
-});
+}));

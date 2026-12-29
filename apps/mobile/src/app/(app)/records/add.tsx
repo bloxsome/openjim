@@ -2,20 +2,21 @@ import { describeRecord, LOAD_UNITS, parseDecimal, parseLoad, type LoadUnit } fr
 import { uuid } from 'expo';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { DateField } from '@/components/DateField';
 import { Segments } from '@/components/Segments';
 import { Button, Choice, Empty, ErrorNotice, Field, Loading, Notice, Screen } from '@/components/ui';
 import { unwrap, type RecordMade } from '@/lib/api';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { useQuery } from '@/lib/useQuery';
 
 const MATCHES = 8;
 
 export default function AddLiftScreen() {
+  const styles = useStyles();
   const { api } = useSession();
   const { orgId } = useGym();
   const router = useRouter();
@@ -109,11 +110,10 @@ export default function AddLiftScreen() {
   );
 }
 
-const { color, space } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, type }) => ({
   line: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm },
   grow: { flex: 1 },
   reps: { width: 72 },
-  name: { ...theme.type.heading, color: color.text, paddingBottom: space.sm },
+  name: { ...type.heading, color: color.text, paddingBottom: space.sm },
   list: { gap: space.sm },
-});
+}));

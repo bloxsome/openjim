@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Segments } from '@/components/Segments';
 import { Button, Empty, ErrorNotice, Loading, Muted, Screen } from '@/components/ui';
 import { WorkoutParts } from '@/components/WorkoutParts';
@@ -8,12 +8,13 @@ import { unwrap } from '@/lib/api';
 import { calendarLong, calendarShort, shiftDay } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useQuery } from '@/lib/useQuery';
 
 const ALL = 'all';
 
 export default function WorkoutsScreen() {
+  const styles = useStyles();
   const { api } = useSession();
   const { orgId, gym } = useGym();
   const router = useRouter();
@@ -77,12 +78,11 @@ export default function WorkoutsScreen() {
   );
 }
 
-const { color, space } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, type }) => ({
   days: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   arrow: { minWidth: 52, paddingHorizontal: space.md },
   day: { flex: 1, alignItems: 'center' },
-  title: { ...theme.type.heading, color: color.text },
+  title: { ...type.heading, color: color.text },
   centered: { textAlign: 'center' },
   workout: { gap: space.md },
-});
+}));

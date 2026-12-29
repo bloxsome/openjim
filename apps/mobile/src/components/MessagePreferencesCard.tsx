@@ -3,7 +3,7 @@ import { ActivityIndicator } from 'react-native';
 import { Card, ErrorNotice, Muted, Notice, SwitchRow } from '@/components/ui';
 import { toApiError, unwrap, type MessagePreferences } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { useTheme } from '@/lib/theme';
 import type { Query } from '@/lib/useQuery';
 
 type Preference = keyof MessagePreferences;
@@ -16,6 +16,7 @@ const SWITCHES: { key: Preference; label: string; hint?: string }[] = [
 
 /** What the member receives from this gym. Each switch saves by itself and goes back if that fails. */
 export function MessagePreferencesCard({ query, orgId }: { query: Query<MessagePreferences>; orgId: string }) {
+  const { color } = useTheme();
   const { api } = useSession();
   /** Choices still being saved, shown right away. */
   const [saving, setSaving] = useState<Partial<MessagePreferences>>({});
@@ -39,7 +40,7 @@ export function MessagePreferencesCard({ query, orgId }: { query: Query<MessageP
   return (
     <Card>
       <ErrorNotice error={query.error} />
-      {!data && query.loading ? <ActivityIndicator accessibilityLabel="Loading your message settings…" color={theme.color.brandInk} /> : null}
+      {!data && query.loading ? <ActivityIndicator accessibilityLabel="Loading your message settings…" color={color.brandInk} /> : null}
       {data
         ? SWITCHES.map(({ key, label, hint }) => (
             <SwitchRow

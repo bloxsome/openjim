@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Card, ErrorNotice, Field, Muted } from '@/components/ui';
 import { unwrap, type Person } from '@/lib/api';
 import { fullName } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { useStaff } from '@/lib/staff';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useDebounced } from '@/lib/useDebounced';
 import { useQuery } from '@/lib/useQuery';
 
@@ -13,6 +13,7 @@ const SHOWN = 20;
 
 /** Finds people by name or email. `action` is what can be done with each of them. */
 export function PersonSearch({ action }: { action: (person: Person) => ReactNode }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { orgId } = useStaff();
   const [q, setQ] = useState('');
@@ -43,8 +44,7 @@ export function PersonSearch({ action }: { action: (person: Person) => ReactNode
   );
 }
 
-const { color, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, font }) => ({
   who: { gap: 2 },
   name: { fontSize: font.size.md, fontWeight: '600', color: color.text },
-});
+}));

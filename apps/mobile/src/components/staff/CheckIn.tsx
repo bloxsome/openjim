@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { Badge, Button, Field, Muted, Notice } from '@/components/ui';
 import { answered, toApiError, type ApiError, type StaffCheckin } from '@/lib/api';
 import { canCheckInAnyway } from '@/lib/refusals';
 import { useSession } from '@/lib/session';
 import { useStaff } from '@/lib/staff';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 
 export type CheckinResult = { checkin: StaffCheckin; repeated: boolean };
@@ -32,6 +32,7 @@ export function CheckIn({
   /** What the line is about. */
   children: ReactNode;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { orgId } = useStaff();
   const { busy, run } = useAction();
@@ -100,10 +101,9 @@ export function CheckIn({
   );
 }
 
-const { space } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ space }) => ({
   item: { gap: space.sm },
   line: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space.sm },
   about: { flex: 1, gap: 2 },
   anyway: { gap: space.sm },
-});
+}));

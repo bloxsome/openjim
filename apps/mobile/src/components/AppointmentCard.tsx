@@ -1,8 +1,8 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Badge, Button, Card, Muted } from '@/components/ui';
 import type { MyAppointment } from '@/lib/api';
 import { dayTimeIn, whenIn } from '@/lib/format';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 
 const PAYMENT: Record<MyAppointment['payment']['kind'], (planName: string | null, charged: string) => string> = {
   credit: (plan) => `One credit from ${plan}`,
@@ -28,6 +28,7 @@ interface Props {
 
 /** One of my upcoming appointments, with what I can do about it. */
 export function AppointmentCard({ appointment: a, busy, canCheckIn, onCheckIn, onMove, onCancel }: Props) {
+  const styles = useStyles();
   return (
     <Card>
       <View style={styles.summary}>
@@ -67,12 +68,11 @@ export function AppointmentCard({ appointment: a, busy, canCheckIn, onCheckIn, o
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, font }) => ({
   summary: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   text: { flex: 1, gap: 2 },
   name: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   muted: { fontSize: font.size.sm, color: color.textMuted },
   actions: { flexDirection: 'row', gap: space.sm },
   action: { flex: 1 },
-});
+}));

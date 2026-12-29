@@ -1,13 +1,14 @@
 import { describeScoring, formatLoad, formatPrescribedSets, formatScore, PART_KIND_LABELS } from '@openjim/training';
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Badge, Button, Card, Muted } from '@/components/ui';
 import type { MyWorkout, MyWorkoutPart, WorkoutPart } from '@/lib/api';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 
 /** The parts of a workout with the member's own weights and results. */
 export function WorkoutParts({ workout, today }: { workout: MyWorkout; today: string }) {
+  const styles = useStyles();
   return (
     <>
       {workout.description ? <Text style={styles.text}>{workout.description}</Text> : null}
@@ -19,6 +20,7 @@ export function WorkoutParts({ workout, today }: { workout: MyWorkout; today: st
 }
 
 function Part({ part, date, open }: { part: MyWorkoutPart; date: string; open: boolean }) {
+  const styles = useStyles();
   const router = useRouter();
   const result = part.myResult;
   const max = part.percentOf;
@@ -70,6 +72,7 @@ function Part({ part, date, open }: { part: MyWorkoutPart; date: string; open: b
 
 /** A part as it is read before class. `note` goes below the prescription, `children` below everything. */
 export function PartView({ part, workingLoads, note, children }: { part: WorkoutPart; workingLoads?: MyWorkoutPart['workingLoads']; note?: ReactNode; children?: ReactNode }) {
+  const styles = useStyles();
   const about = [part.movement?.name !== part.title && part.movement?.name, part.benchmark && `Benchmark: ${part.benchmark.name}`, part.scoring !== 'none' && describeScoring(part)];
   return (
     <Card>
@@ -99,14 +102,13 @@ export function PartView({ part, workingLoads, note, children }: { part: Workout
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, type, font }) => ({
   kind: { fontSize: font.size.sm, color: color.textMuted, fontWeight: '600' },
-  title: { ...theme.type.heading, color: color.text },
+  title: { ...type.heading, color: color.text },
   sets: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   text: { fontSize: font.size.md, color: color.text, lineHeight: 22 },
   result: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm, marginTop: space.xs },
-  score: { ...theme.type.heading, color: color.text },
+  score: { ...type.heading, color: color.text },
   actions: { flexDirection: 'row', gap: space.sm, marginTop: space.xs },
   action: { flex: 1 },
-});
+}));

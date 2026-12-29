@@ -1,3 +1,4 @@
+import type { ColorToken } from '@openjim/ui';
 import { useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -5,7 +6,6 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   Switch,
   Text,
   TextInput,
@@ -16,14 +16,12 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { theme } from '@/lib/theme';
-
-const { color, radius, space, type, touch, elevation } = theme;
+import { makeStyles, useTheme } from '@/lib/theme';
 
 type Tone = 'neutral' | 'brand' | 'success' | 'danger' | 'warning';
 /** A tone as text or an outline, and as the wash behind it. */
-const toneColor: Record<Tone, string> = { neutral: color.borderStrong, brand: color.brandInk, success: color.success, danger: color.danger, warning: color.warning };
-const toneWash: Record<Tone, string> = { neutral: color.surfaceSunken, brand: color.brandSoft, success: color.successSoft, danger: color.dangerSoft, warning: color.warningSoft };
+const TONE_INK: Record<Tone, ColorToken> = { neutral: 'borderStrong', brand: 'brandInk', success: 'success', danger: 'danger', warning: 'warning' };
+const TONE_WASH: Record<Tone, ColorToken> = { neutral: 'surfaceSunken', brand: 'brandSoft', success: 'successSoft', danger: 'dangerSoft', warning: 'warningSoft' };
 
 // Buttons ---------------------------------------------------------------------
 
@@ -40,6 +38,9 @@ interface ButtonProps {
 }
 
 export function Button({ label, onPress, variant = 'primary', busy = false, busyLabel, disabled = false, accessibilityLabel, style }: ButtonProps) {
+  const styles = useStyles();
+  const buttonStyles = useButtonStyles();
+  const buttonText = useButtonTextStyles();
   const off = disabled || busy;
   return (
     <Pressable
@@ -58,10 +59,13 @@ export function Button({ label, onPress, variant = 'primary', busy = false, busy
 // Text and layout -------------------------------------------------------------
 
 export function Card({ children, style, tone }: { children: ReactNode; style?: StyleProp<ViewStyle>; tone?: Tone }) {
-  return <View style={[styles.card, tone && { borderColor: toneColor[tone] }, style]}>{children}</View>;
+  const { color } = useTheme();
+  const styles = useStyles();
+  return <View style={[styles.card, tone && { borderColor: color[TONE_INK[tone]] }, style]}>{children}</View>;
 }
 
 export function SectionTitle({ children }: { children: string }) {
+  const styles = useStyles();
   return (
     <Text accessibilityRole="header" style={styles.section}>
       {children}
@@ -70,25 +74,30 @@ export function SectionTitle({ children }: { children: string }) {
 }
 
 export function Muted({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) {
+  const styles = useStyles();
   return <Text style={[styles.muted, style]}>{children}</Text>;
 }
 
 export function Badge({ label, tone = 'neutral' }: { label: string; tone?: Tone }) {
+  const { color } = useTheme();
+  const styles = useStyles();
   return (
-    <View style={[styles.badge, { backgroundColor: toneWash[tone] }]}>
-      <Text style={[styles.badgeText, { color: tone === 'neutral' ? color.text : toneColor[tone] }]}>{label}</Text>
+    <View style={[styles.badge, { backgroundColor: color[TONE_WASH[tone]] }]}>
+      <Text style={[styles.badgeText, { color: tone === 'neutral' ? color.text : color[TONE_INK[tone]] }]}>{label}</Text>
     </View>
   );
 }
 
 /** An inline message. `danger` is announced to screen readers as an alert. */
 export function Notice({ tone = 'neutral', title, children, action }: { tone?: Tone; title?: string; children?: ReactNode; action?: ReactNode }) {
+  const { color } = useTheme();
+  const styles = useStyles();
   return (
     <View
       accessibilityRole={tone === 'danger' ? 'alert' : undefined}
-      style={[styles.notice, { borderColor: toneColor[tone], backgroundColor: toneWash[tone] }]}
+      style={[styles.notice, { borderColor: color[TONE_INK[tone]], backgroundColor: color[TONE_WASH[tone]] }]}
     >
-      {title ? <Text style={[styles.noticeTitle, tone !== 'neutral' && { color: toneColor[tone] }]}>{title}</Text> : null}
+      {title ? <Text style={[styles.noticeTitle, tone !== 'neutral' && { color: color[TONE_INK[tone]] }]}>{title}</Text> : null}
       {children ? <Text style={styles.noticeText}>{children}</Text> : null}
       {action}
     </View>
@@ -106,6 +115,8 @@ export function ErrorNotice({ error, action }: { error: { message: string } | nu
 }
 
 export function Loading({ label = 'Loading…' }: { label?: string }) {
+  const { color } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.center} accessibilityRole="progressbar" accessibilityLabel={label}>
       <ActivityIndicator color={color.brandInk} />
@@ -116,6 +127,7 @@ export function Loading({ label = 'Loading…' }: { label?: string }) {
 
 /** Nothing to show: says so, and what to do next (in words, or with `action`). */
 export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.empty}>
       <Text style={styles.emptyTitle}>{title}</Text>
@@ -132,6 +144,8 @@ const MAX_PLATES = 16;
  * The count is always written beside it; `caption` replaces the count where other words say it better.
  */
 export function Capacity({ booked, capacity, waitlist = 0, caption, style }: { booked: number; capacity: number; waitlist?: number; caption?: string; style?: StyleProp<ViewStyle> }) {
+  const { color } = useTheme();
+  const styles = useStyles();
   if (capacity <= 0) return <Text style={styles.capacityCount}>{caption ?? `${booked} booked`}</Text>;
   const full = booked >= capacity;
   const fill = { backgroundColor: full ? color.warning : color.brand };
@@ -160,6 +174,7 @@ export function Capacity({ booked, capacity, waitlist = 0, caption, style }: { b
 
 /** A labelled value, e.g. in a details list. */
 export function Row({ label, value }: { label: string; value: string }) {
+  const styles = useStyles();
   return (
     <View style={styles.row}>
       <Text style={styles.muted}>{label}</Text>
@@ -178,6 +193,8 @@ interface ScreenProps {
 
 /** A scrolling page with the standard padding, capped to a readable width on tablets. */
 export function Screen({ children, refreshing = false, onRefresh, footer }: ScreenProps) {
+  const { color } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.screen}>
       <ScrollView
@@ -194,6 +211,7 @@ export function Screen({ children, refreshing = false, onRefresh, footer }: Scre
 
 /** A message or a choice that takes the whole screen, outside any navigation. */
 export function Centered({ title, children }: { title: string; children: ReactNode }) {
+  const styles = useStyles();
   return (
     <SafeAreaView style={[styles.screen, styles.middle]}>
       <View style={styles.centered}>
@@ -214,6 +232,8 @@ interface FieldProps extends TextInputProps {
 }
 
 export function Field({ label, hint, style, onFocus, onBlur, ...input }: FieldProps) {
+  const { color } = useTheme();
+  const styles = useStyles();
   const [focused, setFocused] = useState(false);
   return (
     <View style={styles.field}>
@@ -239,6 +259,7 @@ export function Field({ label, hint, style, onFocus, onBlur, ...input }: FieldPr
 
 /** One choice in a single-select list. */
 export function Choice({ label, detail, selected, onPress, disabled }: { label: string; detail?: string; selected: boolean; onPress: () => void; disabled?: boolean }) {
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="radio"
@@ -259,11 +280,10 @@ export function Choice({ label, detail, selected, onPress, disabled }: { label: 
   );
 }
 
-// The web build colors the thumb of a switch that is on separately, in teal unless told otherwise.
-const webSwitch = Platform.OS === 'web' ? { activeThumbColor: color.brandText } : {};
-
 /** An on/off setting with its label. */
 export function SwitchRow({ label, hint, value, onChange, disabled }: { label: string; hint?: string; value: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
+  const { color } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.switchRow}>
       <View style={styles.choiceText}>
@@ -278,13 +298,14 @@ export function SwitchRow({ label, hint, value, onChange, disabled }: { label: s
         disabled={disabled}
         thumbColor={value ? color.brandText : color.surface}
         trackColor={{ true: color.brand, false: color.borderStrong }}
-        {...webSwitch}
+        // The web build colors the thumb of a switch that is on separately, in teal unless told otherwise.
+        {...(Platform.OS === 'web' ? { activeThumbColor: color.brandText } : {})}
       />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, radius, space, type, touch, elevation }) => ({
   button: {
     minHeight: touch,
     borderRadius: radius.lg,
@@ -368,33 +389,33 @@ const styles = StyleSheet.create({
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: color.borderStrong, alignItems: 'center', justifyContent: 'center' },
   radioSelected: { borderColor: color.brandInk },
   radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.brandInk },
-});
+}));
 
-const buttonStyles = StyleSheet.create({
+const useButtonStyles = makeStyles(({ color, space }) => ({
   primary: { backgroundColor: color.brand },
   secondary: { backgroundColor: color.surface, borderColor: color.borderStrong },
   danger: { backgroundColor: color.surface, borderColor: color.danger },
   link: { minHeight: 44, paddingHorizontal: space.sm },
-});
-const buttonText = StyleSheet.create({
+}));
+const useButtonTextStyles = makeStyles(({ color }) => ({
   primary: { color: color.brandText },
   secondary: { color: color.text },
   danger: { color: color.danger },
   link: { color: color.brandInk },
-});
+}));
 
 /** Text styles for screens, so a class name or a page title looks the same everywhere. */
-export const text = StyleSheet.create({
+export const useTextStyles = makeStyles(({ color, type }) => ({
   display: { ...type.display, color: color.text },
   title: { ...type.title, color: color.text },
   heading: { ...type.heading, color: color.text },
   name: { ...type.strong, color: color.text },
   body: { ...type.body, color: color.text },
   muted: { ...type.small, color: color.textMuted },
-});
+}));
 
 /** A pressable row that stands as a card of its own, e.g. a class in a day's list. */
-export const surface = StyleSheet.create({
+export const useSurfaceStyles = makeStyles(({ color, radius, space }) => ({
   item: {
     minHeight: 64,
     backgroundColor: color.surface,
@@ -407,4 +428,4 @@ export const surface = StyleSheet.create({
     gap: space.md,
   },
   pressed: { opacity: 0.7 },
-});
+}));

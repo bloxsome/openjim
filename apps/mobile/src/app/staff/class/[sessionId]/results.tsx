@@ -1,7 +1,7 @@
 import { describeScoring, formatScore } from '@openjim/training';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { ClassGone } from '@/components/staff/ClassGone';
 import { Segments } from '@/components/Segments';
 import { Badge, Empty, ErrorNotice, Loading, Muted, Screen, SectionTitle } from '@/components/ui';
@@ -10,13 +10,14 @@ import { fullName } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { useStaff } from '@/lib/staff';
 import { partsToLog } from '@/lib/staffClasses';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useNow } from '@/lib/useNow';
 import { useQuery } from '@/lib/useQuery';
 import { useClassWorkout, useStaffClass } from '@/lib/useStaffClass';
 
 /** Everyone booked into a class with their result for one part of the day's workout. */
 export default function ClassResultsScreen() {
+  const styles = useStyles();
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
   const { api } = useSession();
   const { orgId } = useStaff();
@@ -85,8 +86,7 @@ export default function ClassResultsScreen() {
   );
 }
 
-const { color, radius, space, font } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, radius, space, font }) => ({
   row: {
     minHeight: 56,
     flexDirection: 'row',
@@ -105,4 +105,4 @@ const styles = StyleSheet.create({
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   score: { fontSize: font.size.md, fontWeight: '700', color: color.text },
   log: { fontSize: font.size.md, fontWeight: '600', color: color.brandInk },
-});
+}));

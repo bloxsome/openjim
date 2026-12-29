@@ -1,14 +1,17 @@
 import { useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Badge, Capacity, surface, text } from '@/components/ui';
+import { Pressable, Text, View } from 'react-native';
+import { Badge, Capacity, useSurfaceStyles, useTextStyles } from '@/components/ui';
 import type { CoachClass, StaffClass } from '@/lib/api';
 import { timeRangeIn } from '@/lib/format';
 import { useStaff } from '@/lib/staff';
 import { coachLine } from '@/lib/staffClasses';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 
 /** A class in a list of a day's classes, at the time on the wall where it takes place. */
 export function ClassCard({ session: s }: { session: StaffClass | CoachClass }) {
+  const styles = useStyles();
+  const text = useTextStyles();
+  const surface = useSurfaceStyles();
   const { placeOf, userId } = useStaff();
   const router = useRouter();
   const canceled = s.status === 'canceled';
@@ -41,11 +44,10 @@ export function ClassCard({ session: s }: { session: StaffClass | CoachClass }) 
   );
 }
 
-const { color, space, type } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, space, type }) => ({
   main: { flex: 1, gap: 2 },
   canceled: { textDecorationLine: 'line-through', color: color.textMuted },
   when: { ...type.body, ...type.figures, color: color.text },
   capacity: { marginTop: space.xs },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.xs },
-});
+}));

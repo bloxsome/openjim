@@ -1,15 +1,16 @@
 import { memberCode, STEP_SECONDS, stepAt } from '@openjim/checkin-code';
 import { qrSquares } from '@openjim/checkin-code/qr';
 import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { StoredCredential } from '@/lib/checkinCredential';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useNow } from '@/lib/useNow';
 
 const SQUARE = 8;
 
 /** Drawn with plain views, one per run of dark squares, so the app needs no graphics library. Black on white whatever the theme, for scanners. */
 function QrCode({ text, label }: { text: string; label: string }) {
+  const styles = useStyles();
   const { size, runs } = useMemo(() => {
     const squares = qrSquares(text);
     return { size: squares.length * SQUARE, runs: darkRuns(squares) };
@@ -40,6 +41,7 @@ function darkRuns(squares: boolean[][]): Array<{ x: number; y: number; length: n
 
 /** The check-in code of the member, or of the child called `name`, made on this device and replaced every half minute. */
 export function CheckinCode({ credential, name }: { credential: StoredCredential; name?: string | undefined }) {
+  const styles = useStyles();
   const now = useNow(1000) + credential.ahead;
   const seconds = STEP_SECONDS - Math.floor(now / 1000 - stepAt(now) * STEP_SECONDS);
   const code = memberCode(credential, now);
@@ -52,11 +54,10 @@ export function CheckinCode({ credential, name }: { credential: StoredCredential
   );
 }
 
-const { color, space, font, radius } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, radius, space, font, scan }) => ({
   code: { alignItems: 'center', gap: space.sm },
-  paper: { backgroundColor: theme.scan.paper, padding: space.sm, borderRadius: radius.md },
-  dark: { position: 'absolute', height: SQUARE, backgroundColor: theme.scan.ink },
+  paper: { backgroundColor: scan.paper, padding: space.sm, borderRadius: radius.md },
+  dark: { position: 'absolute', height: SQUARE, backgroundColor: scan.ink },
   name: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   next: { fontSize: font.size.sm, color: color.textMuted },
-});
+}));

@@ -1,7 +1,7 @@
 import { uuid } from 'expo';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { BookingLines } from '@/components/membership/BookingLines';
 import { Segments } from '@/components/Segments';
 import { Button, Card, Choice, Empty, ErrorNotice, Loading, Muted, Notice, Row, Screen } from '@/components/ui';
@@ -10,7 +10,7 @@ import { dateIn, methodLabel, money, planCredits, planLimits, planTax, planTerms
 import { useGym } from '@/lib/gym';
 import { changeablePlans } from '@/lib/plans';
 import { useSession } from '@/lib/session';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { useQuery } from '@/lib/useQuery';
 
@@ -55,6 +55,7 @@ const timings = [
 ];
 
 function ChangePlanForm({ sub, settings, plans, methods, onDone }: { sub: Subscription; settings: BillingSettings; plans: Plan[]; methods: PaymentMethod[]; onDone: () => void }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { orgId, gym } = useGym();
   const { busy, error, run, clearError } = useAction();
@@ -202,9 +203,8 @@ function QuoteCard({ quote, sub }: { quote: Quote; sub: Subscription }) {
   );
 }
 
-const { color, space, font } = theme;
-const styles = StyleSheet.create({
-  title: { ...theme.type.heading, color: color.text },
+const useStyles = makeStyles(({ color, space, type, font }) => ({
+  title: { ...type.heading, color: color.text },
   label: { fontSize: font.size.sm, fontWeight: '600', color: color.text },
   choices: { gap: space.sm },
-});
+}));

@@ -1,14 +1,15 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { ConfirmEmail } from '@/components/ConfirmEmail';
 import { ModeSwitch } from '@/components/ModeSwitch';
 import { SourceLink } from '@/components/SourceLink';
 import { Button, Card, Choice, Muted, Row, Screen, SectionTitle } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { useStaff } from '@/lib/staff';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 
 export default function StaffAccountScreen() {
+  const styles = useStyles();
   const { me, selectStaffGym, signOut } = useSession();
   const { gym, orgId } = useStaff();
   const { busy, run } = useAction();
@@ -44,10 +45,9 @@ export default function StaffAccountScreen() {
   );
 }
 
-const { color, space } = theme;
-const styles = StyleSheet.create({
-  name: { ...theme.type.title, color: color.text },
+const useStyles = makeStyles(({ color, space, type }) => ({
+  name: { ...type.title, color: color.text },
   gyms: { gap: space.sm },
   signOut: { marginTop: space.xl, gap: space.sm },
   centered: { textAlign: 'center' },
-});
+}));

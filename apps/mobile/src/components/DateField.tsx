@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { Button, Field, Muted } from './ui';
 import { calendarLong, shiftDay } from '@/lib/format';
-import { theme } from '@/lib/theme';
+import { makeStyles } from '@/lib/theme';
 
 /** A day, typed as YYYY-MM-DD or reached with the arrows: a date picker would need another library. */
 export function DateField({ label, value, today, min, max, onChange }: { label: string; value: string; today: string; min?: string; max?: string; onChange: (day: string) => void }) {
+  const styles = useStyles();
   const [typed, setTyped] = useState(value);
   const set = (day: string) => {
     setTyped(day);
@@ -39,9 +40,8 @@ export function DateField({ label, value, today, min, max, onChange }: { label: 
   );
 }
 
-const { space } = theme;
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ space }) => ({
   line: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm },
   date: { gap: space.xs },
   grow: { flex: 1 },
-});
+}));
