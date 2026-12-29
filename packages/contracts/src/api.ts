@@ -4,6 +4,7 @@ import { InviteEmail, Person, PublicOrg } from './people.js';
 import { brandColor, credentialFields, currency, hexColor, id, isoDate } from './primitives.js';
 import { METRICS, REPORT_KEYS, REPORT_PERIODS } from './reports.js';
 
+export * from './account.js';
 export * from './appointments.js';
 export * from './billing.js';
 export * from './coaches.js';

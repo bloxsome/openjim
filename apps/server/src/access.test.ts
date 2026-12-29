@@ -201,7 +201,7 @@ it('knows every route it is told to leave out', () => {
   for (const entry of [...NO_SESSION, ...ANY_STAFF, ...OWN_ONLY]) expect(routes.some((r) => listed([entry], r.name)), String(entry)).toBe(true);
   // Whatever is about one gym is asked below, so nothing may live anywhere else without being listed.
   const elsewhere = routes.filter((r) => !ofStaff().includes(r) && !ofMembers().includes(r) && !listed(NO_SESSION, r.name));
-  expect(elsewhere.map((r) => r.name)).toEqual(['POST /v1/auth/resend-verification', 'GET /v1/me']);
+  expect(elsewhere.map((r) => r.name)).toEqual(['POST /v1/auth/resend-verification', 'GET /v1/me', 'GET /v1/me/deletion', 'POST /v1/me/deletion']);
 });
 
 it('refuses everyone without a session', async () => {

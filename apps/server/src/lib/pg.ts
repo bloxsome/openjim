@@ -10,6 +10,8 @@ export const isUniqueViolation = (err: unknown): boolean => codeOf(err) === '235
 export const isForeignKeyViolation = (err: unknown): boolean => codeOf(err) === '23503';
 /** The database rejected a row because it overlaps another one where only one may be. */
 export const isExclusionViolation = (err: unknown): boolean => codeOf(err) === '23P01';
+/** The database rejected a row about someone who has deleted their account (see 0047_deleted_people.sql). */
+export const isDeletedPersonViolation = (err: unknown): boolean => codeOf(err) === 'OJ001';
 /** The name of the constraint or unique index that turned a row down. */
 export function violatedConstraint(err: unknown): string | undefined {
   const constraint = fieldOf(err, 'constraint');

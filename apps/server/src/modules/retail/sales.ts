@@ -10,7 +10,7 @@ import { assertSameRequest, requestHash } from '../../lib/requests.js';
 import { collect, DECLINE_MESSAGES, interruptedAttempt, startAttempt, type Attempt } from '../billing/charging.js';
 import { afterHold, agreedHolds } from '../billing/holds.js';
 import { createInvoice, linesOf, type InvoiceLineRow, type InvoiceRow, type PaymentRow } from '../billing/invoices.js';
-import { requirePerson } from '../billing/person.js';
+import { requireCurrentPerson } from '../billing/person.js';
 import { MANUAL_PROVIDER, providerUnavailable, type BillingDeps } from '../billing/provider.js';
 import { declined } from '../billing/purchasing.js';
 import { followReaderPayment, presentReaderPayment, startReaderPayment } from '../billing/reader-payments.js';
@@ -107,7 +107,7 @@ export async function createSale(deps: BillingDeps, who: Who, input: CreateSale,
     if (earlier) return earlier;
 
     await assertLocation(tx, locationId);
-    if (personId) await requirePerson(tx, personId);
+    if (personId) await requireCurrentPerson(tx, personId);
     const cart = await priceCart(tx, input, await lockVariants(tx, input.lines.map((l) => l.variantId)));
     if (cart.amount !== input.expectedAmount) throw conflict('A price has changed. Look at the total again before you take the payment');
     if (payment.type === 'account') {

@@ -171,7 +171,7 @@ const byKey = (orgId: string, key: string) => and(eq(messages.orgId, orgId), eq(
 /**
  * Write a message to the queue inside the caller's transaction. Returns the
  * row (status `queued`, or `skipped` with the reason), the earlier row when
- * the key was used before, or undefined when the gym switched the template off.
+ * the key was used before, or undefined when the gym switched the template off or the person has deleted their account.
  */
 async function enqueue(deps: MessengerDeps, tx: Tx, orgId: string, m: Outgoing): Promise<MessageRow | undefined> {
   const [earlier] = await tx.select().from(messages).where(byKey(orgId, m.key));
@@ -183,6 +183,8 @@ async function enqueue(deps: MessengerDeps, tx: Tx, orgId: string, m: Outgoing):
   const { content, builtIn } = wording;
   const { channel, category } = content;
   const { person, about } = await addresseesOf(tx, org, channel, m);
+  // News of what happened before, such as a refund, can come after they have gone.
+  if (person?.deletedAt) return undefined;
 
   const raw = m.to?.address ?? contactOn(channel, person);
   const recipient = addressOn(channel, org, raw);
@@ -263,7 +265,7 @@ async function enqueueBroadcast(deps: MessengerDeps, tx: Tx, broadcast: typeof b
  */
 async function enqueueAccount(
   tx: Tx | Db,
-  m: { key: string; userId: string; to: { address: string; name: string }; data: MergeData; idempotencyKey: string; viaOrgId?: string },
+  m: { key: string; userId: string | null; to: { address: string; name: string }; data: MergeData; idempotencyKey: string; viaOrgId?: string },
 ): Promise<void> {
   const template = SYSTEM_TEMPLATES.get(m.key);
   if (!template?.account) throw new Error(`"${m.key}" is not an account message`);

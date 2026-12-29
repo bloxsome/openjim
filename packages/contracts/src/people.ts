@@ -42,6 +42,8 @@ export const Person = z.object({
   /** True when this profile is linked to a sign-in account. */
   hasAccount: z.boolean(),
   createdAt: z.iso.datetime(),
+  /** When they deleted their account. Their name is then a stand-in, and nothing about the profile can be changed. */
+  deletedAt: z.iso.datetime().nullable(),
 });
 
 export const CreatePersonBody = z.object({

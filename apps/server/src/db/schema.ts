@@ -128,6 +128,8 @@ export const people = pgTable('people', {
   /** Set by a trigger. */
   leadSince: timestamp('lead_since', { withTimezone: true }),
   createdAt,
+  /** They deleted their account. The row says nothing about them any more, and triggers keep it that way. */
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
 });
 
 export const families = pgTable('families', {

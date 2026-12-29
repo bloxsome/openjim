@@ -65,6 +65,13 @@ const TEMPLATES: SystemTemplate[] = [
     subject: 'Confirm your email address',
     body: 'Hi {{person.firstName}},\n\nPlease confirm that this is your email address.\n\n[Confirm my email]({{link.url}})\n\nIf you did not create an account, you can ignore this.',
   },
+  {
+    key: 'account.deleted', name: 'Account deleted', description: 'Someone has deleted their account.',
+    channel: 'email', category: 'transactional', enabledByDefault: true, locked: true, sensitive: true, account: true,
+    fields: [],
+    subject: 'Your account has been deleted',
+    body: 'Hi {{person.firstName}},\n\nYour OpenJim account has been deleted. Your memberships have ended, your bookings are canceled, and your payment methods are no longer saved.\n\nYour gym keeps records of payments and visits without your name. Waivers you signed stay as you signed them.\n\nIf this was not you, please contact your gym.\n\nThis is the last email about this account. Your address is erased once it is on its way.',
+  },
   // Invites
   {
     key: 'staff.invite', name: 'Staff invite', description: 'A new person is added to the staff.',

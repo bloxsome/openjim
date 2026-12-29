@@ -22,6 +22,8 @@ export const EVENT_PAYLOADS = {
 
   'person.created': z.object({ personId: id, status: z.string() }),
   'person.updated': z.object({ personId: id, status: z.string() }),
+  /** They deleted their account. The profile stays, without anything that says who they were. */
+  'person.deleted': z.object({ personId: id }),
 
   /** `role` is what someone is in the family now: guardian, adult or child. Sent when they join it and when that changes. */
   'family.member_set': z.object({ familyId: id, personId: id, role: z.string() }),

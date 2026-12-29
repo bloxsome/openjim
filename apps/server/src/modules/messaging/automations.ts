@@ -6,6 +6,7 @@ import { automationRuns, automations, checkins, messageTemplates, people, subscr
 import type { EventSubscriber, SubscriberDeps } from '../../events/subscribers.js';
 import { HELD, holdsPlan } from './audience.js';
 import type { Messenger } from './messenger.js';
+import { CALLED_OFF } from './objections.js';
 
 /**
  * The automation engine. A trigger starts a run for one person; the run holds
@@ -139,7 +140,7 @@ export async function dryRun(tx: Tx, trigger: Trigger, conditions: Conditions, n
   const { rows } = await tx.execute<{ personId: string; name: string; total: number }>(sql`
     select ${people.id} as "personId", ${people.firstName} || ' ' || ${people.lastName} as name, (count(*) over ())::int as total
     from ${people}
-    where exists (select 1 from (${picked}) t where t.person_id = ${people.id} and ${where ?? sql`true`})
+    where ${people.deletedAt} is null and exists (select 1 from (${picked}) t where t.person_id = ${people.id} and ${where ?? sql`true`})
     order by ${people.lastName}, ${people.firstName}, ${people.id}
     limit 5`);
   return {
@@ -170,8 +171,9 @@ async function reasonToLeave(
   run: Pick<RunRow, 'personId' | 'triggerType' | 'subscriptionId' | 'startedAt'>,
   now: Date,
 ): Promise<string | undefined> {
-  const [person] = await tx.select({ status: people.status, leadStage: people.leadStage }).from(people).where(eq(people.id, run.personId));
+  const [person] = await tx.select({ status: people.status, leadStage: people.leadStage, deletedAt: people.deletedAt }).from(people).where(eq(people.id, run.personId));
   if (!person) return 'The profile no longer exists';
+  if (person.deletedAt) return CALLED_OFF.account;
   if (conditions.personStatus?.length && !conditions.personStatus.includes(person.status)) return IS_NOW[person.status];
 
   const mine = await tx
