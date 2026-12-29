@@ -3,8 +3,9 @@ import { and, desc, eq } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppDeps } from '../../app.js';
-import { messages, messageTemplates, people } from '../../db/schema.js';
+import { messages, messageTemplates } from '../../db/schema.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
+import { requireCurrentPerson } from '../billing/person.js';
 import { leadContacted } from '../leads/pipeline.js';
 import { toE164 } from './address.js';
 import { COMMON_FIELDS, fieldsOf } from './catalogue.js';
@@ -202,14 +203,14 @@ const messageRoutes =
           template = { channel: message.channel, category: 'transactional', subject: message.subject ?? null, body: message.body };
         } else template = { id: templateId! };
         const row = await db.withOrg(ctx.orgId, async (tx) => {
-          const [person] = await tx.select({ id: people.id }).from(people).where(eq(people.id, req.params.personId));
-          if (!person) throw notFound('Person not found');
+          const { personId } = req.params;
+          await requireCurrentPerson(tx, personId);
           if (templateId) {
             const [own] = await tx.select({ id: messageTemplates.id }).from(messageTemplates).where(ownTemplate(templateId));
             if (!own) throw notFound('Template not found');
           }
-          const queued = await messenger.enqueue(tx, ctx.orgId, { template, personId: person.id, key: `direct:${person.id}:${requestId}`, sentByUserId: ctx.user.id });
-          if (queued!.status !== 'skipped') await leadContacted(tx, person.id, ctx.user.id);
+          const queued = await messenger.enqueue(tx, ctx.orgId, { template, personId, key: `direct:${personId}:${requestId}`, sentByUserId: ctx.user.id });
+          if (queued!.status !== 'skipped') await leadContacted(tx, personId, ctx.user.id);
           return queued;
         });
         return reply.code(202).send(toMessage(row!));

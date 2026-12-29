@@ -1,5 +1,5 @@
 import { api } from '@openjim/contracts';
-import { and, asc, eq, ilike, or, sql } from 'drizzle-orm';
+import { and, asc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppDeps } from '../app.js';
@@ -28,6 +28,7 @@ const toPerson = (p: PersonRow) => ({
   notes: p.notes,
   hasAccount: p.userId !== null,
   createdAt: p.createdAt.toISOString(),
+  deletedAt: p.deletedAt?.toISOString() ?? null,
 });
 
 const OrgParams = z.object({ orgId: z.uuid() });
@@ -118,7 +119,7 @@ const profileRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, { db, auth }) 
         tx
           .select()
           .from(people)
-          .where(and(status ? eq(people.status, status) : undefined, q ? nameOrEmailHas(q) : undefined))
+          .where(and(isNull(people.deletedAt), status ? eq(people.status, status) : undefined, q ? nameOrEmailHas(q) : undefined))
           .orderBy(asc(people.lastName), asc(people.firstName), asc(people.id))
           .limit(limit)
           .offset(offset),

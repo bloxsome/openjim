@@ -16,14 +16,18 @@ const STALE_CLAIM_MS = 5 * 60_000;
 const REPEAT_WINDOW_MS = 12 * 3_600_000;
 const CONCURRENCY = 5;
 
-const erased = (m: MessageRow) => (m.sensitive ? { bodyText: '', bodyHtml: null } : {});
+/** The last message to someone whose account is gone by then: nothing else says where to write to, so this must not either. */
+const isFarewell = (m: MessageRow) => m.orgId === null && m.templateKey === 'account.deleted';
+const erased = (m: MessageRow) => ({ ...(m.sensitive ? { bodyText: '', bodyHtml: null } : {}), ...(isFarewell(m) ? { recipient: '', recipientName: null } : {}) });
+/** What a provider says about a message can quote the address. It is not kept once the address is gone, which it can be before the answer comes. */
+const saidOf = (detail: string | null) => sql<string | null>`case when ${messages.recipient} = '' then null else ${detail}::text end`;
 
 /** Record a final outcome, erase anything secret and tell the rest of the system. */
 async function finish(db: Database, m: MessageRow, set: { status: 'skipped' | 'failed' | 'canceled'; detail: string }, now: Date): Promise<void> {
   await db.system.transaction(async (tx) => {
     const [row] = await tx
       .update(messages)
-      .set({ ...set, finishedAt: now, ...erased(m) })
+      .set({ status: set.status, detail: isFarewell(m) ? null : saidOf(set.detail), finishedAt: now, ...erased(m) })
       .where(and(eq(messages.id, m.id), eq(messages.status, 'sending')))
       .returning();
     if (row?.orgId && set.status === 'failed') {
@@ -32,8 +36,18 @@ async function finish(db: Database, m: MessageRow, set: { status: 'skipped' | 'f
   });
 }
 
-async function suppress(tx: Tx | Db, orgId: string | null, channel: Channel, address: string, reason: 'bounce' | 'complaint' | 'stop'): Promise<void> {
+type Reason = 'bounce' | 'complaint' | 'stop';
+
+async function suppress(tx: Tx | Db, orgId: string | null, channel: Channel, address: string, reason: Reason): Promise<void> {
   await tx.insert(messageSuppressions).values({ orgId, channel, address, reason }).onConflictDoNothing();
+}
+
+/** Write to the address of a gym's message no more, unless it belonged to someone who has deleted their account since. */
+async function suppressRecipient(db: Database, messageId: string, reason: Reason): Promise<void> {
+  await db.system.transaction(async (tx) => {
+    const [m] = await tx.select().from(messages).where(eq(messages.id, messageId)).for('update');
+    if (m?.orgId && m.recipient) await suppress(tx, m.orgId, m.channel, m.recipient, reason);
+  });
 }
 
 async function retryOrFail(db: Database, m: MessageRow, message: string, now: Date): Promise<void> {
@@ -41,7 +55,7 @@ async function retryOrFail(db: Database, m: MessageRow, message: string, now: Da
   const wait = RETRY_MINUTES[m.attempts - 1] ?? RETRY_MINUTES.at(-1)!;
   await db.system
     .update(messages)
-    .set({ status: 'queued', detail: message, sendAfter: new Date(now.getTime() + wait * 60_000), claimedAt: null })
+    .set({ status: 'queued', detail: saidOf(message), sendAfter: new Date(now.getTime() + wait * 60_000), claimedAt: null })
     .where(and(eq(messages.id, m.id), eq(messages.status, 'sending')));
 }
 
@@ -50,6 +64,8 @@ async function retryOrFail(db: Database, m: MessageRow, message: string, now: Da
  * messages, but one being sent at that moment can come back to the queue (a retry, quiet hours).
  */
 async function calledOff(db: Database, m: MessageRow): Promise<string | undefined> {
+  // Erased while it was being sent.
+  if (!m.recipient) return CALLED_OFF.account;
   if (m.broadcastId) {
     const [b] = await db.system.select({ status: broadcasts.status }).from(broadcasts).where(eq(broadcasts.id, m.broadcastId));
     if (b?.status === 'canceled') return CALLED_OFF.broadcast;
@@ -172,7 +188,7 @@ async function deliverOne(deps: MessengerDeps, m: MessageRow, now: Date): Promis
   if (result.status === 'rejected') {
     if (m.orgId && (result.reason === 'invalid_recipient' || result.reason === 'recipient_suppressed')) {
       // A number the SMS provider blocks has replied STOP; recording it as that lets START undo it.
-      await suppress(db.system, m.orgId, m.channel, m.recipient, m.channel === 'sms' && result.reason === 'recipient_suppressed' ? 'stop' : 'bounce');
+      await suppressRecipient(db, m.id, m.channel === 'sms' && result.reason === 'recipient_suppressed' ? 'stop' : 'bounce');
     }
     return result.retryable ? retryOrFail(db, m, result.message, now) : finish(db, m, { status: 'failed', detail: result.message }, now);
   }
@@ -307,7 +323,7 @@ export async function handleEvent({ db }: MessengerDeps, channel: Channel, provi
       complained: ['sending', 'sent', 'delivered'],
     };
     if (!from[event.type].includes(m.status)) return;
-    const detail = 'detail' in event ? (event.detail ?? null) : null;
+    const detail = m.recipient && 'detail' in event ? (event.detail ?? null) : null;
     await tx
       .update(messages)
       .set({ status: event.type, detail, finishedAt: new Date(), providerMessageId: event.providerMessageId })
@@ -316,13 +332,13 @@ export async function handleEvent({ db }: MessengerDeps, channel: Channel, provi
       const base = { messageId: m.id, personId: m.personId, channel: m.channel };
       if (event.type === 'delivered') await emit(tx, m.orgId, 'message.delivered', base);
       else if (event.type !== 'complained') await emit(tx, m.orgId, 'message.failed', { ...base, status: event.type, detail });
-      if (event.type === 'complained' && m.personId) {
+      if (event.type === 'complained' && m.personId && m.recipient) {
         await tx.insert(messageConsents).values({ orgId: m.orgId, personId: m.personId, channel: m.channel, category: 'marketing', granted: false, source: 'complaint' });
       }
     }
     return m;
   });
   if (!handled?.orgId) return;
-  if (event.type === 'bounced' && event.permanent) await suppress(db.system, handled.orgId, channel, handled.recipient, 'bounce');
-  if (event.type === 'complained') await suppress(db.system, handled.orgId, channel, handled.recipient, 'complaint');
+  if (event.type === 'bounced' && event.permanent) await suppressRecipient(db, handled.id, 'bounce');
+  if (event.type === 'complained') await suppressRecipient(db, handled.id, 'complaint');
 }

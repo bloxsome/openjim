@@ -15,7 +15,8 @@ import { createAuth, createGuessLimit, PERSON_HEADER, SESSION_COOKIE, type Auth,
 import type { Config } from './config.js';
 import type { Database } from './db/client.js';
 import { serializeError, serializeRequest } from './lib/log.js';
-import { HttpError, thrownField, tooMany } from './lib/errors.js';
+import { HttpError, personDeleted, thrownField, tooMany } from './lib/errors.js';
+import { isDeletedPersonViolation } from './lib/pg.js';
 import { authRoutes } from './modules/auth.routes.js';
 import { myAppointmentRoutes } from './modules/appointments/member.routes.js';
 import { publicAppointmentRoutes } from './modules/appointments/public.routes.js';
@@ -124,6 +125,11 @@ export async function buildApp(deps: Pick<AppDeps, 'config' | 'db' | 'payments'>
     if (err instanceof HttpError) {
       if (err.cause) req.log.error({ err: err.cause }, err.message);
       return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } });
+    }
+    // Whatever was being added about them, the answer is the same.
+    if (isDeletedPersonViolation(err)) {
+      const { statusCode, code, message } = personDeleted();
+      return reply.code(statusCode).send({ error: { code, message } });
     }
     if (hasZodFastifySchemaValidationErrors(err)) {
       const message = err.validation
