@@ -5,7 +5,7 @@ import { appointmentWorld } from '../test/appointments.js';
 import { backUp } from '../test/backup.js';
 import { addStaff, eventsOf, harnessForFile, registerOwner, startHarness, type Actor } from '../test/harness.js';
 import { membershipKit } from '../test/memberships.js';
-import { losingTheAnswerOf } from '../test/outages.js';
+import { losingTheAnswerOf, withKeysRefused } from '../test/outages.js';
 
 const h = harnessForFile();
 const kit = membershipKit(h);
@@ -459,6 +459,45 @@ describe('what is left afterwards', () => {
   });
 });
 
+describe('when the payment provider refuses the keys of the gym', () => {
+  const notices = (orgId: string) => rows("select recipient, status, subject, body_text from messages where org_id = $1 and template_key = 'billing.card_left_at_provider'", orgId);
+
+  it('is not held up, and the gym is told what to remove there, without a name', async () => {
+    const g = await kit.gym();
+    const mia = await g.member();
+    const sub = await g.sell(mia, (await g.plan()).id);
+    const [customer] = await rows('select provider_customer_id as id from provider_customers where person_id = $1', mia.personId);
+    // The person themselves can wait for new keys.
+    const byHand = await withKeysRefused(h.fake, () => my(mia, 'DELETE', `/payment-methods/${mia.methodId}`));
+    expect(byHand.statusCode).toBeGreaterThanOrEqual(400);
+    expect(await countOf('payment_methods', mia.personId)).toBe(1);
+
+    await withKeysRefused(h.fake, () => deleted(mia));
+    expect(await personRow(mia.personId)).toMatchObject(anonymous);
+    expect(await kit.sub(sub.id)).toMatchObject({ status: 'canceled' });
+    expect(await countOf('payment_methods', mia.personId)).toBe(0);
+    const told = await notices(g.owner.orgId);
+    expect(told).toMatchObject([{ recipient: g.owner.email, status: 'queued', body_text: expect.stringContaining(customer!.id) }]);
+    expect(JSON.stringify(told)).not.toMatch(/Mia|Member/);
+  });
+
+  it('nor when the provider is not installed any more', async () => {
+    const g = await kit.gym();
+    const mia = await g.member();
+    await rows("update provider_customers set provider = 'gone' where person_id = $1", mia.personId);
+    await rows("update payment_methods set provider = 'gone' where person_id = $1", mia.personId);
+    await rows("update orgs set payment_provider = 'gone' where id = $1", g.owner.orgId);
+    await deleted(mia);
+    expect(await notices(g.owner.orgId)).toMatchObject([{ status: 'queued', subject: expect.stringContaining('gone') }]);
+  });
+
+  it('and nobody is told when it let go of them', async () => {
+    const g = await kit.gym();
+    await deleted(await g.member());
+    expect(await notices(g.owner.orgId)).toEqual([]);
+  });
+});
+
 describe('things that happen at the same time', () => {
   it('goes on where it stopped when the payment provider does not answer', async () => {
     const g = await kit.gym();
@@ -471,6 +510,16 @@ describe('things that happen at the same time', () => {
     await deleted(mia);
     expect(await personRow(mia.personId)).toMatchObject(anonymous);
     expect(await eventsOf(h, g.owner.orgId, 'subscription.ended')).toHaveLength(1);
+  });
+
+  it('ends nothing when the payment provider does not answer to begin with', async () => {
+    const g = await kit.gym();
+    const mia = await g.member();
+    const sub = await g.sell(mia, (await g.plan()).id);
+    const res = await losingTheAnswerOf(h.fake, 'listMethods', () => ask(mia), false);
+    expect([res.statusCode, res.json().error]).toMatchObject([502, { code: 'payment_provider_unavailable', message: expect.stringContaining('nothing was changed') }]);
+    expect(await kit.sub(sub.id)).toMatchObject({ status: 'active' });
+    await deleted(mia);
   });
 
   it('has one outcome when it is asked twice at once', async () => {

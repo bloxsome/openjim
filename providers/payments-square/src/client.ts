@@ -144,6 +144,11 @@ export class SquareApiError extends Error {
     return this.errors.some((e) => codes.includes(e.code));
   }
 
+  /** Square does not accept the access token, or not for this. Something in between can answer with the same status, but not with this category. */
+  get refusesAccess(): boolean {
+    return (this.status === 401 || this.status === 403) && this.errors.some((e) => e.category === 'AUTHENTICATION_ERROR');
+  }
+
   /** Square turned the request itself down. Anything else (keys, rate limits, Square's own trouble) says nothing about it. */
   get isRefusal(): boolean {
     return this.status >= 400 && this.status < 500 && ![401, 403, 408, 429].includes(this.status);

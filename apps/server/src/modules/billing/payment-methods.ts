@@ -1,4 +1,4 @@
-import { UnknownCustomerError, type MethodKind, type PaymentMethod, type PaymentProvider, type ProviderCustomerRef } from '@openjim/provider-kit';
+import { ProviderAccessError, UnknownCustomerError, type MethodKind, type PaymentMethod, type PaymentProvider, type ProviderCustomerRef } from '@openjim/provider-kit';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { Tx } from '../../db/client.js';
 import { appointmentBookings, orgs, paymentMethods, people, providerCustomers, subscriptions } from '../../db/schema.js';
@@ -214,21 +214,50 @@ async function removable(tx: Tx, personId: string, methodId: string): Promise<Pa
   return method;
 }
 
+/** Whether a call failed because the provider refuses the gym's keys, or there are none. Trying again does not help. */
+export const isAccessRefusal = (err: unknown): boolean => err instanceof ProviderAccessError || (err instanceof HttpError && err.cause instanceof ProviderAccessError);
+
+/**
+ * Fail if the connected provider does not answer about this person, before something begins that needs it later. Refused
+ * keys are an answer.
+ */
+export async function assertProviderAnswers(deps: BillingDeps, orgId: string, personId: string): Promise<void> {
+  const { provider, customer } = await deps.db.withOrg(orgId, async (tx) => {
+    const id = (await tx.select({ provider: orgs.paymentProvider }).from(orgs))[0]!.provider;
+    return { provider: id ? findProvider(deps.payments, id) : undefined, customer: id ? (await findCustomer(tx, personId, id))[0] : undefined };
+  });
+  if (!provider || !customer) return;
+  try {
+    await provider.listMethods(account(orgId), { providerCustomerId: customer.providerCustomerId });
+  } catch (err) {
+    if (err instanceof UnknownCustomerError || isAccessRefusal(err)) return;
+    throw providerUnavailable('The payment provider did not answer, so nothing was changed. Try again in a moment.', err);
+  }
+}
+
 /**
  * Remove a stored method at the provider and here. Refused while a live
  * membership bills to it. The provider comes first: a method forgotten only
  * here would stay chargeable there, and a hosted form would bring it back.
+ *
+ * With `leftThere` it is also removed when the provider refuses the gym's keys. That is called in the transaction that
+ * removes the method here, whenever the provider did not let go of it.
  */
-export async function removeMethod(deps: BillingDeps, orgId: string, personId: string, methodId: string): Promise<void> {
+export async function removeMethod(
+  deps: BillingDeps, orgId: string, personId: string, methodId: string, leftThere?: (tx: Tx, method: PaymentMethodRow) => Promise<void>,
+): Promise<void> {
   const { method, current } = await deps.db.withOrg(orgId, async (tx) => ({
     method: await removable(tx, personId, methodId),
     current: (await tx.select({ provider: orgs.paymentProvider }).from(orgs))[0]!.provider,
   }));
+  const provider = findProvider(deps.payments, method.provider);
+  let released = false;
   try {
-    await findProvider(deps.payments, method.provider)?.detachMethod(account(orgId), method.providerMethodId);
+    await provider?.detachMethod(account(orgId), method.providerMethodId);
+    released = provider !== undefined;
   } catch (err) {
     // The keys of a provider the gym has left may not work any more, which must not keep the card here for good.
-    if (current === method.provider) throw providerUnavailable('The payment provider did not answer, so nothing was removed. Try again in a moment.', err);
+    if (current === method.provider && !(leftThere && isAccessRefusal(err))) throw providerUnavailable('The payment provider did not answer, so nothing was removed. Try again in a moment.', err);
   }
   await deps.db.withOrg(orgId, async (tx) => {
     const [gone] = await tx.select().from(paymentMethods).where(eq(paymentMethods.id, methodId)).for('update');
@@ -237,6 +266,7 @@ export async function removeMethod(deps: BillingDeps, orgId: string, personId: s
     // Whatever chose this method since it was checked is left without one, as the provider has let go of it.
     await tx.update(subscriptions).set({ paymentMethodId: null }).where(eq(subscriptions.paymentMethodId, gone.id));
     await tx.delete(paymentMethods).where(eq(paymentMethods.id, gone.id));
+    if (!released) await leftThere?.(tx, gone);
     if (!gone.isDefault) return;
     const [next] = await tx
       .select({ id: paymentMethods.id })

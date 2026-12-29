@@ -1,6 +1,6 @@
 import Stripe from 'stripe';
 import { describe, expect, it } from 'vitest';
-import { UnsupportedCapabilityError, type ChargeInput, type ProviderCustomerRef } from '@openjim/provider-kit';
+import { ProviderAccessError, UnsupportedCapabilityError, type ChargeInput, type ProviderCustomerRef } from '@openjim/provider-kit';
 import { NOT_CONNECTED_MESSAGE, StripePaymentProvider, stripeMode, type StripeCredentials } from './index.js';
 import type { FakeDecline, FakeOutcome } from './testing/fakeStripe.js';
 import { createWorld, KEY_A, KEY_B, ORG_A, ORG_B, type TestWorld } from './testing/setup.js';
@@ -372,6 +372,20 @@ describe('detachMethod', () => {
   it('treats a method Stripe does not know as done', async () => {
     const world = await withCustomer();
     await expect(world.provider.detachMethod(ORG_A, 'pm_gone')).resolves.toBeUndefined();
+  });
+
+  it.each([[401, 'authentication_error'], [403, 'permission_error']])('says that the key is refused, without quoting it (HTTP %i)', async (status, type) => {
+    const world = await withCustomer();
+    const refuse = () => world.fake.respondNext(status, { error: { type, message: 'Invalid API Key provided: sk_test_***' } });
+    for (const call of [() => world.provider.detachMethod(ORG_A, 'pm_x'), () => world.provider.listMethods(ORG_A, world.customer)]) {
+      refuse();
+      const err = await call().catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ProviderAccessError);
+      expect((err as Error).message).not.toContain('sk_test');
+    }
+    await expect(world.provider.detachMethod({ orgId: 'org-unknown', account: {} }, 'pm_x')).rejects.toBeInstanceOf(ProviderAccessError);
+    world.fake.respondNext(400, { error: { type: 'invalid_request_error', message: 'Something else is wrong' } });
+    await expect(world.provider.listMethods(ORG_A, world.customer)).rejects.not.toBeInstanceOf(ProviderAccessError);
   });
 
   it('still fails when Stripe refuses for another reason', async () => {

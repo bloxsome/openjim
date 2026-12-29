@@ -289,6 +289,18 @@ export class UnknownCustomerError extends Error {
   }
 }
 
+/**
+ * The organization's account cannot be used: no keys are stored, or the provider refuses them. Asking again gets the same
+ * answer until somebody enters others, unlike when a provider does not answer. `listMethods` and `detachMethod` tell the
+ * two apart, because people who leave cannot wait for new keys.
+ */
+export class ProviderAccessError extends Error {
+  constructor(message: string, cause?: unknown) {
+    super(message, { cause });
+    this.name = 'ProviderAccessError';
+  }
+}
+
 export class UnsupportedCapabilityError extends Error {
   constructor(provider: string, capability: string) {
     super(`Payment provider "${provider}" does not support ${capability}`);

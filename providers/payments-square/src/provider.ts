@@ -1,5 +1,6 @@
 import {
   assertMoney,
+  ProviderAccessError,
   UnknownCustomerError,
   UnsupportedCapabilityError,
   type ChargeInput,
@@ -44,6 +45,9 @@ const REFUND_REFUSALS: Record<string, string> = {
   REFUND_DECLINED: 'The card issuer declined the refund',
   RESERVATION_DECLINED: 'The card issuer declined the refund',
 };
+
+/** Says so when Square refused the access token rather than the request. */
+const accessOr = (err: unknown) => (err instanceof SquareApiError && err.refusesAccess ? new ProviderAccessError(err.message, err) : err);
 
 function idempotencyKey(key: string): string {
   if (!key) throw new Error('An idempotency key is required');
@@ -122,9 +126,13 @@ export class SquarePaymentProvider extends SquareAccounts implements PaymentProv
     const { client } = await this.connect(account);
     const cards = pages<SquareCard>(client, '/v2/cards', 'cards', { customer_id: customer.providerCustomerId });
     const methods: PaymentMethod[] = [];
-    for await (const card of cards) {
-      const method = toMethod(card);
-      if (method) methods.push(method);
+    try {
+      for await (const card of cards) {
+        const method = toMethod(card);
+        if (method) methods.push(method);
+      }
+    } catch (err) {
+      throw accessOr(err);
     }
     return methods;
   }
@@ -136,7 +144,7 @@ export class SquarePaymentProvider extends SquareAccounts implements PaymentProv
     try {
       await client.request('POST', `${path}/disable`);
     } catch (err) {
-      if (!(err instanceof SquareApiError) || !err.isRefusal) throw err;
+      if (!(err instanceof SquareApiError) || !err.isRefusal) throw accessOr(err);
       if (err.status === 404) return;
       // Whether Square refuses to disable a card twice is not documented, so ask how the card is.
       const { card } = await client.request<{ card?: SquareCard }>('GET', path);

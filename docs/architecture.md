@@ -360,6 +360,8 @@ The login is deleted, at all gyms at once. In each gym the profile stays as a ro
 
 It is refused, with nothing changed, for the only owner of a gym, while a payment is pending or an invoice open, for the only guardian of a child, for whoever pays for the running membership of someone else, and when an appointment is so close that canceling it costs something. Someone on the staff loses their access as when a colleague removes them. Memberships end at once without a refund, bookings are canceled as if the person did it in time, and the payment provider is asked to forget the payment methods.
 
+A provider that does not answer stops it before anything has ended, and can be asked again. One that refuses the gym's keys, or is no longer installed, does not: that could keep the account for good. The payment methods are then removed here only, and everyone who can manage memberships gets an email with the provider's id of the customer, so that they remove them there. Adapters tell the two apart with `ProviderAccessError`.
+
 | | Removed | Kept |
 | --- | --- | --- |
 | Account | `users`, `sessions`, `user_tokens`, account messages. Someone who has coached leaves a `users` row without address, name or password, because their pay hangs on it | |

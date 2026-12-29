@@ -15,13 +15,14 @@ import { hasSystemSender, orgsOf, type AccountDeps } from './accounts.service.js
 import { cancelBooking, cutoffOf } from './appointments/booking.js';
 import { moveMoney } from './appointments/payment.js';
 import { cancelReservation } from './attendance.service.js';
-import { removeMethod, syncMethods } from './billing/payment-methods.js';
-import type { BillingDeps } from './billing/provider.js';
+import { assertProviderAnswers, isAccessRefusal, removeMethod, syncMethods } from './billing/payment-methods.js';
+import { findProvider, type BillingDeps } from './billing/provider.js';
 import { cancelSubscription } from './billing/subscriptions.js';
 import { removeMember } from './families/families.service.js';
 import { nameOf, placeInFamily } from './families/relations.js';
 import { toE164 } from './messaging/address.js';
 import { CALLED_OFF } from './messaging/objections.js';
+import { staffWith, writeToStaff } from './messaging/staff.js';
 import { assertAnotherOwner, takeOffStaff } from './staff.service.js';
 
 /**
@@ -266,16 +267,33 @@ async function endMemberships(tx: Tx, who: Who, personId: string, now: Date): Pr
   if (still) await removeMember(tx, still.familyId, personId);
 }
 
-/** Have the provider forget every payment method, also one from a form that was never finished here. */
+/**
+ * Have the provider forget every payment method, also one from a form that was never finished here. A provider that does
+ * not answer is asked again later. One that refuses the gym's keys would keep the account here for good, so the methods
+ * are then removed here only, and the gym is told to remove them there.
+ */
 async function removeMethods(deps: DeletionDeps, orgId: string, personId: string): Promise<void> {
   const { connected, customers } = await deps.db.withOrg(orgId, async (tx) => ({
     connected: (await tx.select({ provider: orgs.paymentProvider }).from(orgs))[0]!.provider,
     customers: await tx.select().from(providerCustomers).where(eq(providerCustomers.personId, personId)),
   }));
-  if (customers.some((c) => c.provider === connected)) await syncMethods(deps, orgId, personId);
+  /** Without a name, which has to go. What the provider calls them is all the gym needs to find them there. */
+  const tellGym = async (tx: Tx, id: string, record: string | undefined) =>
+    writeToStaff(deps.messenger, tx, orgId, await staffWith(tx, 'billing.manage'), 'billing.card_left_at_provider', `${personId}:${id}`, {
+      provider: { name: findProvider(deps.payments, id)?.displayName ?? id, record: customers.find((c) => c.provider === id)?.providerCustomerId ?? record ?? '' },
+    });
+
+  if (connected && findProvider(deps.payments, connected) && customers.some((c) => c.provider === connected)) {
+    try {
+      await syncMethods(deps, orgId, personId);
+    } catch (err) {
+      if (!isAccessRefusal(err)) throw err;
+      await deps.db.withOrg(orgId, (tx) => tellGym(tx, connected, undefined));
+    }
+  }
   const methods = await deps.db.withOrg(orgId, (tx) => tx.select({ id: paymentMethods.id }).from(paymentMethods).where(eq(paymentMethods.personId, personId)));
   for (const { id } of methods) {
-    await removeMethod(deps, orgId, personId, id).catch((err: unknown) => {
+    await removeMethod(deps, orgId, personId, id, (tx, method) => tellGym(tx, method.provider, method.providerMethodId)).catch((err: unknown) => {
       // The same request sent twice at once.
       if (!(err instanceof HttpError && err.statusCode === 404)) throw err;
     });
@@ -505,7 +523,12 @@ export async function deleteAccount(deps: DeletionDeps, userId: string, now: Dat
   for (let round = 0; round < ROUNDS; round++) {
     // All gyms are asked before anything is changed at one of them.
     refuse((await previewDeletion(deps, userId, now)).gyms);
-    for (const orgId of await gymsWithTraces(db.system, userId)) {
+    const gyms = await gymsWithTraces(db.system, userId);
+    for (const orgId of gyms) {
+      const { personId } = await db.withOrg(orgId, (tx) => whoAt(tx, orgId, userId));
+      if (personId) await assertProviderAnswers(deps, orgId, personId);
+    }
+    for (const orgId of gyms) {
       const who = await db.withOrg(orgId, (tx) => whoAt(tx, orgId, userId));
       const { personId } = who;
       if (personId) {
