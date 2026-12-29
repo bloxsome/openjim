@@ -2,17 +2,18 @@
 
 import { bookingKey } from '@openjim/api-client';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { appointmentWhen, BookingStatus, paymentWords } from '@/components/appointments';
 import { repeats } from '@/components/appointment-series';
 import { SlotPicker } from '@/components/appointment-slots';
 import { AddMyPaymentMethod, methodLabel, useTestLabels } from '@/components/billing';
+import { Few } from '@/components/few';
 import { appointmentBooking, canCheckIn, MemberCheckInButton, opensAtLabel, opensToday } from '@/components/member-checkin';
 import { api, failure, type AppointmentSlot, type MyAppointment, type MyAppointmentType, type MyCheckinSettings, type PaymentMethod } from '@/lib/api';
 import { formatDayTime, formatMoney } from '@/lib/format';
-import { useLoad, useRequestId, type Loaded } from '@/lib/hooks';
+import { useLoad, useNow, useRequestId, type Loaded } from '@/lib/hooks';
 import { useMembership } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, ErrorNote, Form, LinkButton, Loading, Modal, Select } from '@/app/ui';
+import { ActionButton, Badge, Button, Card, ErrorNote, Form, Loading, Modal, Select } from '@/app/ui';
 
 export function useMyAppointmentTypes() {
   const { orgId } = useMembership();
@@ -23,15 +24,14 @@ export function useMyAppointments(all = false) {
   return useLoad<MyAppointment[]>(() => api.GET('/v1/my/orgs/{orgId}/appointments', { params: { path: { orgId }, query: all ? { all: 'true' } : {} } }), [orgId, all]);
 }
 
-/** My upcoming appointments on the member's home page. Nothing at gyms that do not offer any. */
-export function MyAppointments({ onChanged }: { onChanged: () => void }) {
+/** What is coming up, on the page people book on. Nothing for those without an appointment. */
+export function MyAppointments({ types, onChanged }: { types: MyAppointmentType[]; onChanged: () => void }) {
   const { child } = useMembership();
   const appointments = useMyAppointments();
-  const types = useMyAppointmentTypes();
-  if (!appointments.error && !appointments.data?.length && !types.data?.length) return null;
+  if (!appointments.error && !appointments.data?.length) return null;
   return (
-    <Card title={child ? `${child.firstName}’s upcoming appointments` : 'Upcoming appointments'} actions={!!types.data?.length && <LinkButton small href="/member/appointments">Book with a coach</LinkButton>}>
-      <UpcomingAppointments appointments={appointments} types={types.data ?? []} onChanged={onChanged} />
+    <Card title={child ? `${child.firstName}’s upcoming appointments` : 'Upcoming appointments'}>
+      <UpcomingAppointments appointments={appointments} types={types} onChanged={onChanged} />
     </Card>
   );
 }
@@ -40,11 +40,7 @@ export function UpcomingAppointments({ appointments, types, onChanged }: { appoi
   const { orgId } = useMembership();
   const checkin = useLoad<MyCheckinSettings>(() => api.GET('/v1/my/orgs/{orgId}/checkin-settings', { params: { path: { orgId } } }), [orgId]);
   const rules = checkin.data;
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useNow();
   const [moving, setMoving] = useState<MyAppointment>();
   const changed = () => {
     appointments.reload();
@@ -56,47 +52,51 @@ export function UpcomingAppointments({ appointments, types, onChanged }: { appoi
       {!appointments.data && !appointments.error && <Loading />}
       {appointments.data?.length === 0 && <p className="text-sm text-muted">You have no appointment coming up.</p>}
       {!!appointments.data?.length && (
-        <ul aria-label="My upcoming appointments" className="divide-y divide-border">
-          {appointments.data.map((a) => {
-            const own = appointmentBooking(a);
-            return (
-              <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-                <span className="min-w-0">
-                  <span className="font-semibold">{a.type.name}</span> with {a.coach.name} <BookingStatus booking={a} /> {a.checkedIn && <Badge tone="info">Checked in</Badge>}
-                  <span className="block tabular-nums">{appointmentWhen(a)}</span>
-                  <span className="block text-muted">
-                    {a.location.name} · {paymentWords(a.payment, a.location.timezone)}
-                    {a.series && ` · ${repeats(a.series)}`}
-                    {rules && opensToday(own, rules, now) && ` · ${opensAtLabel(own, rules)}`}
-                  </span>
-                  {a.canCancel && !a.canReschedule && <span className="block text-muted">It could be moved until {formatDayTime(a.changeUntil, a.location.timezone)}. Call the gym if you need another time.</span>}
-                </span>
-                <span className="flex flex-wrap gap-2">
-                  {rules && canCheckIn(own, rules, now) && <MemberCheckInButton orgId={orgId} booking={own} settings={rules} onDone={appointments.reload} />}
-                  {a.canReschedule && (
-                    <Button small variant="secondary" onClick={() => setMoving(a)}>
-                      Change time
-                    </Button>
-                  )}
-                  {a.canCancel && (
-                    <ActionButton
-                      variant="danger"
-                      confirm={{ title: 'Cancel this appointment?', body: `${a.type.name} with ${a.coach.name}, ${appointmentWhen(a)}. ${a.cancelNow}`, action: 'Cancel appointment' }}
-                      onAction={async () => {
-                        const result = await api.DELETE('/v1/my/orgs/{orgId}/appointments/{bookingId}', { params: { path: { orgId, bookingId: a.id } } });
-                        const message = failure(result, 'Could not cancel');
-                        if (message) return message;
-                        changed();
-                      }}
-                    >
-                      Cancel
-                    </ActionButton>
-                  )}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+        <Few items={appointments.data} few={2} noun="appointments">
+          {(shown) => (
+            <ul aria-label="My upcoming appointments" className="-my-3 divide-y divide-border">
+              {shown.map((a) => {
+                const own = appointmentBooking(a);
+                return (
+                  <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+                    <span className="min-w-0">
+                      <span className="font-semibold">{a.type.name}</span> with {a.coach.name} <BookingStatus booking={a} /> {a.checkedIn && <Badge tone="info">Checked in</Badge>}
+                      <span className="block tabular-nums">{appointmentWhen(a)}</span>
+                      <span className="block text-muted">
+                        {a.location.name} · {paymentWords(a.payment, a.location.timezone)}
+                        {a.series && ` · ${repeats(a.series)}`}
+                        {rules && opensToday(own, rules, now) && ` · ${opensAtLabel(own, rules)}`}
+                      </span>
+                      {a.canCancel && !a.canReschedule && <span className="block text-muted">It could be moved until {formatDayTime(a.changeUntil, a.location.timezone)}. Call the gym if you need another time.</span>}
+                    </span>
+                    <span className="flex flex-wrap gap-2">
+                      {rules && canCheckIn(own, rules, now) && <MemberCheckInButton orgId={orgId} booking={own} settings={rules} onDone={appointments.reload} />}
+                      {a.canReschedule && (
+                        <Button small variant="secondary" onClick={() => setMoving(a)}>
+                          Change time
+                        </Button>
+                      )}
+                      {a.canCancel && (
+                        <ActionButton
+                          variant="danger"
+                          confirm={{ title: 'Cancel this appointment?', body: `${a.type.name} with ${a.coach.name}, ${appointmentWhen(a)}. ${a.cancelNow}`, action: 'Cancel appointment' }}
+                          onAction={async () => {
+                            const result = await api.DELETE('/v1/my/orgs/{orgId}/appointments/{bookingId}', { params: { path: { orgId, bookingId: a.id } } });
+                            const message = failure(result, 'Could not cancel');
+                            if (message) return message;
+                            changed();
+                          }}
+                        >
+                          Cancel
+                        </ActionButton>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Few>
       )}
       {moving && (
         <Modal wide title={`Change ${moving.type.name}`} onClose={() => setMoving(undefined)}>
@@ -300,7 +300,7 @@ export function BookAppointment({ types, onBooked }: { types: Loaded<MyAppointme
           {type.totalAmount === null && !covered ? (
             <p className="text-sm">
               {type.uncovered}{' '}
-              <Link href="/member#buy-a-plan" className="text-brand-ink underline">
+              <Link href="/member/membership#buy-a-plan" className="text-brand-ink underline">
                 See plans
               </Link>
             </p>

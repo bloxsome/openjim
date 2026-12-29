@@ -38,7 +38,7 @@ test('a member saves a card in Square’s fields and pays with it', async ({ ope
   await page.setViewportSize(PHONE);
   await serveSquareFields(page);
   await blockSquareFieldsOnce(page);
-  await page.goto('/member');
+  await page.goto('/member/membership');
   await page.getByRole('button', { name: 'Add a payment method' }).click();
   const form = page.getByRole('group', { name: 'Add card' });
   await expect(form).toContainText('Square’s card form did not open');

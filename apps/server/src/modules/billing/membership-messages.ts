@@ -48,7 +48,7 @@ type Change = Awaited<ReturnType<typeof loadChange>>;
 
 /** Messages about holds and plan switches. Like all others, each is sent once and only while its news is still true. */
 export function membershipMessages({ db, config, messenger }: SubscriberDeps): EventSubscriber {
-  const memberLink = { url: `${config.publicWebUrl}/member` };
+  const memberLink = { url: `${config.publicWebUrl}/member/membership` };
 
   /** Whoever pays hears of a change too, and for a child in the child's place. */
   async function tellMember(tx: Tx, event: DomainEvent, { change, view }: Pick<Change, 'change' | 'view'>, template: string, plan: Record<string, string>) {

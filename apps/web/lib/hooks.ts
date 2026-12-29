@@ -98,6 +98,23 @@ export function useTab<T extends string>(tabs: ReadonlyArray<{ id: T }>, first: 
   return [tab, open];
 }
 
+/** The time, looked at again every half minute, so that what opens or ends does so on a page left open. */
+export function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+/** Goes to the part of the page named after the # in the address once `ready`: the browser looked for it before the page had its data. */
+export function useHashScroll(ready: boolean) {
+  useEffect(() => {
+    if (ready && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, [ready]);
+}
+
 /** A value that follows `value` after it has stopped changing for `ms`. */
 export function useDebounced<T>(value: T, ms = 250): T {
   const [debounced, setDebounced] = useState(value);

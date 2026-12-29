@@ -58,7 +58,7 @@ test('a member asks for a hold on a phone, and staff approve it', async ({ owner
 
   const page = await open(mia);
   await page.setViewportSize(PHONE);
-  await page.goto('/member');
+  await page.goto('/member/membership');
   await page.getByRole('button', { name: 'Ask for a hold' }).click();
   await expect(dialog(page).getByRole('button', { name: 'Send request' })).toBeDisabled();
   await dialog(page).getByLabel('First day on hold').fill(dateIn(2));
@@ -145,7 +145,7 @@ test('members change their own plan as the gym allows, and staff see who did', a
   const session = await gym.addClass(locationId, 'Rowing', inDays(3));
   await gym.reserve(mia, session.id);
   const page = await open(mia);
-  await page.goto('/member');
+  await page.goto('/member/membership');
   const membership = item(page, 'Basic').first();
   await expect(membership.getByRole('button', { name: 'Cancel membership' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Change plan' })).toHaveCount(0);
@@ -208,12 +208,12 @@ test('whoever pays for a membership changes its plan, not the adult it is for', 
   await gym.sell(ann.personId, basic.id, card.id);
 
   const anns = await open(ann);
-  await anns.goto('/member');
+  await anns.goto('/member/membership');
   await expect(anns.getByText('Paid by Pat Lee').first()).toBeVisible();
   await expect(anns.getByRole('button', { name: 'Change plan' })).toHaveCount(0);
 
   const pats = await open(pat);
-  await pats.goto('/member');
+  await pats.goto('/member/membership');
   await item(pats, 'Ann Lee: Basic').getByRole('button', { name: 'Change plan' }).click();
   await expect(dialog(pats).getByLabel('When')).toHaveCount(0);
   await dialog(pats).getByRole('button', { name: 'Change plan', exact: true }).click();

@@ -47,7 +47,7 @@ test('two items to a member with a stored card take four taps', async ({ owner, 
 
   // The member finds it among their invoices.
   const mine = await open(mia);
-  await mine.goto('/member');
+  await mine.goto('/member/membership');
   await item(mine, 'Water and 1 more').getByRole('button').click();
   await expect(row(mine, 'T-shirt (M, black)')).toContainText('$25.00');
 });

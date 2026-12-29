@@ -11,7 +11,7 @@ test('with Square, the app sends the member to the web app for the card and find
   await expect(phone.text(/come back to this app yourself/)).toBeVisible();
   await phone.button('Add card').click();
 
-  await phone.page.waitForURL(`${WEB}/member?gym=${gym.id}`);
+  await phone.page.waitForURL(`${WEB}/member/membership?gym=${gym.id}`);
   await phone.page.getByRole('button', { name: 'Add a payment method' }).click();
   await phone.page.getByLabel('Card number').fill(CARDS.good);
   await phone.page.getByRole('button', { name: 'Save card' }).click();

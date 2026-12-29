@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { ok, type Gym } from '../support/gym.ts';
 import { chooseOption, expect, expectNoSidewaysScroll, test } from '../support/test.ts';
 import { inDays, inMinutes } from '../support/time.ts';
-import { alert, card, dialog, item, PHONE, row } from '../support/web.ts';
+import { alert, card, dialog, item, memberNav, PHONE, row } from '../support/web.ts';
 
 /** Whom the front desk sees when it scans the code on the page. */
 async function whoseCode(page: Page, gym: Gym): Promise<string> {
@@ -87,7 +87,7 @@ test('a guardian signs, buys, books and shows the code for a child on the member
   await gym.addClass(location.id, 'Kids Class', inDays(2));
   const pat = await gym.addMember('Pat', 'Lee');
   await gym.addCard(pat.personId);
-  await gym.addFamily(pat.personId);
+  const { childId } = await gym.addFamily(pat.personId);
 
   const page = await open(pat);
   await page.setViewportSize(PHONE);
@@ -97,8 +97,15 @@ test('a guardian signs, buys, books and shows the code for a child on the member
   await page.getByLabel(/Type your own full name to sign “Liability Waiver” for Kim/).fill('Pat Lee');
   await page.getByRole('button', { name: 'Sign', exact: true }).click();
   await expect(card(page, 'Waivers')).toContainText('All signed');
+  // Every page stays about Kim.
+  await page.getByRole('link', { name: 'Buy a plan' }).click();
+  await expect(page.getByLabel('Show and book for')).toHaveValue(childId);
   await page.getByRole('button', { name: /^Buy for/ }).click();
   await expect(card(page, 'Kim’s memberships')).toContainText('Paid by Pat Lee');
+  await memberNav(page, 'Profile').click();
+  await expect(card(page, 'Kim’s details')).toContainText('Kim Lee');
+  await expect(card(page, 'Messages from the gym')).toHaveCount(0);
+  await memberNav(page, 'Schedule').click();
   await item(page, 'Kids Class').getByRole('button', { name: 'Book' }).click();
   await expect(card(page, 'Kim’s upcoming classes')).toContainText('Kids Class');
   await page.getByRole('button', { name: 'Show code' }).click();
@@ -111,6 +118,7 @@ test('a guardian signs, buys, books and shows the code for a child on the member
   await page.getByLabel('Show and book for').selectOption('Pat Lee (me)');
   await expect(card(page, 'Upcoming classes')).toContainText('You have not booked a class yet');
   await expect(page.getByLabel(/Type your full name to sign/)).toBeVisible();
+  await memberNav(page, 'Membership').click();
   await expect(card(page, 'Memberships you pay for')).toContainText('Kim Lee: Monthly Unlimited');
   await expect(card(page, 'Invoices')).toContainText('for Kim Lee');
   await page.getByRole('button', { name: 'Show code' }).click();
@@ -139,9 +147,12 @@ test('a guardian who does not pay cannot buy for the child online, and is told w
   await gym.addCard(pat.personId);
   await gym.addFamily(pat.personId, 'Kim', { pays: false });
   const page = await open(pat);
-  await page.goto('/member');
+  await page.goto('/member/membership');
   await expect(card(page, 'Buy a plan').getByRole('button', { name: /^Buy for/ })).toBeVisible();
   await page.getByLabel('Show and book for').selectOption('Kim Lee');
   await expect(card(page, 'Buy a plan for Kim')).toContainText('Nobody is set up to pay for your family.');
   await expect(page.getByRole('button', { name: /^Buy for/ })).toBeHidden();
+  await memberNav(page, 'Schedule').click();
+  await expect(page.getByText('Kim has no active membership or class pack. Ask the gym about one.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Buy a plan' })).toHaveCount(0);
 });

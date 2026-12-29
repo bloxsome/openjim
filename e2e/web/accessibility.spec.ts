@@ -1,7 +1,7 @@
 import { expectAccessible } from '../support/a11y.ts';
 import { expect, test } from '../support/test.ts';
 import { inMinutes } from '../support/time.ts';
-import { dialog } from '../support/web.ts';
+import { dialog, PHONE } from '../support/web.ts';
 
 const STAFF = ['/', '/front-desk', '/till', '/people', '/leads', '/schedule', '/appointments', '/coaches', '/workouts', '/plans', '/billing', '/shop', '/reports', '/waivers', '/messages', '/settings'];
 
@@ -35,16 +35,34 @@ for (const colorScheme of ['light', 'dark'] as const) {
     });
 
     test('the member area and the pages open to everyone pass the accessibility rules', async ({ page, open, gym }) => {
+      test.setTimeout(120_000);
       await gym.takePayments();
-      await gym.addMonthlyPlan();
+      await gym.addWaiver();
+      const plan = await gym.addMonthlyPlan();
       const { id: locationId } = await gym.addLocation();
-      await gym.addClass(locationId, 'Open Workshop', inMinutes(40));
-      const member = await open(await gym.addMember());
-      await member.emulateMedia({ colorScheme });
-      await member.goto('/member');
-      await expect(member.getByText('Signed in as')).toBeVisible();
-      await expect(member.getByRole('status').filter({ hasText: 'Loading' })).toHaveCount(0);
-      await expectAccessible(member, '/member');
+      const session = await gym.addClass(locationId, 'Open Workshop', inMinutes(40));
+      await gym.addDaily(locationId, 'Yoga');
+      const newcomer = await gym.addMember();
+      const mia = await gym.addMember('Mia', 'Member');
+      await gym.addCard(mia.personId);
+      await gym.sell(mia.personId, plan.id);
+      await gym.book(session.id, mia.personId);
+      await gym.addFamily(mia.personId);
+      for (const who of [newcomer, mia]) {
+        const member = await open(who);
+        await member.emulateMedia({ colorScheme });
+        for (const path of ['/member', '/member/appointments', '/member/workouts', '/member/records', '/member/membership', '/member/profile']) {
+          await member.goto(path);
+          await expect(member.getByText('Signed in as')).toBeVisible();
+          await expect(member.getByRole('status').filter({ hasText: 'Loading' })).toHaveCount(0);
+          await expectAccessible(member, `${path} of ${who.name}`);
+        }
+        await member.setViewportSize(PHONE);
+        await member.goto('/member');
+        await member.getByRole('button', { name: 'Show code' }).click();
+        await expect(member.getByRole('img', { name: 'Your check-in code' })).toBeVisible();
+        await expectAccessible(member, `the code of ${who.name} on a phone`);
+      }
 
       for (const path of ['/login', '/register', '/forgot-password', `/join/${gym.slug}`, `/book/${gym.slug}`]) {
         await page.goto(path);
