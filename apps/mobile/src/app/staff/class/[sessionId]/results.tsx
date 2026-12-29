@@ -8,6 +8,7 @@ import { Badge, Empty, ErrorNotice, Loading, Muted, Screen, SectionTitle } from 
 import { unwrap } from '@/lib/api';
 import { fullName } from '@/lib/format';
 import { useSession } from '@/lib/session';
+import { spoken } from '@/lib/spoken';
 import { useStaff } from '@/lib/staff';
 import { partsToLog } from '@/lib/staffClasses';
 import { makeStyles } from '@/lib/theme';
@@ -59,7 +60,7 @@ export default function ClassResultsScreen() {
               <Pressable
                 key={person.id}
                 accessibilityRole="button"
-                accessibilityLabel={`${fullName(person)}, ${result ? `${formatScore(result.score)}, change` : 'log result'}`}
+                accessibilityLabel={spoken(fullName(person), result?.level?.name, result?.private && 'Private', result ? formatScore(result.score) : 'Log result', result && 'change')}
                 // Until the results are known, a tap could start a second one for someone who has one.
                 disabled={!results.data}
                 onPress={() => router.push({ pathname: '/staff/class/[sessionId]/result', params: { sessionId, partId: part.id, personId: person.id } })}

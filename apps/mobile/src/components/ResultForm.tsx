@@ -207,12 +207,12 @@ function LoadFields({ part, draft, onChange }: { part: Part; draft: ScoreDraft; 
         return (
           <View key={i} style={styles.line}>
             <View style={styles.reps}>
-              <Field label="Reps" accessibilityLabel={`Set ${i + 1} reps`} keyboardType="number-pad" selectTextOnFocus value={s.reps} onChangeText={(reps) => set(i, { reps })} />
+              <Field label="Reps" accessibilityLabel={`Reps, set ${i + 1}`} keyboardType="number-pad" selectTextOnFocus value={s.reps} onChangeText={(reps) => set(i, { reps })} />
             </View>
             <View style={styles.cell}>
               <Field
                 label={`Weight (${draft.loadUnit})`}
-                accessibilityLabel={`Set ${i + 1} weight in ${draft.loadUnit}`}
+                accessibilityLabel={`Weight (${draft.loadUnit}), set ${i + 1}`}
                 keyboardType="decimal-pad"
                 autoFocus={i === 0}
                 selectTextOnFocus

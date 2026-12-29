@@ -11,6 +11,7 @@ import { dateIn, invoiceTone, methodLabel, money, planCredits, planLimits, planT
 import { useGym } from '@/lib/gym';
 import { clearSetupOutcome } from '@/lib/hostedSetup';
 import { useSession } from '@/lib/session';
+import { spoken } from '@/lib/spoken';
 import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { useQuery } from '@/lib/useQuery';
@@ -212,25 +213,27 @@ function Invoices({ invoices, personId }: { invoices: Invoice[]; personId: strin
   if (invoices.length === 0) return <Empty title="No invoices yet">Each payment leaves an invoice here.</Empty>;
   return (
     <Card>
-      {invoices.map((invoice, i) => (
-        <Pressable
-          key={invoice.id}
-          accessibilityRole="button"
-          accessibilityLabel={`${invoice.description}, ${money(invoice.amount, invoice.currency)}, ${statusLabel(invoice.status)}`}
-          accessibilityHint="Opens the invoice"
-          onPress={() => router.push({ pathname: '/invoice/[invoiceId]', params: { invoiceId: invoice.id } })}
-          style={({ pressed }) => [styles.invoice, i > 0 && styles.divider, pressed && styles.pressed]}
-        >
-          <View style={styles.methodText}>
-            <Text style={styles.text}>{invoice.description}</Text>
-            <Muted>
-              {dateIn(invoice.createdAt, gym.timezone)} · {money(invoice.amount, invoice.currency)}
-              {invoice.personId !== personId ? ` · for ${invoice.personName}` : invoice.payer ? ` · paid by ${invoice.payer.name}` : ''}
-            </Muted>
-          </View>
-          <Badge label={statusLabel(invoice.status)} tone={invoiceTone[invoice.status]} />
-        </Pressable>
-      ))}
+      {invoices.map((invoice, i) => {
+        const issued = dateIn(invoice.createdAt, gym.timezone);
+        const amount = money(invoice.amount, invoice.currency);
+        const people = invoice.personId !== personId ? `for ${invoice.personName}` : invoice.payer ? `paid by ${invoice.payer.name}` : null;
+        return (
+          <Pressable
+            key={invoice.id}
+            accessibilityRole="button"
+            accessibilityLabel={spoken(invoice.description, issued, amount, people, statusLabel(invoice.status))}
+            accessibilityHint="Opens the invoice"
+            onPress={() => router.push({ pathname: '/invoice/[invoiceId]', params: { invoiceId: invoice.id } })}
+            style={({ pressed }) => [styles.invoice, i > 0 && styles.divider, pressed && styles.pressed]}
+          >
+            <View style={styles.methodText}>
+              <Text style={styles.text}>{invoice.description}</Text>
+              <Muted>{[issued, amount, people].filter(Boolean).join(' · ')}</Muted>
+            </View>
+            <Badge label={statusLabel(invoice.status)} tone={invoiceTone[invoice.status]} />
+          </Pressable>
+        );
+      })}
     </Card>
   );
 }

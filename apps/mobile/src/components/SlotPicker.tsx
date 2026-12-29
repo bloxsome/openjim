@@ -6,6 +6,7 @@ import { unwrap, type AppointmentSlot, type AppointmentType } from '@/lib/api';
 import { calendarLong, calendarShort, dayIn, timeIn } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
+import { spoken } from '@/lib/spoken';
 import { makeStyles } from '@/lib/theme';
 import { useQuery } from '@/lib/useQuery';
 
@@ -127,17 +128,18 @@ function byDayAndTime(slots: AppointmentSlot[], zone: string): Map<string, Map<s
 /** One time of the chosen day. `places` is how many are left, or null where there is only ever one. */
 function Time({ time, places, selected, onPress }: { time: string; places: number | null; selected: boolean; onPress: () => void }) {
   const styles = useStyles();
+  const left = places === null ? null : places === 1 ? '1 place' : `${places} places`;
   return (
     <Pressable
       accessibilityRole="radio"
-      accessibilityLabel={time}
+      accessibilityLabel={spoken(time, left)}
       accessibilityState={{ selected, checked: selected }}
       aria-checked={selected}
       onPress={onPress}
       style={({ pressed }) => [styles.time, selected && styles.selected, pressed && styles.pressed]}
     >
       <Text style={[styles.timeText, selected && styles.selectedText]}>{time}</Text>
-      {places === null ? null : <Text style={[styles.left, selected && styles.selectedText]}>{places === 1 ? '1 place' : `${places} places`}</Text>}
+      {left ? <Text style={[styles.left, selected && styles.selectedText]}>{left}</Text> : null}
     </Pressable>
   );
 }

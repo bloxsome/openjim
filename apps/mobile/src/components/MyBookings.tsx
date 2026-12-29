@@ -11,6 +11,7 @@ import { confirm } from '@/lib/confirm';
 import { dayTimeIn, whenIn, withCoaches } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
+import { spoken } from '@/lib/spoken';
 import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { useNow } from '@/lib/useNow';
@@ -135,7 +136,7 @@ export function MyBookings({ onBrowse }: { onBrowse: () => void }) {
           <Card key={r.id}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`${r.session.name}, ${dayTimeIn(r.session.startsAt, r.session.timezone)}`}
+              accessibilityLabel={spoken(r.session.name, whenIn(r.session, r.session.timezone), withCoaches(r.session), myStateLabel(r))}
               accessibilityHint="Opens the class"
               onPress={() => router.push({ pathname: '/class/[sessionId]', params: { sessionId: r.sessionId } })}
               style={({ pressed }) => [styles.summary, pressed && styles.pressed]}

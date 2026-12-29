@@ -10,6 +10,7 @@ import { calendarLong, calendarNumber, calendarWeekday, dayIn, timeRangeIn, with
 import { useGym } from '@/lib/gym';
 import { scheduleDays, scheduleRange } from '@/lib/schedule';
 import { useSession } from '@/lib/session';
+import { spoken } from '@/lib/spoken';
 import { makeStyles } from '@/lib/theme';
 import { useNow } from '@/lib/useNow';
 import { useQuery } from '@/lib/useQuery';
@@ -94,17 +95,18 @@ function Classes() {
           {days.map((d) => {
             const active = d.day === day;
             const count = d.sessions.length;
+            const weekday = d.day === today ? 'Today' : calendarWeekday(d.day);
             return (
               <Pressable
                 key={d.day}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
                 aria-selected={active}
-                accessibilityLabel={`${d.day === today ? 'Today, ' : ''}${calendarLong(d.day)}, ${count} ${count === 1 ? 'class' : 'classes'}`}
+                accessibilityLabel={spoken(`${weekday} ${calendarNumber(d.day)}`, calendarLong(d.day), `${count} ${count === 1 ? 'class' : 'classes'}`)}
                 onPress={() => setPicked(d.day)}
                 style={({ pressed }) => [styles.day, active && styles.dayActive, pressed && styles.pressed]}
               >
-                <Text style={[styles.dayName, active && styles.dayTextActive]}>{d.day === today ? 'Today' : calendarWeekday(d.day)}</Text>
+                <Text style={[styles.dayName, active && styles.dayTextActive]}>{weekday}</Text>
                 <Text style={[styles.dayNumber, active && styles.dayTextActive]}>{calendarNumber(d.day)}</Text>
                 <View style={[styles.dot, count > 0 && (active ? styles.dotActive : styles.dotOn)]} />
               </Pressable>
@@ -125,29 +127,26 @@ function Classes() {
           <View style={styles.list}>
             {sessions.map((session, i) => {
               const mine = query.data?.mine.get(session.id);
-              const full = session.bookedCount >= session.capacity;
+              const state = mine && myStateLabel(mine);
+              const notIncluded = !mine && session.access.refusal?.reason === 'not_covered' && 'Not included in what you have';
+              const availability = mine && session.bookedCount >= session.capacity ? 'Full' : availabilityLabel(session);
               return (
                 <Pressable
                   key={session.id}
                   accessibilityRole="button"
-                  accessibilityLabel={[session.name, timeRangeIn(session, session.timezone), withCoaches(session)].filter(Boolean).join(', ')}
+                  accessibilityLabel={spoken(session.name, state, timeRangeIn(session, session.timezone), withCoaches(session), notIncluded, availability)}
                   accessibilityHint="Opens the class"
                   onPress={() => router.push({ pathname: '/class/[sessionId]', params: { sessionId: session.id } })}
                   style={({ pressed }) => [styles.item, i > 0 && styles.divider, pressed && styles.pressed]}
                 >
                   <View style={styles.itemHead}>
                     <Text style={[text.heading, styles.itemName]}>{session.name}</Text>
-                    {mine ? <Badge label={myStateLabel(mine)} tone={mine.checkedIn ? 'success' : mine.status === 'waitlisted' ? 'neutral' : 'brand'} /> : null}
+                    {state ? <Badge label={state} tone={mine.checkedIn ? 'success' : mine.status === 'waitlisted' ? 'neutral' : 'brand'} /> : null}
                   </View>
                   <Text style={[text.body, styles.figures]}>{timeRangeIn(session, session.timezone)}</Text>
                   {session.coaches.length > 0 ? <Text style={text.muted}>{withCoaches(session)}</Text> : null}
-                  {!mine && session.access.refusal?.reason === 'not_covered' ? <Text style={text.muted}>Not included in what you have</Text> : null}
-                  <Capacity
-                    booked={session.bookedCount}
-                    capacity={session.capacity}
-                    caption={mine ? (full ? 'Full' : availabilityLabel(session)) : availabilityLabel(session)}
-                    style={styles.capacity}
-                  />
+                  {notIncluded ? <Text style={text.muted}>{notIncluded}</Text> : null}
+                  <Capacity booked={session.bookedCount} capacity={session.capacity} caption={availability} style={styles.capacity} />
                 </Pressable>
               );
             })}

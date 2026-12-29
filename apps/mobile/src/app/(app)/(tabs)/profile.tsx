@@ -10,6 +10,7 @@ import { Badge, Button, Card, Choice, Empty, ErrorNotice, Field, Loading, Notice
 import { unwrap, type MyDocument } from '@/lib/api';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
+import { spoken } from '@/lib/spoken';
 import { makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 import { useQuery } from '@/lib/useQuery';
@@ -150,10 +151,11 @@ export default function ProfileScreen() {
 function DocumentLink({ document: d }: { document: MyDocument }) {
   const styles = useStyles();
   const router = useRouter();
+  const state = d.signed ? 'Signed' : 'Not signed';
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${d.name}, ${d.signed ? 'signed' : 'not signed'}`}
+      accessibilityLabel={spoken(d.name, `Version ${d.version}`, state)}
       accessibilityHint={d.signed ? 'Opens the document' : 'Opens the document to sign it'}
       onPress={() => router.push({ pathname: '/document/[documentId]', params: { documentId: d.id } })}
       style={({ pressed }) => [styles.document, pressed && styles.pressed]}
@@ -162,7 +164,7 @@ function DocumentLink({ document: d }: { document: MyDocument }) {
         <Text style={styles.documentName}>{d.name}</Text>
         <Text style={styles.muted}>Version {d.version}</Text>
       </View>
-      <Badge label={d.signed ? 'Signed' : 'Not signed'} tone={d.signed ? 'success' : 'neutral'} />
+      <Badge label={state} tone={d.signed ? 'success' : 'neutral'} />
     </Pressable>
   );
 }

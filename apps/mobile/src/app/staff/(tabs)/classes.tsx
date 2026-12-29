@@ -95,7 +95,7 @@ function CoverAsked({ asked, onAnswered }: { asked: CoverRequest[]; onAnswered: 
           <View style={styles.answers}>
             <Button
               label="Take this class"
-              accessibilityLabel={`Take ${c.session.name}`}
+              accessibilityLabel={`Take this class, ${c.session.name}`}
               busyLabel="Accepting…"
               busy={busy === `accept:${c.id}`}
               disabled={busy !== null}

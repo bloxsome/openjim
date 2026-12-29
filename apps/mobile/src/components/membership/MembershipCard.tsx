@@ -88,7 +88,7 @@ export function MembershipCard({ subscription: s, methods, plans, settings, busy
         <Button
           label="Keep my membership"
           busyLabel="Saving…"
-          accessibilityLabel={`Undo cancellation of ${s.planName}`}
+          accessibilityLabel={`Keep my membership, ${s.planName}`}
           busy={busy === `resume:${s.id}`}
           disabled={busy !== null}
           onPress={() => void resume()}

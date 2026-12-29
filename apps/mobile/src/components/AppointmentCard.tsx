@@ -49,7 +49,7 @@ export function AppointmentCard({ appointment: a, busy, canCheckIn, onCheckIn, o
       {a.canCancel ? (
         <View style={styles.actions}>
           {a.canReschedule ? (
-            <Button label="Change time" accessibilityLabel={`Change the time of ${a.type.name}`} variant="secondary" disabled={busy !== null} onPress={onMove} style={styles.action} />
+            <Button label="Change time" accessibilityLabel={`Change time of ${a.type.name}`} variant="secondary" disabled={busy !== null} onPress={onMove} style={styles.action} />
           ) : null}
           <Button
             label="Cancel"

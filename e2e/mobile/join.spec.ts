@@ -37,7 +37,7 @@ test('join from a pasted link, sign the waiver, and land on the schedule', async
 
   await phone.tab('Profile').click();
   await expect(phone.switch('News and offers by email')).not.toBeChecked();
-  await phone.button(/^Liability Waiver, signed/).click();
+  await phone.button(/^Liability Waiver, Version 1, Signed/).click();
   await expect(phone.text('You have signed version 1 of this document.')).toBeVisible();
 });
 

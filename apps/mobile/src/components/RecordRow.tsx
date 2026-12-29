@@ -1,5 +1,6 @@
 import { Pressable, Text, View } from 'react-native';
 import { Muted } from '@/components/ui';
+import { spoken } from '@/lib/spoken';
 import { makeStyles } from '@/lib/theme';
 
 /** A name with its best on the right, which opens the history behind it. */
@@ -8,7 +9,7 @@ export function RecordRow({ name, value, detail, onPress }: { name: string; valu
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${name}, ${value}, ${detail}`}
+      accessibilityLabel={spoken(name, value, detail)}
       accessibilityHint="Opens the history"
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}

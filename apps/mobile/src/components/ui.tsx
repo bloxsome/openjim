@@ -16,6 +16,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { spoken } from '@/lib/spoken';
 import { makeStyles, useTheme } from '@/lib/theme';
 
 type Tone = 'neutral' | 'brand' | 'success' | 'danger' | 'warning';
@@ -138,6 +139,11 @@ export function Empty({ title, children, action }: { title: string; children?: R
 }
 
 const MAX_PLATES = 16;
+const fullLabel = (waitlist: number) => (waitlist > 0 ? `Full, ${waitlist} waiting` : 'Full');
+
+/** What `Capacity` shows, for the name of a control it is on. */
+export const capacityLabel = ({ booked, capacity, waitlist = 0 }: { booked: number; capacity: number; waitlist?: number }) =>
+  capacity <= 0 ? `${booked} booked` : spoken(`${booked} / ${capacity}`, booked >= capacity && fullLabel(waitlist));
 
 /**
  * How full a class is, drawn as plates on a bar: one plate per place up to sixteen, one bar beyond that.
@@ -167,7 +173,7 @@ export function Capacity({ booked, capacity, waitlist = 0, caption, style }: { b
         )}
       </View>
       {caption ? <Text style={[styles.muted, full && styles.capacityFull]}>{caption}</Text> : null}
-      {full && !caption ? <Badge label={waitlist > 0 ? `Full, ${waitlist} waiting` : 'Full'} tone="warning" /> : null}
+      {full && !caption ? <Badge label={fullLabel(waitlist)} tone="warning" /> : null}
     </View>
   );
 }
@@ -263,7 +269,7 @@ export function Choice({ label, detail, selected, onPress, disabled }: { label: 
   return (
     <Pressable
       accessibilityRole="radio"
-      accessibilityLabel={label}
+      accessibilityLabel={spoken(label, detail)}
       accessibilityState={{ selected, checked: selected, disabled: !!disabled }}
       // The web build does not turn accessibilityState into ARIA, so say it this way too.
       aria-checked={selected}
@@ -282,7 +288,7 @@ export function Choice({ label, detail, selected, onPress, disabled }: { label: 
 
 /** An on/off setting with its label. */
 export function SwitchRow({ label, hint, value, onChange, disabled }: { label: string; hint?: string; value: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
-  const { color } = useTheme();
+  const { color, scheme } = useTheme();
   const styles = useStyles();
   return (
     <View style={styles.switchRow}>
@@ -296,7 +302,8 @@ export function SwitchRow({ label, hint, value, onChange, disabled }: { label: s
         value={value}
         onValueChange={onChange}
         disabled={disabled}
-        thumbColor={value ? color.brandText : color.surface}
+        // Light in both schemes: on a dark screen a dark thumb looks like a hole in the track.
+        thumbColor={value ? color.brandText : scheme === 'dark' ? color.text : color.surface}
         trackColor={{ true: color.brand, false: color.borderStrong }}
         // The web build colors the thumb of a switch that is on separately, in teal unless told otherwise.
         {...(Platform.OS === 'web' ? { activeThumbColor: color.brandText } : {})}
