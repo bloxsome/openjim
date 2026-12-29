@@ -376,6 +376,8 @@ Triggers (`0047_deleted_people.sql`) refuse to add anything new to a deleted per
 
 A `request_hash` goes where what was asked for held names, addresses or words about someone: a short text can be guessed from its hash. Those of a series and a sale are of what stays in the books anyway.
 
+The apps have one screen each for it (`/delete-account`), outside the member and staff areas, so that everyone with an account reaches it.
+
 One last email confirms it. Its address is erased as soon as it has been sent or has failed.
 
 ## 10. Build order

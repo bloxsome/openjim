@@ -5,7 +5,7 @@ import { api, failure, type MessagePreferences, type MyProfile } from '@/lib/api
 import { fullName, text } from '@/lib/format';
 import { useHashScroll, useLoad } from '@/lib/hooks';
 import { useMembership } from '@/lib/session';
-import { Button, Card, Details, ErrorNote, Field, Form, Loading, Switch } from '../../ui';
+import { Button, Card, Details, ErrorNote, Field, Form, LinkButton, Loading, Switch } from '../../ui';
 import { Waivers } from '../waivers';
 
 /** Who they are to the gym, what it may send them, and what they signed. */
@@ -20,7 +20,19 @@ export default function MemberProfilePage() {
       {profile.data && <AboutMe person={profile.data.person} onSaved={profile.set} />}
       <Waivers />
       {!child && <Messages />}
+      {!child && <Leave />}
     </div>
+  );
+}
+
+function Leave() {
+  return (
+    <Card title="Delete my account">
+      <p className="mb-4 text-sm text-muted">Ends your memberships and erases your profile at every gym you belong to. You first see what happens, and nothing is deleted yet.</p>
+      <LinkButton href="/delete-account" variant="danger">
+        Delete my account
+      </LinkButton>
+    </Card>
   );
 }
 

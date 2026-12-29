@@ -32,6 +32,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await owner.getByRole('button', { name: 'Add person' }).first().click();
       await expect(dialog(owner)).toBeVisible();
       await expectAccessible(owner, 'the dialog to add a person');
+      await owner.goto('/delete-account');
+      await expect(owner.getByRole('heading', { name: 'To do first' })).toBeVisible();
+      await expectAccessible(owner, 'an account that cannot be deleted yet');
     });
 
     test('the member area and the pages open to everyone pass the accessibility rules', async ({ page, open, gym }) => {
@@ -56,6 +59,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
           await expect(member.getByText('Signed in as')).toBeVisible();
           await expect(member.getByRole('status').filter({ hasText: 'Loading' })).toHaveCount(0);
           await expectAccessible(member, `${path} of ${who.name}`);
+        }
+        if (who === newcomer) {
+          await member.goto('/delete-account');
+          await expect(member.getByRole('button', { name: 'Delete my account' })).toBeVisible();
+          await expectAccessible(member, 'deleting an account');
         }
         await member.setViewportSize(PHONE);
         await member.goto('/member');

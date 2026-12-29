@@ -10,6 +10,7 @@ type MeResponse = Ok<'/v1/me', 'get'>;
 /** `emailVerified` is missing when only the sign-in answer is known, which does not carry it. */
 export type Me = Omit<MeResponse, 'emailVerified'> & Partial<Pick<MeResponse, 'emailVerified'>>;
 export type SessionResponse = Ok<'/v1/auth/login', 'post'>;
+export type AccountDeletion = Ok<'/v1/me/deletion', 'get'>;
 export type Gym = Me['memberOf'][number];
 export type MyFamily = Ok<'/v1/my/orgs/{orgId}/family', 'get'>;
 /** Someone the signed-in guardian acts for. */

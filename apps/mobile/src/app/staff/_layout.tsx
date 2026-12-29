@@ -4,12 +4,10 @@ import { SignInFirst } from '@/components/SignInFirst';
 import { Button, Centered, ErrorNotice, Loading } from '@/components/ui';
 import { toApiError, unwrap, type ApiError, type Location, type StaffGym } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { StaffContext } from '@/lib/staff';
+import { STAFF_LOCATION_KEY, StaffContext } from '@/lib/staff';
 import { storage } from '@/lib/storage';
 import { useStackOptions } from '@/lib/theme';
 import { useWasSignedIn } from '@/lib/useWasSignedIn';
-
-const LOCATION_KEY = 'openjim.staffLocation';
 
 /** The staff area: only for accounts that work at a gym. */
 export default function StaffLayout() {
@@ -42,7 +40,7 @@ function StaffArea({ gym, userId }: { gym: StaffGym; userId: string }) {
   }, [api, orgId, refreshMe]);
 
   useEffect(() => {
-    void storage.get(LOCATION_KEY).then(setLocationId, () => {});
+    void storage.get(STAFF_LOCATION_KEY).then(setLocationId, () => {});
     void refreshGym();
   }, [refreshGym]);
 
@@ -58,7 +56,7 @@ function StaffArea({ gym, userId }: { gym: StaffGym; userId: string }) {
       location: all.find((l) => l.id === locationId) ?? all[0],
       selectLocation: (id: string) => {
         setLocationId(id);
-        void storage.set(LOCATION_KEY, id).catch(() => {});
+        void storage.set(STAFF_LOCATION_KEY, id).catch(() => {});
       },
       refreshGym,
     };

@@ -9,7 +9,7 @@ import { ORG_STORAGE_KEY, StaffContext, type Staff } from '@/lib/session';
 import { destinationsFor, groupsFor, shortcutsFor } from '@/lib/staff-nav';
 import { GymTheme } from '@/components/gym-theme';
 import { BottomBar, CommandBar, GroupedNav, SearchButton } from '@/components/staff-nav';
-import { Button, ErrorNote, Loading, Modal } from '../ui';
+import { Button, ErrorNote, LinkButton, Loading, Modal } from '../ui';
 import { SourceLink } from '../../components/source-link';
 
 export default function StaffLayout({ children }: { children: ReactNode }) {
@@ -110,6 +110,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
         </p>
         <div className="flex gap-2">
           <Button onClick={() => void signOut()}>Sign out</Button>
+          <LinkButton href="/delete-account">Delete my account</LinkButton>
         </div>
       </main>
     );
@@ -197,6 +198,9 @@ function Frame({
       <button type="button" onClick={onSignOut} className="text-muted underline hover:text-text">
         Sign out
       </button>
+      <Link href="/delete-account" className="block w-fit text-muted underline hover:text-text">
+        Delete my account
+      </Link>
       <p className="text-xs">
         <SourceLink />
       </p>
