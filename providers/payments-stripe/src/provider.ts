@@ -16,6 +16,7 @@ import {
   type InPersonState,
   type MethodKind,
   type MethodSetupOptions,
+  type Money,
   type PaymentEvent,
   type PaymentMethod,
   type PaymentProvider,
@@ -32,7 +33,8 @@ import { checkedKeys, CREDENTIAL_FIELDS, NOT_CONNECTED_MESSAGE, stripeMode, type
 import { mapDecline } from './declines.js';
 import { chargeFailure, isInvalidRequest, isStripeError, knownCustomer, stripeMessage, unlessMissing } from './errors.js';
 import { idempotencyKey, mayBeForgotten, sha256 } from './idempotency.js';
-import { BANK_DEBIT_SETUP_TYPES, idOf, money, toPaymentMethod } from './mapping.js';
+import { BANK_DEBIT_SETUP_TYPES, idOf, toPaymentMethod } from './mapping.js';
+import { CURRENCIES, fromStripe, toStripe } from './units.js';
 import { translateEvent } from './webhook.js';
 
 export interface StripePaymentProviderOptions {
@@ -47,16 +49,6 @@ export interface StripePaymentProviderOptions {
   /** Automatic retries of network failures and 5xx/409 answers. The SDK attaches idempotency keys. Default 2. */
   maxNetworkRetries?: number;
 }
-
-/**
- * Currencies Stripe accepts for card payments in most countries. This is a
- * fixed list, not a reading of the connected account: which of these a given
- * account can charge depends on its country and enabled payment methods.
- */
-const CURRENCIES = [
-  'USD', 'CAD', 'EUR', 'GBP', 'AUD', 'NZD', 'CHF', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'RON', 'BGN',
-  'JPY', 'SGD', 'HKD', 'MYR', 'THB', 'INR', 'AED', 'MXN', 'BRL', 'ZAR',
-] as const;
 
 function withQueryParam(url: string, name: string, value: string): string {
   let parsed: URL;
@@ -218,11 +210,13 @@ export class StripePaymentProvider implements PaymentProvider {
 
   async charge(account: ProviderAccountRef, input: ChargeInput): Promise<ChargeResult> {
     assertMoney(input.amount);
+    if (!CURRENCIES.includes(input.amount.currency)) {
+      return { status: 'failed', reason: 'amount_refused', retryable: false, message: `OpenJim cannot charge ${input.amount.currency} through Stripe` };
+    }
     const stripe = await this.clientFor(account.orgId);
 
     const params: Stripe.PaymentIntentCreateParams = {
-      amount: input.amount.amount,
-      currency: input.amount.currency.toLowerCase(),
+      ...toStripe(input.amount),
       customer: input.customer.providerCustomerId,
       payment_method: input.providerMethodId,
       confirm: true,
@@ -264,9 +258,9 @@ export class StripePaymentProvider implements PaymentProvider {
   private async chargeResult(stripe: Stripe, intent: Stripe.PaymentIntent): Promise<ChargeResult> {
     switch (intent.status) {
       case 'succeeded':
-        return { status: 'succeeded', providerPaymentId: intent.id, amount: money(intent.amount, intent.currency) };
+        return { status: 'succeeded', providerPaymentId: intent.id, amount: fromStripe(intent.amount, intent.currency) };
       case 'processing':
-        return { status: 'pending', providerPaymentId: intent.id, amount: money(intent.amount, intent.currency) };
+        return { status: 'pending', providerPaymentId: intent.id, amount: fromStripe(intent.amount, intent.currency) };
       case 'requires_payment_method': {
         const failed: ChargeResult = { status: 'failed', providerPaymentId: intent.id, ...mapDecline(intent.last_payment_error) };
         if (intent.last_payment_error?.message) failed.message = intent.last_payment_error.message;
@@ -327,7 +321,7 @@ export class StripePaymentProvider implements PaymentProvider {
         if (intent.currency.toUpperCase() !== input.amount.currency) {
           return { status: 'failed', message: `Currency mismatch: the payment was made in ${intent.currency.toUpperCase()}` };
         }
-        params.amount = input.amount.amount;
+        params.amount = toStripe(input.amount).amount;
       }
       const key = idempotencyKey(input.idempotencyKey);
       params.metadata = { openjim_key: key, ...(input.reason ? { openjim_reason: input.reason.slice(0, 500) } : {}) };
@@ -362,12 +356,13 @@ export class StripePaymentProvider implements PaymentProvider {
   }
 
   async createCheckout(account: ProviderAccountRef, input: CheckoutInput): Promise<CheckoutSession> {
-    assertMoney(input.amount);
+    this.assertCharges(input.amount);
     if (input.saveMethod && !input.customer) {
       throw new Error('Saving the payment method at checkout needs a customer to attach it to');
     }
     const stripe = await this.clientFor(account.orgId);
 
+    const { amount, currency } = toStripe(input.amount);
     const params: Stripe.Checkout.SessionCreateParams = {
       mode: 'payment',
       line_items: [
@@ -375,8 +370,8 @@ export class StripePaymentProvider implements PaymentProvider {
           quantity: 1,
           // An inline, one-off price. Nothing is added to the account's product catalog.
           price_data: {
-            currency: input.amount.currency.toLowerCase(),
-            unit_amount: input.amount.amount,
+            currency,
+            unit_amount: amount,
             product_data: { name: 'Payment' },
           },
         },
@@ -428,13 +423,12 @@ export class StripePaymentProvider implements PaymentProvider {
   }
 
   async beginInPersonPayment(account: ProviderAccountRef, input: InPersonInput): Promise<InPersonSession> {
-    assertMoney(input.amount);
+    this.assertCharges(input.amount);
     if (input.kind !== 'reader') throw new UnsupportedCapabilityError(this.id, 'tap to pay');
     if (input.saveMethod) throw new UnsupportedCapabilityError(this.id, 'saving a card taken on a reader');
     const stripe = await this.clientFor(account.orgId);
     const params: Stripe.PaymentIntentCreateParams = {
-      amount: input.amount.amount,
-      currency: input.amount.currency.toLowerCase(),
+      ...toStripe(input.amount),
       // Canadian debit cards are a type of their own.
       allowed_payment_method_types: input.amount.currency === 'CAD' ? ['card_present', 'interac_present'] : ['card_present'],
     };
@@ -520,6 +514,12 @@ export class StripePaymentProvider implements PaymentProvider {
     return translateEvent(event);
   }
 
+  /** For what is not a charge and so has no failed outcome to answer with. */
+  private assertCharges(amount: Money): void {
+    assertMoney(amount);
+    if (!CURRENCIES.includes(amount.currency)) throw new UnsupportedCapabilityError(this.id, `payments in ${amount.currency}`);
+  }
+
   private async clientFor(orgId: string): Promise<Stripe> {
     const credentials = await this.resolveCredentials(orgId);
     const secretKey = credentials?.secretKey?.trim();
@@ -543,7 +543,7 @@ export class StripePaymentProvider implements PaymentProvider {
 }
 
 function refundResult(refund: Stripe.Refund): RefundResult {
-  const amount = money(refund.amount, refund.currency);
+  const amount = fromStripe(refund.amount, refund.currency);
   switch (refund.status) {
     case 'succeeded':
       return { status: 'succeeded', providerRefundId: refund.id, amount };

@@ -3,6 +3,7 @@ import {
   assertMoney,
   ReaderUnavailableError,
   UnknownCustomerError,
+  UnsupportedCapabilityError,
   WebhookVerificationError,
   type CardReader,
   type ChargeInput,
@@ -48,6 +49,9 @@ export const FAKE_METHODS = {
   insufficientFunds: 'pm_fake_insufficient_funds',
   expired: 'pm_fake_expired',
 } as const;
+
+/** Enough to try out a gym in most places; other currencies are refused, as real providers do. */
+const CURRENCIES: readonly string[] = ['USD', 'CAD', 'EUR', 'GBP', 'AUD', 'NZD', 'CHF', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'JPY', 'ISK'];
 
 const FAILURES: Record<string, { reason: DeclineReason; retryable: boolean }> = {
   [FAKE_METHODS.decline]: { reason: 'card_declined', retryable: false },
@@ -125,7 +129,7 @@ export class FakePaymentProvider implements PaymentProvider {
       savesMethodAtCheckout: true,
       disputes: false,
       payoutReporting: false,
-      currencies: ['USD', 'CAD', 'EUR', 'GBP', 'AUD'],
+      currencies: [...CURRENCIES],
       testMode: true,
     };
   }
@@ -170,6 +174,7 @@ export class FakePaymentProvider implements PaymentProvider {
   async charge(_account: ProviderAccountRef, input: ChargeInput): Promise<ChargeResult> {
     return this.once(`charge:${input.idempotencyKey}`, () => {
       assertMoney(input.amount);
+      if (!CURRENCIES.includes(input.amount.currency)) return { status: 'failed', reason: 'amount_refused', retryable: false } as const;
       if (!this.methodsOf(input.customer)?.has(input.providerMethodId)) {
         return { status: 'failed', reason: 'invalid_method', retryable: false } as const;
       }
@@ -230,10 +235,15 @@ export class FakePaymentProvider implements PaymentProvider {
 
   async createCheckout(_account: ProviderAccountRef, input: CheckoutInput): Promise<CheckoutSession> {
     return this.once(`checkout:${input.idempotencyKey}`, () => {
-      assertMoney(input.amount);
+      this.assertCharges(input.amount);
       const providerCheckoutId = `co_fake_${randomUUID()}`;
       return { providerCheckoutId, url: `https://fake-payments.invalid/checkout/${providerCheckoutId}` };
     });
+  }
+
+  private assertCharges(amount: Money): void {
+    assertMoney(amount);
+    if (!CURRENCIES.includes(amount.currency)) throw new UnsupportedCapabilityError(this.id, `payments in ${amount.currency}`);
   }
 
   async listReaders(account: ProviderAccountRef): Promise<CardReader[]> {
@@ -259,7 +269,7 @@ export class FakePaymentProvider implements PaymentProvider {
 
   async beginInPersonPayment(_account: ProviderAccountRef, input: InPersonInput): Promise<InPersonSession> {
     return this.once(`in-person:${input.idempotencyKey}`, () => {
-      assertMoney(input.amount);
+      this.assertCharges(input.amount);
       const providerPaymentId = `pay_fake_${randomUUID()}`;
       this.inPerson.set(providerPaymentId, { amount: input.amount });
       return { providerPaymentId, client: { provider: this.id, data: {} } };

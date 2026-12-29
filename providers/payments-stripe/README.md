@@ -154,10 +154,31 @@ before it is sent again: a charge among the customer's PaymentIntents, by the
 
 ### Money and currencies
 
-Stripe uses the same integer minor units as OpenJim; only the case of the
-currency code is converted. `capabilities().currencies` is a fixed list of
-widely supported currencies. It is not read from the account, so a gym may see
-a currency its account cannot actually charge.
+OpenJim's decimals per currency are fixed in `packages/contracts/src/money.ts`.
+Where Stripe counts in another unit, `src/units.ts` converts every amount sent
+and every amount read back, webhooks included.
+
+| Currency | OpenJim stores | Stripe is sent |
+| --- | --- | --- |
+| HUF | hundredths: 15,000 Ft is `1500000` | the same. Only payouts must be whole forints |
+| ISK, UGX | whole units: 5,000 is `5000` | times 100, always ending in 00: `500000` |
+| JPY | whole yen | the same |
+| the others listed | hundredths | the same |
+
+Source: Stripe's [Supported currencies](https://docs.stripe.com/currencies)
+(zero-decimal currencies, and special cases for HUF, ISK and UGX) and
+[Deprecation of fractional ISK charges and refunds](https://support.stripe.com/questions/deprecation-of-fractional-isk-charges-and-refunds),
+read through a search engine in December 2026, not on the pages themselves.
+
+`capabilities().currencies` is a fixed list of widely supported currencies. It
+is not read from the account, so a gym may see a currency its account cannot
+actually charge. A currency that is not listed is refused before anything is
+sent. IDR and the currencies with three decimals (BHD, JOD, KWD, OMR, TND) are
+left out because their unit at Stripe could not be confirmed. To add a currency,
+confirm its unit first, and add it to `STRIPE_UNITS` if it is not OpenJim's.
+
+A payment in ISK or UGX made before the conversion existed was charged at a
+hundredth of its price. Refund it in the Stripe Dashboard.
 
 ## Not supported yet
 
@@ -237,6 +258,8 @@ Refunding
 
 Checkout
 - [ ] `createCheckout` opens a payment page for the amount, in the right currency.
+- [ ] The Dashboard shows a charge of `1500000` HUF as 15,000.00 Ft, and one of
+      `5000` ISK as 5,000 kr.
 - [ ] With `saveMethod`, the method used is attached to the customer and can be
       charged off-session afterwards.
 - [ ] The resulting `payment_intent.succeeded` event carries the metadata.

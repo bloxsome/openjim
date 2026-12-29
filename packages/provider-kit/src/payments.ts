@@ -7,7 +7,12 @@
  * payload and OpenJim keeps opaque references.
  */
 
-/** Integer amount in the currency's minor unit (cents for USD). Never a float. */
+/**
+ * Integer amount in the currency's minor unit (cents for USD). Never a float.
+ * How many decimals a currency has is fixed in packages/contracts/src/money.ts.
+ * An adapter whose provider counts in another unit converts what it sends and
+ * everything it reads back, events included.
+ */
 export interface Money {
   amount: number;
   /** ISO 4217, upper case. */
@@ -29,7 +34,10 @@ export interface ProviderCapabilities {
   savesMethodAtCheckout: boolean;
   disputes: boolean;
   payoutReporting: boolean;
-  /** ISO 4217 codes this account can charge in. Empty while that is unknown because nothing is connected. */
+  /**
+   * ISO 4217 codes this account can charge in. Any other is refused: by `charge` with `amount_refused`, by what else takes an
+   * amount with UnsupportedCapabilityError. Empty while that is unknown because nothing is connected.
+   */
   currencies: string[];
   /** The connected account is for trying things out: it moves no real money. */
   testMode: boolean;

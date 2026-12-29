@@ -14,7 +14,11 @@ const CARD_BRANDS: Record<string, string> = {
   VISA: 'Visa',
 };
 
-/** Square counts in the currency's smallest unit and writes the code in upper case, as OpenJim does. */
+/**
+ * Square counts in the currency's smallest unit and writes the code in upper case, as OpenJim does: cents for USD, whole yen for
+ * JPY (https://developer.squareup.com/docs/build-basics/common-data-types/working-with-monetary-amounts). It takes payments in
+ * AUD, CAD, EUR, GBP, JPY and USD only, so no currency needs converting.
+ */
 export const toMoney = (money: SquareMoney): Money => ({ amount: Number(money.amount ?? 0), currency: money.currency ?? '' });
 
 /** Undefined for a card that can no longer be charged. */

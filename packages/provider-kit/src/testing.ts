@@ -135,6 +135,21 @@ export function describePaymentProviderContract(name: string, makeHarness: () =>
       if (result.status === 'failed') expect(typeof result.retryable).toBe('boolean');
     });
 
+    it('refuses a currency it does not list, and charges nothing', async () => {
+      const { h, customer } = await setup();
+      const providerMethodId = await h.attachSucceedingMethod(customer);
+      const amount = { amount: 5000, currency: 'XPF' };
+      expect((await h.provider.capabilities(h.account)).currencies).not.toContain(amount.currency);
+      const result = await h.provider.charge(h.account, { idempotencyKey: key(), customer, providerMethodId, amount, offSession: true });
+      expect(result).toMatchObject({ status: 'failed', reason: 'amount_refused', retryable: false });
+      const checkout = { idempotencyKey: key(), amount, saveMethod: false, successUrl: 'https://gym.example/ok', cancelUrl: 'https://gym.example/no' };
+      await expect(h.provider.createCheckout(h.account, checkout)).rejects.toBeInstanceOf(UnsupportedCapabilityError);
+      if (h.readers) {
+        const inPerson = { idempotencyKey: key(), kind: 'reader', amount, saveMethod: false } as const;
+        await expect(h.provider.beginInPersonPayment!(h.account, inPerson)).rejects.toBeInstanceOf(UnsupportedCapabilityError);
+      }
+    });
+
     it('reports a customer it does not know as a method that cannot be charged', async () => {
       const { h, customer } = await setup();
       const providerMethodId = await h.attachSucceedingMethod(customer);

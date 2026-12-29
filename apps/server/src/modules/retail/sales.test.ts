@@ -613,13 +613,16 @@ describe('a card reader', () => {
   });
 
   it('that is busy, offline or out of reach is reported at once, and nothing is sold', async () => {
-    const { buy, one, payment, left, reader, latest } = await atReader(FAKE_READERS.wait);
+    const { buy, one, payment, left, reader, latest, rows } = await atReader(FAKE_READERS.wait);
     const busy = await buy(one, payment);
     expect([busy.statusCode, message(busy)]).toEqual([409, 'The card reader is busy with another payment']);
     const down = await losingTheAnswerOf(h.fake, 'beginInPersonPayment', () => buy(one, payment), false);
     expect([down.statusCode, message(down)]).toEqual([502, expect.stringContaining('no card was asked for')]);
     const offline = await buy(one, { type: 'reader', readerId: await reader(FAKE_READERS.offline) });
     expect([offline.statusCode, message(offline)]).toEqual([409, 'The card reader is offline']);
+    await rows("update products set currency = 'XPF' where name = 'Water'", []);
+    const foreign = await buy(one, payment);
+    expect([foreign.statusCode, message(foreign)]).toEqual([409, expect.stringContaining('cannot take XPF on a card reader')]);
     expect(await latest()).toMatchObject({ status: 'void' });
     expect((await buy(one, { type: 'reader', readerId: randomUUID() })).statusCode).toBe(404);
     expect(await left()).toBe(9); // The first sale is still waiting.

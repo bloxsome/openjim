@@ -8,6 +8,7 @@ import { appointmentTypes, classTypes, orgs, planClassTypes, plans, taxRates } f
 import { emit } from '../events/outbox.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { toAppliedTax, type TaxRateRow } from './billing/invoices.js';
+import { assertCharges, findProvider } from './billing/provider.js';
 import { taxOn, totalOf } from './billing/tax.js';
 import { assertClassTypes } from './schedule.service.js';
 
@@ -91,7 +92,7 @@ async function assertTaxRate(tx: Tx, taxRateId: string): Promise<void> {
   if (!rate?.active) throw badRequest('Unknown or inactive tax rate');
 }
 
-const staffPlanRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, { db, auth }) => {
+const staffPlanRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, { db, auth, payments }) => {
   app.get(
     '/orgs/:orgId/plans',
     {
@@ -123,6 +124,11 @@ const staffPlanRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, { db, auth }
     async (req, reply) => {
       const ctx = await auth.orgContext(req, req.params.orgId, 'plan.manage');
       const body = req.body;
+      if (body.currency) {
+        const [org] = await db.withOrg(ctx.orgId, (tx) => tx.select({ provider: orgs.paymentProvider }).from(orgs));
+        const provider = org?.provider ? findProvider(payments, org.provider) : undefined;
+        if (provider) await assertCharges(provider, ctx.orgId, body.currency);
+      }
       const recurring = body.kind === 'recurring';
       const plan = await db.withOrg(ctx.orgId, async (tx) => {
         const [org] = await tx.select({ defaultCurrency: orgs.defaultCurrency }).from(orgs);
