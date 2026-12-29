@@ -96,3 +96,10 @@ describe('messaging helpers', () => {
     expect(() => registry.register(new FakeEmailProvider())).toThrow();
   });
 });
+
+it('a development server started again gives no receipt id a second time', async () => {
+  const input = { messageId: randomUUID(), token: 'FakePush[phone]', title: 'Hello', body: 'There', data: {}, urgent: false };
+  const [before, after] = [await new FakePushProvider().send([input]), await new FakePushProvider().send([input])];
+  expect(before[0]).toMatchObject({ status: 'accepted' });
+  expect(after[0]).not.toEqual(before[0]);
+});

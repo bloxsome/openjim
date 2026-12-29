@@ -3,18 +3,11 @@ import { usePathname, useRootNavigationState, useRouter } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { unwrap } from './api';
+import { answerOf, keepAnswer, type Answer } from './notificationAnswer';
 import { openHref, readLink } from './notificationLink';
 import { phone } from './phone';
 import type { Permission } from './phone.types';
 import { useSession } from './session';
-import { storage } from './storage';
-
-/**
- * What someone answered on this phone. It stays after they sign out, so that signing in again brings their notifications
- * back; others who sign in here are asked for themselves.
- */
-type Answer = 'on' | 'off' | 'later';
-const keyFor = (userId: string) => `openjim.notifications.${userId}`;
 
 interface NotificationsHere {
   /** Whether this phone, this app and the server can do it at all. */
@@ -54,14 +47,14 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     (change?: Answer, ask = false) => {
       const work = async () => {
         if (!phone || !userId || current.current !== userId) return;
-        if (change) await storage.set(keyFor(userId), change);
-        let answer = change ?? ((await storage.get(keyFor(userId))) as Answer | null);
+        if (change) await keepAnswer(userId, change);
+        let answer = change ?? (await answerOf(userId));
         let permission = await phone.permission();
         if (ask && permission === 'ask') permission = await phone.ask();
         if (ask && permission !== 'granted') {
           // They said no to the phone's question. The app does not come back to it by itself.
           answer = 'later';
-          await storage.set(keyFor(userId), answer);
+          await keepAnswer(userId, answer);
         }
         const device = await unwrap(api.GET('/v1/me/device'));
         if (device.service !== phone.service) return setState(undefined);
@@ -78,7 +71,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         if (current.current === userId) setState({ userId, permission, on: registered, answer });
       };
       const done = queue.current.then(work);
-      queue.current = done.catch(() => undefined);
+      queue.current = done.catch(() => {});
       return done;
     },
     [api, userId],
@@ -90,11 +83,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     if (!userId) {
       setState(undefined);
       const { silence } = phone;
-      queue.current = queue.current.then(silence).catch(() => undefined);
+      queue.current = queue.current.then(silence).catch(() => {});
       return;
     }
     // Failing in the background is not worth a word: it is tried again whenever the app is opened.
-    const again = () => void sync().catch(() => undefined);
+    const again = () => void sync().catch(() => {});
     again();
     const stopTokens = phone.onTokenChange(again);
     const opened = AppState.addEventListener('change', (now) => now === 'active' && again());

@@ -1,9 +1,11 @@
 import { createApiClient, type ApiClient } from '@openjim/api-client';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 import { unwrap, type Gym, type Me, type SessionResponse, type StaffGym } from './api';
 import { forgetFamily } from './family';
 import type { Mode } from './mode';
 import { abandonHostedSetup } from './hostedSetup';
+import { forgetAnswer } from './notificationAnswer';
 import { STAFF_LOCATION_KEY } from './staff';
 import { storage } from './storage';
 
@@ -12,6 +14,8 @@ const GYM_KEY = 'openjim.gym';
 const STAFF_GYM_KEY = 'openjim.staffGym';
 const MODE_KEY = 'openjim.mode';
 const ME_KEY = 'openjim.me';
+/** The session of someone who signed out while the server could not be reached. */
+const ENDING_KEY = 'openjim.ending';
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
 
 /**
@@ -33,6 +37,16 @@ async function remembered(): Promise<Me | null> {
 async function forget(memberOf: Gym[]): Promise<void> {
   const gyms = new Set([...memberOf, ...((await remembered())?.memberOf ?? [])].map((g) => g.orgId));
   await Promise.all([...[TOKEN_KEY, ME_KEY].map((key) => storage.remove(key).catch(() => {})), ...[...gyms].map(forgetFamily)]);
+}
+
+/** Ends a session on the server, and with it its notifications. Says whether it is over. */
+async function endOnServer(token: string): Promise<boolean> {
+  const { response } = await createApiClient({ baseUrl: API_URL, getToken: () => token }).POST('/v1/auth/logout').catch(() => ({ response: undefined }));
+  return response !== undefined && (response.ok || response.status === 401);
+}
+async function endLeftOver(): Promise<void> {
+  const token = await storage.get(ENDING_KEY).catch(() => null);
+  if (token && (await endOnServer(token))) await storage.remove(ENDING_KEY).catch(() => {});
 }
 
 export interface JoinInput {
@@ -142,6 +156,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     })();
   }, [api, know]);
 
+  useEffect(() => {
+    void endLeftOver();
+    const opened = AppState.addEventListener('change', (state) => state === 'active' && void endLeftOver());
+    return () => opened.remove();
+  }, []);
+
   const selectMode = useCallback(async (chosen: Mode) => {
     setMode(chosen);
     await storage.set(MODE_KEY, chosen).catch(() => {});
@@ -150,6 +170,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const accept = useCallback(async (session: SessionResponse, preferOrgId?: string) => {
     token.current = session.token;
     await storage.set(TOKEN_KEY, session.token);
+    void endLeftOver();
     if (preferOrgId) {
       setGymId(preferOrgId);
       await storage.set(GYM_KEY, preferOrgId);
@@ -182,16 +203,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
-    // The local session ends even if the server cannot be reached; the token then simply expires there.
-    await api.POST('/v1/auth/logout').catch(() => {});
+    // The local session ends even if the server cannot be reached. It is then ended there at the next chance.
+    const ending = token.current;
+    if (ending && !(await endOnServer(ending))) await storage.set(ENDING_KEY, ending).catch(() => {});
     await end();
-  }, [api, end]);
+  }, [end]);
 
+  const userId = me?.user.id;
   const deleteAccount = useCallback(
     async (password: string, onDone: () => void) => {
       await unwrap(api.POST('/v1/me/deletion', { body: { password } }));
       onDone();
       await end();
+      if (userId) await forgetAnswer(userId);
       // Signing out leaves these for whoever signs in again.
       setGymId(null);
       setStaffGymId(null);
@@ -199,7 +223,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       await Promise.all([GYM_KEY, STAFF_GYM_KEY, MODE_KEY, STAFF_LOCATION_KEY].map((key) => storage.remove(key).catch(() => {})));
       await abandonHostedSetup(false);
     },
-    [api, end],
+    [api, end, userId],
   );
 
   const refreshMe = useCallback(async () => {

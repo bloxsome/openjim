@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { PushInput, PushProvider, PushReceipt, PushRejection, PushResult } from './push.js';
 
 const GONE: PushRejection = { status: 'rejected', reason: 'device_gone', retryable: false, message: 'The app is no longer on this phone' };
@@ -19,7 +20,6 @@ export class FakePushProvider implements PushProvider {
   readonly channel = 'push';
   readonly sent: Array<{ input: PushInput; receiptId: string; at: Date }> = [];
   private readonly byReceipt = new Map<string, string>();
-  private counter = 0;
 
   constructor(
     /** Oldest notifications are dropped past this, so a development server does not grow forever. */
@@ -38,7 +38,7 @@ export class FakePushProvider implements PushProvider {
       if (outcome === 'gone' || !this.isToken(input.token)) return GONE;
       if (outcome === 'busy') return BUSY;
       if (outcome === 'lost') return { status: 'unknown', message: 'Connection lost before the provider answered' };
-      const receiptId = `receipt_${++this.counter}`;
+      const receiptId = `receipt_fake_${randomUUID()}`;
       this.byReceipt.set(receiptId, input.token);
       this.sent.push({ input, receiptId, at: new Date() });
       while (this.sent.length > this.keep) this.byReceipt.delete(this.sent.shift()!.receiptId);

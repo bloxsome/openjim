@@ -19,6 +19,7 @@ import { useGymMessages } from '@/lib/useGymMessages';
 import { useQuery } from '@/lib/useQuery';
 
 export default function ProfileScreen() {
+  const router = useRouter();
   const styles = useStyles();
   const { api, me, selectGym, signOut, refreshMe } = useSession();
   const { orgId, gym, child, family } = useGym();

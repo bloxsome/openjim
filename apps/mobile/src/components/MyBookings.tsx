@@ -4,6 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 import { myStateLabel } from '@/components/ClassState';
 import { Badge, Button, Card, Empty, ErrorNotice, Loading, Notice, Screen, SectionTitle, useTextStyles } from '@/components/ui';
 import { AppointmentCard } from '@/components/AppointmentCard';
+import { NotificationOffer } from '@/components/NotificationOffer';
 import { unwrap, type MyAppointment, type MyReservation } from '@/lib/api';
 import { canCheckIn as mayCheckIn, needsGymCode, type CheckinTarget } from '@/lib/checkin';
 import { classActions } from '@/lib/classActions';
@@ -107,6 +108,12 @@ export function MyBookings({ onBrowse }: { onBrowse: () => void }) {
       <ErrorNotice error={query.error} />
       {done && !error ? <Notice tone="success">{done}</Notice> : null}
       <ErrorNotice error={error} />
+
+      {upcoming.length > 0 ? (
+        <NotificationOffer title="Do not miss a change">
+          Your phone can remind you the day before, and tell you at once when something is moved or canceled or a place opens up.
+        </NotificationOffer>
+      ) : null}
 
       <SectionTitle>Upcoming</SectionTitle>
       {upcoming.length === 0 ? (

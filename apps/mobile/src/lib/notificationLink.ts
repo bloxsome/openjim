@@ -9,6 +9,9 @@ export function readLink(data: unknown): PushLink | undefined {
 /** The address that checks a link and then opens its screen. It goes through sign-in like any other. */
 export const openHref = (link: PushLink) => ({ pathname: '/open', params: link }) satisfies Href;
 
+/** The view of the schedule tab with what someone has booked. */
+const BOOKINGS = '/schedule?view=bookings';
+
 /** The tab a checked link leads to, and the screen on top of it if it is about one thing. */
 export function placeOf(link: PushLink): { tab: Href; screen?: Href } {
   if (link.as === 'staff') {
@@ -25,11 +28,11 @@ export function placeOf(link: PushLink): { tab: Href; screen?: Href } {
   }
   switch (link.to) {
     case 'bookings':
-      return { tab: '/bookings' };
+      return { tab: BOOKINGS };
     case 'membership':
       return { tab: '/membership' };
     case 'class':
-      return { tab: '/bookings', screen: `/class/${link.id!}` };
+      return { tab: BOOKINGS, screen: `/class/${link.id!}` };
     case 'document':
       return { tab: '/profile', screen: `/document/${link.id!}` };
     case 'messages':
