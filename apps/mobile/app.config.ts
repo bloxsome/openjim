@@ -9,7 +9,7 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  *   OPENJIM_APP_ID        bundle id / Android package    (default "org.openjim.app")
  *   OPENJIM_APP_SCHEME    scheme of links to the app     (default "openjim", see .env.example)
  *   OPENJIM_APP_VERSION   version shown in the stores    (default "0.0.0")
- *   OPENJIM_BRAND_COLOR   primary color, hex             (default from @openjim/ui)
+ *   OPENJIM_BRAND_COLOR   primary color, hex             (default: what each gym sets in Settings)
  *   EXPO_PUBLIC_API_URL   the gym's OpenJim server       (default http://localhost:4000)
  */
 export default ({ config }: ConfigContext): ExpoConfig => {

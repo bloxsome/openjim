@@ -6,7 +6,7 @@ import { toApiError, unwrap, type ApiError, type Location, type StaffGym } from 
 import { useSession } from '@/lib/session';
 import { StaffContext } from '@/lib/staff';
 import { storage } from '@/lib/storage';
-import { useStackOptions } from '@/lib/theme';
+import { BrandProvider, useStackOptions } from '@/lib/theme';
 import { useWasSignedIn } from '@/lib/useWasSignedIn';
 
 const LOCATION_KEY = 'openjim.staffLocation';
@@ -19,7 +19,11 @@ export default function StaffLayout() {
   if (me === null) return <SignInFirst signedOut={signedOut} />;
   if (!staffGym) return <Redirect href="/" />;
   // Keyed by gym so switching gyms starts from a clean slate.
-  return <StaffArea key={staffGym.org.id} gym={staffGym} userId={me.user.id} />;
+  return (
+    <BrandProvider key={staffGym.org.id} brand={staffGym.org.brandColor}>
+      <StaffArea gym={staffGym} userId={me.user.id} />
+    </BrandProvider>
+  );
 }
 
 function StaffArea({ gym, userId }: { gym: StaffGym; userId: string }) {

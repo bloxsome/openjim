@@ -287,7 +287,7 @@ One Expo app with three modes selected by role and device setting:
 - **Staff:** rosters, single and bulk check-in, notes, sales, appointments.
 - **Kiosk:** built as a web page (`/kiosk`) on a paired device instead, so that any tablet works without an app store. Waivers, purchases and an offline queue are not built.
 
-Branding (name, icon, colors, link scheme, version, server URL) is build-time configuration, so a gym's branded app is the same code with a different config file. On the web a gym sets its color in Settings, and every page of a known gym uses it. Push goes through a push adapter.
+Branding (name, icon, colors, link scheme, version, server URL) is build-time configuration, so a gym's branded app is the same code with a different config file. A gym also sets its color in Settings. Every web page of a known gym uses it, and so does the mobile app for the gym it shows, unless its build has a color of its own. Push goes through a push adapter.
 
 ## 8. Provider adapters beyond payments
 

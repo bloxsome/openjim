@@ -12,7 +12,7 @@ import { useCheckinCredential } from '@/lib/checkinCredential';
 import { useFamilyAtGym, type FamilyAtGym } from '@/lib/family';
 import { GymContext } from '@/lib/gym';
 import { useSession } from '@/lib/session';
-import { makeStyles, useStackOptions } from '@/lib/theme';
+import { BrandProvider, makeStyles, useStackOptions } from '@/lib/theme';
 import { useWasSignedIn } from '@/lib/useWasSignedIn';
 
 const forWhom = () => <ForWhom />;
@@ -25,7 +25,11 @@ export default function AppLayout() {
   if (me === null) return <SignInFirst signedOut={signedOut} />;
   if (!gym) return <Redirect href="/" />;
   // Keyed by gym so switching gyms starts from a clean slate.
-  return <GymArea key={gym.orgId} gym={gym} />;
+  return (
+    <BrandProvider key={gym.orgId} brand={gym.brandColor}>
+      <GymArea gym={gym} />
+    </BrandProvider>
+  );
 }
 
 function GymArea({ gym }: { gym: Gym }) {

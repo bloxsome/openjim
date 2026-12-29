@@ -6,15 +6,24 @@ import { ApiError, unwrap, type PublicOrg } from '@/lib/api';
 import { gymCodeFrom } from '@/lib/gymCode';
 import { screenIn } from '@/lib/returnTo';
 import { useSession } from '@/lib/session';
-import { makeStyles } from '@/lib/theme';
+import { BrandProvider, makeStyles } from '@/lib/theme';
 import { useAction } from '@/lib/useAction';
 
+/** In the color of the gym to join, from when it is found. */
 export default function JoinScreen() {
+  const [org, setOrg] = useState<PublicOrg>();
+  return (
+    <BrandProvider brand={org?.brandColor}>
+      <JoinForm org={org} setOrg={setOrg} />
+    </BrandProvider>
+  );
+}
+
+function JoinForm({ org, setOrg }: { org: PublicOrg | undefined; setOrg: (org: PublicOrg | undefined) => void }) {
   const styles = useStyles();
   const { me, api, join } = useSession();
   const { next } = useLocalSearchParams<{ next?: string }>();
   const [code, setCode] = useState('');
-  const [org, setOrg] = useState<PublicOrg>();
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
