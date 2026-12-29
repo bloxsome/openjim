@@ -17,9 +17,21 @@
       "types": "./dist/messages.d.ts",
       "default": "./dist/messages.js"
     },
+    "./money": {
+      "types": "./dist/money.d.ts",
+      "default": "./dist/money.js"
+    },
+    "./plans": {
+      "types": "./dist/plans.d.ts",
+      "default": "./dist/plans.js"
+    },
     "./reports": {
       "types": "./dist/reports.d.ts",
       "default": "./dist/reports.js"
+    },
+    "./zones": {
+      "types": "./dist/zones.d.ts",
+      "default": "./dist/zones.js"
     }
   },
   "scripts": {

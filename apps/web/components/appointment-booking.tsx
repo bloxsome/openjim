@@ -1,10 +1,10 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { bookingKey } from '@openjim/api-client';
+import { useState } from 'react';
 import { api, failure, type AppointmentSlot, type AppointmentType, type Body, type Coach, type Location, type Person } from '@/lib/api';
-import { BookingRequest } from '@/lib/booking-request';
 import { addDays, formatMoney, formatTime, fullName, timeKey, zonedToInstant } from '@/lib/format';
-import { useDebounced, useLoad } from '@/lib/hooks';
+import { useDebounced, useLoad, useRequestId } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { Button, ErrorNote, Field, Form, Loading, Modal, Select } from '@/app/ui';
 import { PlaceFields, useOverride } from './appointment-place';
@@ -179,7 +179,7 @@ export function BookDialog({
   const charge = can('billing.manage');
   const payable = charge ? person?.id : undefined;
   const { choices: methods } = useMethodChoices(payable, useFamily(payable).data);
-  const request = useRef(new BookingRequest());
+  const request = useRequestId();
   const override = useOverride();
   const [repetition, setRepetition] = useState(ONCE);
   const [dates, setDates] = useState<Found[]>();
@@ -205,12 +205,12 @@ export function BookDialog({
           zone={location.timezone}
           look={(chosen) => look({ dates: chosen.map(({ date, time }) => ({ date, time })) })}
           send={async (chosen, withoutWaiver) => {
-            const requestId = request.current.idFor({ ...series, startsAt: chosen.map((d) => `${d.date} ${d.time}`).join() });
+            const requestId = request.idFor(bookingKey({ ...series, startsAt: chosen.map((d) => `${d.date} ${d.time}`).join() }));
             const result = await api.POST('/v1/orgs/{orgId}/appointment-series', {
               params: { path: { orgId } },
               body: { ...series, requestId, everyWeeks: repetition.everyWeeks, dates: chosen, override: withoutWaiver },
             });
-            request.current.answered(result.response.status);
+            request.settle(result);
             if (!result.data) return result;
             onDone();
           }}
@@ -243,12 +243,12 @@ export function BookDialog({
             params: { path: { orgId } },
             body: {
               ...booking,
-              requestId: request.current.idFor(booking),
+              requestId: request.idFor(bookingKey(booking)),
               payment: paidWith,
               override: override.chosen(form),
             },
           });
-          request.current.answered(result.response.status);
+          request.settle(result);
           if (result.data) return onDone();
           override.note(result.error);
           return failure(result, 'Could not book the appointment');

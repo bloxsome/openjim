@@ -7,7 +7,7 @@ import { orgs } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
 import { badRequest, notFound } from '../../lib/errors.js';
 import { toOrg } from '../mappers.js';
-import { findProvider, webhookUrl } from './provider.js';
+import { assertCharges, findProvider, webhookUrl } from './provider.js';
 
 const OrgParams = z.object({ orgId: z.uuid() });
 const errors = { 403: api.ErrorResponse, 404: api.ErrorResponse };
@@ -36,6 +36,8 @@ export const providerRoutes =
         if (adapter) {
           const [org] = await db.withOrg(ctx.orgId, (tx) => tx.select({ currency: orgs.defaultCurrency }).from(orgs));
           await credentials.connect(ctx.orgId, adapter, req.body.credentials, org);
+          // Asked once connected: some accounts take only the currency of the place they are for.
+          await assertCharges(adapter, ctx.orgId, org!.currency);
         }
         const org = await db.withOrg(ctx.orgId, async (tx) => {
           const [updated] = await tx.update(orgs).set({ paymentProvider: provider }).where(eq(orgs.id, ctx.orgId)).returning();

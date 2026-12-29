@@ -1,7 +1,8 @@
 import type Stripe from 'stripe';
 import type { PaymentEvent } from '@openjim/provider-kit';
 import { mapDecline } from './declines.js';
-import { idOf, money, toPaymentMethod } from './mapping.js';
+import { idOf, toPaymentMethod } from './mapping.js';
+import { fromStripe } from './units.js';
 
 export function translateEvent(event: Stripe.Event): PaymentEvent[] {
   switch (event.type) {
@@ -11,7 +12,7 @@ export function translateEvent(event: Stripe.Event): PaymentEvent[] {
         {
           type: 'payment.succeeded',
           providerPaymentId: intent.id,
-          amount: money(intent.amount_received || intent.amount, intent.currency),
+          amount: fromStripe(intent.amount_received || intent.amount, intent.currency),
           metadata: { ...intent.metadata },
         },
       ];
@@ -32,13 +33,13 @@ export function translateEvent(event: Stripe.Event): PaymentEvent[] {
       // PaymentIntent was not made through OpenJim.
       const status = refund.status === 'succeeded' ? 'succeeded' : refund.status === 'failed' || refund.status === 'canceled' ? 'failed' : undefined;
       if (!providerPaymentId || !status) return [];
-      return [{ type: 'refund.updated', providerRefundId: refund.id, providerPaymentId, status, amount: money(refund.amount, refund.currency) }];
+      return [{ type: 'refund.updated', providerRefundId: refund.id, providerPaymentId, status, amount: fromStripe(refund.amount, refund.currency) }];
     }
     case 'charge.dispute.created': {
       const dispute = event.data.object;
       const providerPaymentId = idOf(dispute.payment_intent);
       if (!providerPaymentId) return [];
-      const opened: PaymentEvent = { type: 'dispute.opened', providerDisputeId: dispute.id, providerPaymentId, amount: money(dispute.amount, dispute.currency) };
+      const opened: PaymentEvent = { type: 'dispute.opened', providerDisputeId: dispute.id, providerPaymentId, amount: fromStripe(dispute.amount, dispute.currency) };
       // Stripe sends 0 when the bank does not accept a response.
       const dueBy = dispute.evidence_details?.due_by;
       if (dueBy) opened.respondBy = new Date(dueBy * 1000).toISOString();

@@ -1,18 +1,12 @@
+import { formatMoney } from '@openjim/contracts';
+
 /** Amounts, dates and times as people read them in messages, in US English. */
 
 // Newer ICU data puts non-breaking and narrow spaces in "6:00 PM" and "CHF 50.00"; one of those makes a text message cost double.
 const plainSpaces = (text: string): string => text.replace(/[\u00a0\u202f]/g, ' ');
 
 /** Minor units to an amount such as "$49.00" or "¥4,900". */
-export function formatAmount(minor: number, currency: string): string {
-  try {
-    const format = new Intl.NumberFormat('en-US', { style: 'currency', currency });
-    return plainSpaces(format.format(minor / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2)));
-  } catch {
-    // Any three characters are accepted as a currency when a plan is created.
-    return `${(minor / 100).toFixed(2)} ${currency}`;
-  }
-}
+export const formatAmount = (minor: number, currency: string): string => plainSpaces(formatMoney(minor, currency, 'en-US'));
 
 /** "Tuesday, March 4" on the calendar in `zone`. */
 export const formatDay = (instant: Date, zone: string): string =>

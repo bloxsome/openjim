@@ -1,32 +1,20 @@
+import { formatMoney } from '@openjim/contracts/money';
+import { creditWords, planLimits, taxLabel } from '@openjim/contracts/plans';
+import { knownZone, zoneName, zoneNote } from '@openjim/contracts/zones';
 import type { ClassSession, PaymentMethod, Plan } from './api';
 
-/** Formats an amount held in the currency's minor unit (cents for USD, whole yen for JPY). */
-export function money(minor: number, currency: string): string {
-  try {
-    const format = new Intl.NumberFormat(undefined, { style: 'currency', currency });
-    const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
-    return format.format(minor / 10 ** digits);
-  } catch {
-    return `${(minor / 100).toFixed(2)} ${currency}`;
-  }
-}
+export { planLimits, taxLabel, zoneName, zoneNote };
+
+/** An amount held in the currency's minor unit, as the phone writes it. */
+export const money = (minor: number, currency: string): string => formatMoney(minor, currency);
 
 type Times = Pick<ClassSession, 'startsAt' | 'endsAt'>;
 
 // People read the clock and calendar of the gym, wherever their phone is: the zone of a class's or appointment's location, or the
-// gym's own for everything else.
+// gym's own for everything else. What an older app remembers of a gym has no zone: the phone's then.
 
-/** The zone, or UTC on a device without its data, which `zoneName` then says. What an older app remembers of a gym has no zone: the phone's then. */
-const known = (timeZone: string | undefined) => {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone });
-    return timeZone;
-  } catch {
-    return 'UTC';
-  }
-};
 const zoned = (options: Intl.DateTimeFormatOptions) => (iso: string | Date, timeZone: string | undefined) =>
-  new Intl.DateTimeFormat(undefined, { ...options, timeZone: known(timeZone) }).format(new Date(iso));
+  new Intl.DateTimeFormat(undefined, { ...options, timeZone: knownZone(timeZone) }).format(new Date(iso));
 
 /** "6:30 PM" */
 export const timeIn = zoned({ hour: 'numeric', minute: '2-digit' });
@@ -37,15 +25,9 @@ const dayAndTime = zoned({ weekday: 'short', month: 'short', day: 'numeric', hou
 
 const part = (at: Date, options: Intl.DateTimeFormatOptions, type: Intl.DateTimeFormatPartTypes) =>
   new Intl.DateTimeFormat('en-US', options).formatToParts(at).find((p) => p.type === type)?.value ?? '';
-/** What the zone's clocks are called at that time, such as EST or GMT+1. */
-export const zoneName = (iso: string | Date, timeZone: string) => part(new Date(iso), { timeZone: known(timeZone), timeZoneName: 'short' }, 'timeZoneName');
-/** " EST", to put after a time, when the phone's own clock or calendar shows another; otherwise nothing. */
-export const zoneNote = (iso: string | Date, timeZone: string) =>
-  dayAndTime(iso, timeZone) === dayAndTime(iso, undefined) ? '' : ` ${zoneName(iso, timeZone)}`;
-
 /** The calendar date (YYYY-MM-DD) in a zone. */
 export function dayIn(at: string | Date | number, timeZone: string): string {
-  const options = { timeZone: known(timeZone), year: 'numeric', month: '2-digit', day: '2-digit' } as const;
+  const options = { timeZone: knownZone(timeZone), year: 'numeric', month: '2-digit', day: '2-digit' } as const;
   return (['year', 'month', 'day'] as const).map((type) => part(new Date(at), options, type)).join('-');
 }
 
@@ -93,25 +75,13 @@ export const withCoaches = (session: { coaches: Array<{ name: string }> }): stri
   session.coaches.length ? `With ${session.coaches.map((c) => c.name).join(' and ')}` : null;
 
 export function planCredits(plan: Plan): string {
-  const [one, many] = !plan.appointmentTypes?.length ? ['class', 'classes'] : plan.classTypes?.length === 0 ? ['session', 'sessions'] : ['visit', 'visits'];
+  const [one, many] = creditWords(plan);
   const classes = (n: number) => `${n} ${n === 1 ? one : many}`;
   if (plan.classCredits === null) return `Unlimited ${many}`;
   if (plan.kind === 'recurring') return `${classes(plan.classCredits)} per ${plan.intervalCount && plan.intervalCount > 1 ? 'period' : (plan.intervalUnit ?? 'period')}`;
   const expiry = plan.expiresAfterDays ? `, use within ${plan.expiresAfterDays} days` : '';
   return `${classes(plan.classCredits)}${expiry}`;
 }
-
-/** What a plan admits to, or null for one that admits to every class and open gym. */
-export function planLimits(plan: Plan): string | null {
-  const appointments = plan.appointmentTypes.map((t) => t.name);
-  if (!plan.classTypes) {
-    const all = ['All classes', ...appointments].join(', ');
-    return plan.openGym ? (appointments.length ? `${all} and open gym` : null) : `${all}, no open gym`;
-  }
-  return `Only ${[...plan.classTypes.map((t) => t.name), ...appointments].join(', ')}${plan.openGym ? ' and open gym' : ''}`;
-}
-
-export const taxLabel = (tax: { name: string; percentage: number }): string => `${tax.name} (${tax.percentage}%)`;
 
 /** "Includes $13.31 Sales tax (8.875%)", or null when the plan is not taxed. */
 export const planTax = (plan: Plan): string | null => (plan.tax ? `Includes ${money(plan.taxAmount, plan.currency)} ${taxLabel(plan.tax)}` : null);

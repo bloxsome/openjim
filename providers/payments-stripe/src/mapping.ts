@@ -1,5 +1,5 @@
 import type Stripe from 'stripe';
-import type { Money, PaymentMethod } from '@openjim/provider-kit';
+import type { PaymentMethod } from '@openjim/provider-kit';
 
 /**
  * Bank-debit payment method types the adapter can list and charge.
@@ -34,10 +34,6 @@ const CARD_BRANDS: Record<string, string> = {
   unionpay: 'UnionPay',
   visa: 'Visa',
 };
-
-export function money(amount: number, currency: string): Money {
-  return { amount, currency: currency.toUpperCase() };
-}
 
 export function idOf(value: string | { id: string } | null | undefined): string | undefined {
   if (!value) return undefined;

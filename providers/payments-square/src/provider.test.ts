@@ -224,7 +224,7 @@ describe('charging', () => {
     const before = world.fake.requests.length;
     expect(await world.charge({ amount: { amount: 100, currency: 'CAD' } })).toEqual({
       status: 'failed',
-      reason: 'unknown',
+      reason: 'amount_refused',
       retryable: false,
       message: 'This Square location only takes payments in USD',
     });
