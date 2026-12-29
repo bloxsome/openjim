@@ -167,7 +167,7 @@ Because webhooks and automations read the same events, anything the product can 
 
 ### 5.5 Money and time
 
-- Amounts are integers in minor units with an ISO currency code. No floating point.
+- Amounts are integers in minor units with an ISO currency code. No floating point. How many decimals a currency has is one fixed table, `packages/contracts/src/money.ts`, never `Intl`, whose answer changes between versions. An adapter converts where its provider counts differently, and a currency the connected provider does not list is refused when it is connected, when a plan is made and when it would be charged.
 - Every billing mutation carries an idempotency key.
 - The ledger is append-only; corrections are new entries.
 - Times are stored in UTC; each location has a time zone, and schedules are defined in local time.

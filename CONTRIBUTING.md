@@ -21,8 +21,8 @@ The database user must be allowed to create databases, because every test file g
 | `apps/server` | Fastify API and background worker (one image, `ROLE=api`, `worker` or `all`) |
 | `apps/web` | Next.js web app |
 | `apps/mobile` | Expo (React Native) app for iOS and Android |
-| `packages/contracts` | Permission catalogue, domain event catalogue, API schemas (Zod) |
-| `packages/api-client` | Typed client generated from the server's OpenAPI document |
+| `packages/contracts` | Permission catalogue, domain event catalogue, API schemas (Zod), currencies, and words both apps use for plans, tax and time zones |
+| `packages/api-client` | Typed client generated from the server's OpenAPI document, and the rule for request ids both apps follow |
 | `packages/provider-kit` | Payment, outside till, email and SMS provider interfaces, fake providers, and the contract tests every adapter must pass |
 | `packages/checkin-code` | The members' rotating check-in code (made and verified by the same code), and drawing and reading QR codes |
 | `packages/training` | Workout rules shared by the server and both apps: units, scoring and ranking, rep maxes, chart data |
@@ -62,7 +62,7 @@ The browser tests need Chromium once: `pnpm --filter @openjim/e2e exec playwrigh
 - Subscribers and jobs must survive running twice, late, and at the same time. One gym or person that fails must not hold up the others.
 - A request that creates money, bookings or messages carries a `requestId` made by the client, and sending it again changes nothing.
 - Locks are taken in one order: a family before its people, and people before their memberships; a recurring class before its dates, and a class before its coaches and the memberships of the people in it. Several memberships are locked in the order of their ids, and several classes by when they start.
-- Money is an integer in the currency's minor unit.
+- Money is an integer in the currency's minor unit, whose decimals are those of `currencyDigits` in `packages/contracts/src/money.ts`; do not ask `Intl`.
 - Times are `timestamptz`. People see them in the location's time zone, also on the days clocks change.
 
 **Access**
