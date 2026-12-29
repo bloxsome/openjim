@@ -1,6 +1,6 @@
 # OpenJim architecture and tech stack (proposal)
 
-Status: phases 0 to 2 are built, except tap to pay. So are workouts, records, leaderboards and the TV display of phase 3, leads, email, SMS and automations of phase 4, and reporting of phase 5; see the [README](../README.md#what-is-built). The rest is still a proposal. Of the stack below, these are not in use yet: server-sent events (screens ask again on a timer), object storage, full-text search, OpenTelemetry, shadcn/ui and TanStack Query, passkeys and OIDC. Nor are outbound webhooks and API keys, signed documents as PDF files, an audit log, and export of personal data.
+Status: phases 0 to 2 are built, except tap to pay. So are workouts, records, leaderboards and the TV display of phase 3, leads, the inbox, email, SMS, notifications in the app and automations of phase 4, and reporting of phase 5; see the [README](../README.md#what-is-built). The rest is still a proposal. Of the stack below, these are not in use yet: server-sent events (screens ask again on a timer), object storage, full-text search, OpenTelemetry, shadcn/ui and TanStack Query, passkeys and OIDC. Nor are outbound webhooks and API keys, signed documents as PDF files, an audit log, and export of personal data.
 
 The feature scope comes from [competitor-feature-profile.md](competitor-feature-profile.md). This document decides how to build it.
 
@@ -92,7 +92,7 @@ packages/
   ui/            Design tokens shared by web and mobile
   provider-kit/  Adapter interfaces, contract tests, fake providers
 providers/
-  payments-stripe/  payments-square/  email-resend/  sms-twilio/
+  payments-stripe/  payments-square/  email-resend/  sms-twilio/  push-expo/
 ```
 
 ## 4. Domain modules
@@ -123,7 +123,7 @@ The table divides the domain, not the folders: some modules are single files.
 | training | Workouts, components, results, records, leaderboards | Habits |
 | progression | | Belts, ranks, criteria, promotions |
 | crm | Pipeline, lead sources, follow-up dates | Tasks |
-| messaging | Email, SMS, broadcasts | Inbox, push, in-app chat |
+| messaging | Email, SMS, broadcasts, inbox, notifications in the app | |
 | automation | Triggers, conditions, actions, run history | |
 | access | | Door-access rules and sync |
 | reporting | Reports, dashboards, exports | |
@@ -157,6 +157,19 @@ One mechanism serves three features.
 3. The event catalogue in `packages/contracts` is versioned and published with the API docs.
 
 Because webhooks and automations read the same events, anything the product can react to internally is also available to third parties.
+
+#### The inbox
+
+A gym has one conversation with each person, and one with each number that nobody is known by. `messages` stays the queue and log of what is sent; `conversation_messages` holds what people wrote, in either direction, and points to the queue for delivery. What OpenJim sends on its own is read from the log when a conversation is shown and does not change its order.
+
+- **Whose text it is.** An answer goes where staff last wrote to that number, within 30 days, so that a guardian's answer about a child lands with the child. Otherwise a number belongs to whom staff linked it to, or to the only person who has it. A number that several people share stays a conversation of its own, naming them.
+- **The server's shared number** cannot say which gym is meant. A text is given to the only gym that texted that number from it in the last 90 days, or to the only gym on the server. Otherwise its words are kept nowhere, since a guess would show one gym what was written to another. STOP counts for all of them either way.
+- **Email** is matched by a secret address per conversation, never by its sender, which anybody can make up. An email from an address that is not the person's is marked. Only text is stored; HTML is reduced to its words.
+- **Members** see only what was written in the app. A phone number can be shared, so texts and email stay with staff. What was written with guardians stays hidden from a child who later has an account of their own.
+- **Writing** locks the person, then the conversation, as deleting an account does. Whose number it is is decided under a lock on the number. An answer carries the last message its writer had seen, and is refused if a colleague has answered since.
+- **Limits.** 30 messages an hour are kept per conversation, and 60 new unknown numbers an hour per gym. Provider ids make a repeated report count once.
+- **Permissions.** `inbox.read` and `inbox.reply`. The default Admin and Front desk roles were given both if they could already read and send messages; coaches and custom roles were not.
+- **Events.** `message.received` for whatever comes in, with `needsAnswer` when staff should be told; `conversation.answered` when staff reply.
 
 ### 5.4 API
 
@@ -287,7 +300,7 @@ One Expo app with three modes selected by role and device setting:
 - **Staff:** rosters, single and bulk check-in, notes, sales, appointments.
 - **Kiosk:** built as a web page (`/kiosk`) on a paired device instead, so that any tablet works without an app store. Waivers, purchases and an offline queue are not built.
 
-Branding (name, icon, colors, link scheme, version, server URL) is build-time configuration, so a gym's branded app is the same code with a different config file. A gym also sets its color in Settings. Every web page of a known gym uses it, and so does the mobile app for the gym it shows, unless its build has a color of its own. Push goes through a push adapter.
+Branding (name, icon, colors, link scheme, version, server URL) is build-time configuration, so a gym's branded app is the same code with a different config file. A gym also sets its color in Settings. Every web page of a known gym uses it, and so does the mobile app for the gym it shows, unless its build has a color of its own. Notifications are described in [8.3](#83-notifications-in-the-app).
 
 ## 8. Provider adapters beyond payments
 
@@ -299,7 +312,7 @@ The same pattern applies wherever a gym should be able to choose a vendor.
 | Outside till (products and stock) | Square (built) |
 | Email | Resend (built), SMTP |
 | SMS | Twilio (built) |
-| Push | Expo push service |
+| Push | Expo push service (built); not run against the real service |
 | Door access | Kisi |
 | File storage | S3-compatible |
 | Accounting export | CSV first, then QuickBooks |
@@ -340,6 +353,16 @@ interface AccessControlProvider {
 
 A subscriber keeps grants in step from the membership, document and `checkin_credential.*` events. A door that opens on check-in listens to `checkin.created`. An entry the controller reports becomes a check-in through the same function as every other, so the gym's rules stay in one place.
 
+### 8.3 Notifications in the app
+
+- **A notification is a message** in the same queue and log as email and texts, one for each account, with templates the gym can edit. The catalogue says which email it belongs to (`beside`); whatever sends the email also sends the notification. Something without an email calls `messenger.push.notify`.
+- **New messages in the inbox** go to the phones of all staff who may answer, or of whom the conversation is assigned to if that phone can be reached, once until they are read. Staff have to ask for the email, so this notification stands alone (`notify`). It says neither who wrote nor what.
+- **It never replaces the email.** No service says whether a phone showed it, only that Apple or Google took it. A text about the same thing waits up to 20 minutes for that word, and is left out once the email has gone and a phone was reached. A failed payment always sends its text. Without a phone, or without a push service on the server, nothing changes.
+- **Phones belong to sessions, not to gyms.** `push_devices` has no `org_id`, and code working for a gym cannot read it. It can ask one question, whether an account it knows can be reached. Signing out, or whatever else ends the session, ends its notifications, and a token that turns up in another session leaves the first.
+- **Little is said.** Others can read a locked phone, so there are no amounts, full names, notes, reasons or kinds of appointment, and templates cannot ask for the fields that hold them.
+- **Links are ids, and are not trusted.** The app takes only the screens listed in `packages/contracts/src/push.ts`, for the signed-in account, a gym it belongs to and a child it looks after, and then turns to that gym, person and mode.
+- **When.** Quiet hours hold what is not urgent. What is about a class or appointment is not sent once that has begun. One whose outcome is unknown is not sent again, and one that was due more than 12 hours ago, as after a restored backup, is left out.
+
 ## 9. Security and compliance
 
 - No card data stored or transmitted by OpenJim; tokens only.
@@ -364,17 +387,20 @@ A provider that does not answer stops it before anything has ended, and can be a
 
 | | Removed | Kept |
 | --- | --- | --- |
-| Account | `users`, `sessions`, `user_tokens`, account messages. Someone who has coached leaves a `users` row without address, name or password, because their pay hangs on it | |
+| Account | `users`, `sessions`, `user_tokens`, `push_devices`, `push_preferences`, account messages and the notifications they got. Someone who has coached leaves a `users` row without address, name or password, because their pay hangs on it | |
 | Profile | In `people`: name, email, phone, notes, invite, where they came from as a lead, link to the account. `person_activities`, `client_notes` about them, `family_members`, `person_divisions`, `checkin_credentials`, `kiosk_visits`, `trial_links`, the address in `trials`, `staff_invites` to their address | When they joined and became a member |
 | Money | `payment_methods`, `provider_customers`. The reason for leaving in `subscriptions`, reason and note of `membership_holds` | `subscriptions`, `invoices`, `payments`, `refunds` with their notes, sales |
 | Visits | The note at a check-in, the link and the request hash in `appointment_bookings` | `reservations`, `checkins`, `appointment_bookings`, `appointment_series` |
 | Training | `results`, `manual_lifts`, `training_preferences` | |
 | Messages | Address, name, subject, text, provider's report and request hash in `messages` to them (`person_id`, or the address they sign in with) and about them (`about_person_id`). What is queued is canceled. `message_suppressions`, unless someone else at the gym has the address | That a message was sent and when, `message_consents`, `automation_runs`. Messages to others that only mention them, see below |
+| Inbox | Their conversation in `conversations` and `conversation_messages` with everything in it, `conversation_numbers`, and conversations with a number that only they have. In the conversation about a child: what they wrote as its guardian, and what was sent to them. What was sent to that number, and notices to staff that name it, in `messages` | The rest of a conversation about a child. Answers they wrote as staff, without who wrote them |
 | Documents | | `signatures` as they were signed, with name, IP address and browser: they are evidence |
-| Coaching | In `coach_profiles`: name, photo, text. Qualifications, notes about and by them, hours, time off, calendar feed, report summaries, the note of a cover request and its request hash | Classes and appointments they gave, `coach_pay_rates`, `pay_lines` and `pay_corrections` with the name |
-| Events | Texts people sent, what a provider said about an address, and the source of a lead, in `outbox_events` | Ids, amounts and times. Copies of recent events in the job queue go within about two weeks |
+| Coaching | In `coach_profiles`: name, photo, text. Qualifications, notes about and by them, hours, time off, calendar feed, report summaries, `inbox_notices`, the note of a cover request and its request hash | Classes and appointments they gave, `coach_pay_rates`, `pay_lines` and `pay_corrections` with the name |
+| Events | What people wrote and from where, what a provider said about an address, and the source of a lead, in `outbox_events` | Ids, amounts and times. Copies of recent events in the job queue go within about two weeks |
 
-Triggers (`0047_deleted_people.sql`) refuse to add anything new to a deleted person or to change their profile, whichever way it comes: a late webhook, a job, or a colleague with the page still open. Fees and visits from before may still be recorded.
+A text that comes later from their number is one from a number nobody is known by, and starts a conversation of its own. An email to the address of the old conversation goes nowhere.
+
+Triggers (`0047_deleted_people.sql`, `0049_inbox.sql`) refuse to add anything new to a deleted person or to change their profile, whichever way it comes: a late webhook, a job, or a colleague with the page still open. Fees and visits from before may still be recorded.
 
 A `request_hash` goes where what was asked for held names, addresses or words about someone: a short text can be guessed from its hash. Those of a series and a sale are of what stays in the books anyway.
 

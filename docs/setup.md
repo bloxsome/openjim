@@ -23,6 +23,7 @@ In development, leave the settings empty: messages are kept in memory and shown 
 
 - **The server's sender** carries password resets and email confirmations, and everything else for gyms that have not connected an account of their own. Set `SYSTEM_EMAIL_PROVIDER=resend`, `SYSTEM_EMAIL_FROM`, `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET`; for texts `SYSTEM_SMS_PROVIDER=twilio` and the `TWILIO_*` settings. All are described in [.env.example](../.env.example).
 - **A gym's own account** is connected in Settings → Email and texts, and needs `SECRETS_KEY`. Only an owner can connect or change the email account. In production it is required for marketing, so that one gym's campaigns cannot harm delivery for the others; if you run a single gym, set `SYSTEM_SENDER_ALLOWS_MARKETING=true` instead.
+- **Notifications in the app** go through Expo and need your own build of the app; see [below](#notifications-in-the-app). Without them, everything goes by email and text.
 - Without any email sender, staff and member invites still work: the web console shows a link to pass on. Password reset does not.
 - **Owners** get password resets only through the server's sender, and invites to become one never go through a gym's own account. On a server without a sender, make a reset link for anyone who is locked out and pass it on. It works once, for one hour, and replaces any earlier one:
 
@@ -31,6 +32,19 @@ In development, leave the settings empty: messages are kept in memory and shown 
   ```
 
   From a checkout: `pnpm --filter @openjim/server reset-link owner@example.com`, with the server's `DATABASE_URL` and `PUBLIC_WEB_URL` set.
+
+## Answers to email
+
+What members text to a gym's own number, or write in the app once Settings → Email and texts allows it, comes into the inbox without further setup. Answers to email that staff write by hand do so only if a domain takes them in:
+
+- `SYSTEM_EMAIL_REPLY_DOMAIN` for the server's sender, such as `replies.example.com`.
+- For a gym with an email account of its own, the domain it enters in Settings → Email and texts.
+
+Every conversation has an address there that cannot be guessed. Use a domain for nothing else, because all its email then goes to the provider. [providers/email-resend](../providers/email-resend/README.md#connecting-a-gyms-resend-account) says what Resend needs. Without a domain, and for automatic email, answers go to the gym's reply-to address.
+
+## Notifications in the app
+
+They only reach an app that you build and publish yourself, with an Expo project, a paid Apple Developer account for iPhones and a Firebase project for Android. Then set `SYSTEM_PUSH_PROVIDER=expo`. The steps, and what to tell the app stores, are in [providers/push-expo](../providers/push-expo/README.md). Gyms have nothing to connect. In development they are shown with the email at http://localhost:4000/v1/dev/outbox.
 
 ## Putting the enquiry form on a website
 
