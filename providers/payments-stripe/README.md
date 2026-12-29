@@ -162,20 +162,25 @@ and every amount read back, webhooks included.
 | --- | --- | --- |
 | HUF | hundredths: 15,000 Ft is `1500000` | the same. Only payouts must be whole forints |
 | ISK, UGX | whole units: 5,000 is `5000` | times 100, always ending in 00: `500000` |
-| JPY | whole yen | the same |
-| the others listed | hundredths | the same |
+| JPY, KRW, CLP | whole units | the same |
+| the others listed | hundredths | the same. For TWD, as for HUF, only payouts must be whole |
 
 Source: Stripe's [Supported currencies](https://docs.stripe.com/currencies)
-(zero-decimal currencies, and special cases for HUF, ISK and UGX) and
+(two decimals unless listed otherwise, zero-decimal currencies, and special cases
+for HUF, ISK, TWD and UGX) and
 [Deprecation of fractional ISK charges and refunds](https://support.stripe.com/questions/deprecation-of-fractional-isk-charges-and-refunds),
 read through a search engine in December 2026, not on the pages themselves.
 
 `capabilities().currencies` is a fixed list of widely supported currencies. It
 is not read from the account, so a gym may see a currency its account cannot
-actually charge. A currency that is not listed is refused before anything is
-sent. IDR and the currencies with three decimals (BHD, JOD, KWD, OMR, TND) are
-left out because their unit at Stripe could not be confirmed. To add a currency,
-confirm its unit first, and add it to `STRIPE_UNITS` if it is not OpenJim's.
+actually charge. A gym cannot connect Stripe or make a plan in a currency that is
+not listed. One that did so before there was a list goes on being charged, except
+in the currencies of `UNSURE`: those with three decimals (BHD, JOD, KWD, LYD, OMR,
+TND), whose unit at Stripe could not be confirmed, and those OpenJim stores
+without decimals and Stripe is understood to count in hundredths, such as IDR and
+COP. Before a charge in one of these is refused, Stripe is asked whether it was
+made earlier. To add a currency, confirm its unit first, and add it to
+`STRIPE_UNITS` if it is not OpenJim's.
 
 A payment in ISK or UGX made before the conversion existed was charged at a
 hundredth of its price. Refund it in the Stripe Dashboard.

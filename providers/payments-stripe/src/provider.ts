@@ -34,7 +34,7 @@ import { mapDecline } from './declines.js';
 import { chargeFailure, isInvalidRequest, isStripeError, knownCustomer, stripeMessage, unlessMissing } from './errors.js';
 import { idempotencyKey, mayBeForgotten, sha256 } from './idempotency.js';
 import { BANK_DEBIT_SETUP_TYPES, idOf, toPaymentMethod } from './mapping.js';
-import { CURRENCIES, fromStripe, toStripe } from './units.js';
+import { CURRENCIES, fromStripe, isUnitKnown, toStripe } from './units.js';
 import { translateEvent } from './webhook.js';
 
 export interface StripePaymentProviderOptions {
@@ -210,10 +210,13 @@ export class StripePaymentProvider implements PaymentProvider {
 
   async charge(account: ProviderAccountRef, input: ChargeInput): Promise<ChargeResult> {
     assertMoney(input.amount);
-    if (!CURRENCIES.includes(input.amount.currency)) {
+    const stripe = await this.clientFor(account.orgId);
+    if (!isUnitKnown(input.amount.currency)) {
+      // This may be asked again about a charge from before such currencies were refused. Only Stripe knows whether it was made.
+      const made = input.metadata?.paymentId ? await this.madeBefore(stripe, input, input.metadata.paymentId) : undefined;
+      if (made) return this.chargeResult(stripe, made);
       return { status: 'failed', reason: 'amount_refused', retryable: false, message: `OpenJim cannot charge ${input.amount.currency} through Stripe` };
     }
-    const stripe = await this.clientFor(account.orgId);
 
     const params: Stripe.PaymentIntentCreateParams = {
       ...toStripe(input.amount),
@@ -244,13 +247,17 @@ export class StripePaymentProvider implements PaymentProvider {
   }
 
   /** The charge an old request made, if its key can no longer be relied on to return it. */
-  private async earlierIntent(stripe: Stripe, { firstSentAt, customer, metadata }: ChargeInput): Promise<Stripe.PaymentIntent | undefined> {
-    if (!mayBeForgotten(firstSentAt)) return undefined;
-    if (!metadata?.paymentId) throw new Error('A charge this old can only be repeated with the paymentId it was made with');
+  private async earlierIntent(stripe: Stripe, input: ChargeInput): Promise<Stripe.PaymentIntent | undefined> {
+    if (!mayBeForgotten(input.firstSentAt)) return undefined;
+    if (!input.metadata?.paymentId) throw new Error('A charge this old can only be repeated with the paymentId it was made with');
+    return this.madeBefore(stripe, input, input.metadata.paymentId);
+  }
+
+  private async madeBefore(stripe: Stripe, { firstSentAt, customer }: ChargeInput, paymentId: string): Promise<Stripe.PaymentIntent | undefined> {
     // An hour of room for clocks that disagree.
-    const created = { gte: Math.floor(firstSentAt.getTime() / 1000) - 3600 };
-    for await (const intent of stripe.paymentIntents.list({ customer: customer.providerCustomerId, created, limit: 100 })) {
-      if (intent.metadata.paymentId === metadata.paymentId) return intent;
+    const since = firstSentAt && { created: { gte: Math.floor(firstSentAt.getTime() / 1000) - 3600 } };
+    for await (const intent of stripe.paymentIntents.list({ customer: customer.providerCustomerId, ...since, limit: 100 })) {
+      if (intent.metadata.paymentId === paymentId) return intent;
     }
     return undefined;
   }
@@ -517,7 +524,7 @@ export class StripePaymentProvider implements PaymentProvider {
   /** For what is not a charge and so has no failed outcome to answer with. */
   private assertCharges(amount: Money): void {
     assertMoney(amount);
-    if (!CURRENCIES.includes(amount.currency)) throw new UnsupportedCapabilityError(this.id, `payments in ${amount.currency}`);
+    if (!isUnitKnown(amount.currency)) throw new UnsupportedCapabilityError(this.id, `payments in ${amount.currency}`);
   }
 
   private async clientFor(orgId: string): Promise<Stripe> {

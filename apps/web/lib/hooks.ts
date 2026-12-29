@@ -194,6 +194,7 @@ export function useUnsavedWarning(dirty: boolean, question: string) {
 /** The id of a command that must not be done twice, by the rule both apps share (`RequestId` says when to pass `what`). */
 export function useRequestId() {
   const [request] = useState(() => new RequestId(newRequestId));
+  /** Says whether it is now known how every try went. */
   const settle = useCallback((result: ApiResult) => request.answered(result.response.status, errorCode(result.error)), [request]);
-  return { idFor: request.idFor, settle };
+  return { idFor: request.idFor, settle, startOver: request.startOver };
 }

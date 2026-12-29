@@ -1,32 +1,50 @@
-/**
- * Whether a request that failed is over, so that the next try is a new one with an id of its own. Without a clear answer
- * (status 0 when none came, or 500 and up) it may have been carried out. With `already_sent` an earlier try was, with other
- * content: a new id would do it twice.
- */
-export const isOver = (status: number, code?: string): boolean => status > 0 && status < 500 && code !== 'already_sent';
+/** No word on how it went: nothing arrived (0), it took too long, or the server or something before it failed. */
+const isLost = (status: number): boolean => status === 0 || status === 408 || status >= 500;
+
+/** Given before the server looks at the request id, so it says nothing about an earlier try: not signed in, not allowed, too often, or malformed. */
+const isAtTheDoor = (status: number, code?: string): boolean => [401, 403, 425, 429].includes(status) || code === 'validation_failed';
 
 /**
- * The request id of a command that must not be done twice. `idFor(what)` keeps giving the same id until `answered` hears a
- * definite answer or `what` changes: when an answer is lost, or the server could not tell how it went, sending again asks
+ * The request id of a command that must not be done twice. `idFor(what)` gives the same id until `answered` hears how the
+ * command went or `what` changes: when an answer is lost, or the server could not tell how it went, sending again asks
  * about the same command instead of starting another.
  *
  * Leave `what` out of a form that can be corrected between two tries: the server compares the content, and answers
  * `already_sent` when an earlier try with other content went through. The id stays then too, so that pressing the button
- * once more cannot do it a second time. Whoever wants that closes the form, looks, and starts again.
+ * once more cannot do it a second time. Whoever wants that closes the form, or calls `startOver`, looks, and starts again.
  */
 export class RequestId {
-  private held: { what: string; id: string } | undefined;
+  /** `open` while the last try has no answer, `doubt` once a try may have been carried out without anyone hearing of it. */
+  private held: { what: string; id: string; open: boolean; doubt: boolean } | undefined;
 
   /** @param newId Makes a UUID; how depends on the platform. */
   constructor(private readonly newId: () => string) {}
 
+  /** Call it once for every try, as it is sent: a try that `answered` never hears about counts as lost. */
   idFor = (what = ''): string => {
-    if (this.held?.what !== what) this.held = { what, id: this.newId() };
+    if (this.held?.what !== what) this.held = { what, id: this.newId(), open: false, doubt: false };
+    if (this.held.open) this.held.doubt = true;
+    this.held.open = true;
     return this.held.id;
   };
 
-  answered = (status: number, code?: string): void => {
-    if (isOver(status, code)) this.held = undefined;
+  /** Returns whether it is now known how every try went. If not, only sending the same again can tell. */
+  answered = (status: number, code?: string): boolean => {
+    if (!this.held) return !isLost(status);
+    if (isLost(status)) {
+      this.held.doubt = true;
+      return false;
+    }
+    this.held.open = false;
+    if (code === 'already_sent') return true;
+    if (isAtTheDoor(status, code)) return !this.held.doubt;
+    this.held = undefined;
+    return true;
+  };
+
+  /** The person begins anew, knowing what became of the last one. */
+  startOver = (): void => {
+    this.held = undefined;
   };
 }
 

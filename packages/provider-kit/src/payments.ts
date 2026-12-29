@@ -35,8 +35,10 @@ export interface ProviderCapabilities {
   disputes: boolean;
   payoutReporting: boolean;
   /**
-   * ISO 4217 codes this account can charge in. Any other is refused: by `charge` with `amount_refused`, by what else takes an
-   * amount with UnsupportedCapabilityError. Empty while that is unknown because nothing is connected.
+   * ISO 4217 codes a gym can connect this account with and make plans in. An adapter may go on charging others for gyms that
+   * already do, but refuses one whose unit at the provider it is not sure of: `charge` with `amount_refused`, what else takes
+   * an amount with UnsupportedCapabilityError. Before `charge` refuses, it asks the provider whether an earlier try with
+   * this `paymentId` went through. Empty while that is unknown because nothing is connected.
    */
   currencies: string[];
   /** The connected account is for trying things out: it moves no real money. */

@@ -55,15 +55,40 @@ describe('Stripe’s units', () => {
     expect(await read('charge.dispute.created', { id: 'dp_1', amount: 500_000 })).toMatchObject({ amount });
   });
 
-  it.each(['IDR', 'KWD'])('sends nothing in %s, whose unit at Stripe is not confirmed', async (currency) => {
+  it('goes on charging a currency that gyms could connect before there was a list', async () => {
+    const { provider, charge, form, id } = await charged({ amount: 5000, currency: 'SAR' });
+    expect((await provider.capabilities(ORG_A)).currencies).not.toContain('SAR');
+    expect(form).toMatchObject({ amount: '5000', currency: 'sar' });
+    expect(charge).toMatchObject({ status: 'succeeded', amount: { amount: 5000, currency: 'SAR' } });
+    expect(await provider.refund(ORG_A, { idempotencyKey: 'r', providerPaymentId: id })).toMatchObject({ status: 'succeeded' });
+  });
+
+  it.each(['IDR', 'KWD'])('charges nothing in %s, whose unit at Stripe is not confirmed', async (currency) => {
     const { fake, provider } = createWorld();
     const customer = await provider.createCustomer(ORG_A, { personId: 'p' });
     const providerMethodId = fake.attachMethod(KEY_A, customer.providerCustomerId);
-    const before = fake.requests.length;
-    expect(await provider.charge(ORG_A, { idempotencyKey: 'c', customer, providerMethodId, amount: { amount: 5000, currency }, offSession: true })).toMatchObject({
-      status: 'failed',
-      reason: 'amount_refused',
-    });
-    expect(fake.requests).toHaveLength(before);
+    const input = { idempotencyKey: 'c', customer, providerMethodId, amount: { amount: 5000, currency }, offSession: true };
+    for (const metadata of [undefined, { paymentId: 'p1' }]) {
+      expect(await provider.charge(ORG_A, { ...input, ...(metadata ? { metadata } : {}) })).toMatchObject({ status: 'failed', reason: 'amount_refused' });
+    }
+    expect(fake.requestsTo('POST', '/v1/payment_intents')).toHaveLength(0);
+  });
+
+  it('asks Stripe about a charge from before such a currency was refused, and records what it took', async () => {
+    const { fake, provider } = createWorld();
+    const customer = await provider.createCustomer(ORG_A, { personId: 'p' });
+    const providerMethodId = fake.attachMethod(KEY_A, customer.providerCustomerId);
+    const body = new URLSearchParams({ amount: '5000', currency: 'kwd', customer: customer.providerCustomerId, payment_method: providerMethodId, confirm: 'true', 'automatic_payment_methods[enabled]': 'true', 'automatic_payment_methods[allow_redirects]': 'never', 'metadata[paymentId]': 'p1' });
+    const made = await fake.fetch('https://api.stripe.com/v1/payment_intents', { method: 'POST', headers: { authorization: `Bearer ${KEY_A}`, 'content-type': 'application/x-www-form-urlencoded' }, body: String(body) });
+    expect(made.status).toBe(200);
+    const { id } = (await made.json()) as { id: string };
+    const amount = { amount: 5000, currency: 'KWD' };
+    const again = { idempotencyKey: 'c', firstSentAt: new Date(), customer, providerMethodId, amount, offSession: true, metadata: { paymentId: 'p1' } };
+    expect(await provider.charge(ORG_A, again)).toEqual({ status: 'succeeded', providerPaymentId: id, amount });
+    // Without an answer from Stripe there is none to give.
+    fake.respondNext(500, { error: { type: 'api_error', message: 'boom' } });
+    fake.respondNext(500, { error: { type: 'api_error', message: 'boom' } });
+    fake.respondNext(500, { error: { type: 'api_error', message: 'boom' } });
+    await expect(provider.charge(ORG_A, again)).rejects.toThrow();
   });
 });
