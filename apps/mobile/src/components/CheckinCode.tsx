@@ -56,7 +56,9 @@ export function CheckinCode({ credential, name }: { credential: StoredCredential
 
 const useStyles = makeStyles(({ color, radius, space, font, scan }) => ({
   code: { alignItems: 'center', gap: space.sm },
-  paper: { backgroundColor: scan.paper, padding: space.sm, borderRadius: radius.md },
+  // With the two squares of margin in the code, the four that scanners want: on a dark screen nothing around it is light. It
+  // reaches into the padding of the card it is on, to fit narrow phones.
+  paper: { backgroundColor: scan.paper, padding: 2 * SQUARE, marginHorizontal: -space.sm, borderRadius: radius.md },
   dark: { position: 'absolute', height: SQUARE, backgroundColor: scan.ink },
   name: { fontSize: font.size.md, fontWeight: '600', color: color.text },
   next: { fontSize: font.size.sm, color: color.textMuted },
