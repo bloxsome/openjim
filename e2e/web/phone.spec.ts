@@ -62,6 +62,17 @@ test('every page fits a phone', async ({ owner, open, page, gym }) => {
   await mine.goto('/member');
   await expect(mine.getByRole('list', { name: 'My upcoming classes' })).toContainText('Open Workshop');
   await expectNoSidewaysScroll(mine);
+  for (const [path, words] of [
+    ['/member/membership', 'Monthly Unlimited'],
+    ['/member/profile', 'Featherstonehaugh-Cholmondeley'],
+    ['/member/workouts', 'My workout settings'],
+    ['/member/records', 'No lifts yet'],
+  ] as const) {
+    await mine.goto(path);
+    await expect(mine.getByRole('main').getByText(words).first()).toBeVisible();
+    await expect(mine.getByRole('status').filter({ hasText: 'Loading' })).toHaveCount(0);
+    await expectNoSidewaysScroll(mine);
+  }
   await mine.goto('/member/appointments');
   await expect(mine.getByRole('button', { name: '10:00 AM' }).first()).toBeVisible();
   await expectNoSidewaysScroll(mine);

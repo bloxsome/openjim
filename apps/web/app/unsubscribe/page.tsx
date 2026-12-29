@@ -89,8 +89,8 @@ function Content({ state, messageId, onDone }: { state: State; messageId: string
       {rest}
       <p className="text-muted">
         Changed your mind? Members can switch them on again on{' '}
-        <Link href="/member" className="font-semibold text-brand-ink underline">
-          their member page
+        <Link href="/member/profile#messages" className="font-semibold text-brand-ink underline">
+          their profile page
         </Link>
         .
       </p>

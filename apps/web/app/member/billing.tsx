@@ -11,6 +11,14 @@ import { useLoad, useRequestId } from '@/lib/hooks';
 import { useMembership } from '@/lib/session';
 import { ActionButton, Button, ErrorNote, Form, Loading, Modal, Select } from '../ui';
 
+export const isCurrent = (s: Subscription) => s.status === 'active' || s.status === 'past_due';
+
+/** The memberships of others that they pay for. That is about them, so there are none while the pages are about a child. */
+export function usePaidFor() {
+  const { orgId, child } = useMembership();
+  return useLoad<Subscription[]>(child ? null : () => api.GET('/v1/my/orgs/{orgId}/paid-memberships', { params: { path: { orgId } } }), [orgId, child]);
+}
+
 /** Says whom an invoice is for, or who pays it, where that is not the person whose list it is in. */
 export function forWhom(invoice: Invoice, personId: string): string {
   if (invoice.personId !== personId) return ` · for ${invoice.personName}`;

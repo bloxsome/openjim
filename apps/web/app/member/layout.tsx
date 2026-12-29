@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarClock, Dumbbell, House, LogOut, QrCode, Trophy } from 'lucide-react';
+import { CalendarDays, CreditCard, Dumbbell, LogOut, QrCode, UserRound, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
@@ -10,15 +10,22 @@ import { useLoad } from '@/lib/hooks';
 import { MemberContext } from '@/lib/session';
 import { Button, EmptyState, ErrorNote, LoadError, Loading, Select } from '../ui';
 import { RotatingCode } from '@/components/qr';
+import { SectionNav } from '@/components/section-nav';
 import { SourceLink } from '@/components/source-link';
 
 const MEMBER_ORG_KEY = 'openjim.memberOrg';
 
+/** The same places as the tabs of the mobile app. `also`: pages that belong to one without being it. */
 const NAV = [
-  { href: '/member', label: 'Home', icon: House },
-  { href: '/member/appointments', label: 'Appointments', icon: CalendarClock },
-  { href: '/member/workouts', label: 'Workouts', icon: Dumbbell },
-  { href: '/member/records', label: 'Records', icon: Trophy },
+  { href: '/member', label: 'Schedule', icon: CalendarDays, also: ['/member/appointments'] },
+  { href: '/member/workouts', label: 'Workouts', icon: Dumbbell, also: ['/member/records'] },
+  { href: '/member/membership', label: 'Membership', icon: CreditCard, also: [] },
+  { href: '/member/profile', label: 'Profile', icon: UserRound, also: [] },
+] satisfies Array<{ href: string; label: string; icon: LucideIcon; also: string[] }>;
+
+const TRAINING = [
+  { href: '/member/workouts', label: 'Workouts' },
+  { href: '/member/records', label: 'Records' },
 ];
 
 export default function MemberLayout({ children }: { children: ReactNode }) {
@@ -33,7 +40,10 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
   const loadMe = useCallback(async () => {
     try {
       const { data, response } = await api.GET('/v1/me');
-      if (response.status === 401) return router.replace('/login');
+      if (response.status === 401) {
+        const { pathname, search, hash } = window.location;
+        return router.replace(`/login?next=${encodeURIComponent(pathname + search + hash)}`);
+      }
       if (!data) return setError('Could not load your account. Try again.');
       if (data.memberOf.length === 0 && data.memberships.length > 0) return router.replace('/');
       setError(undefined);
@@ -44,7 +54,7 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
   }, [router]);
 
   useEffect(() => {
-    // The mobile app opens this page for one gym. Kept before anything else, because signing in first drops the address.
+    // The mobile app opens these pages for one gym.
     const asked = new URLSearchParams(window.location.search).get('gym');
     if (asked) window.localStorage.setItem(MEMBER_ORG_KEY, asked);
     setChosen(window.localStorage.getItem(MEMBER_ORG_KEY) ?? undefined);
@@ -74,7 +84,12 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
     );
   }
   const gym = me.memberOf.find((m) => m.orgId === chosen) ?? me.memberOf[0];
-  const isActive = (href: string) => (href === '/member' ? pathname === href : pathname === href || pathname.startsWith(`${href}/`));
+  // Another page is about something else than the code, which would push it down the screen.
+  const linkTo = (item: (typeof NAV)[number]) => {
+    const active = pathname === item.href || item.also.includes(pathname);
+    return { active, link: { href: item.href, 'aria-current': active ? (pathname === item.href ? ('page' as const) : true) : undefined, onClick: () => setCodeOpen(false) } };
+  };
+  const training = TRAINING.find((section) => section.href === pathname);
   const toggleCode = () => {
     setCodeOpen((open) => !open);
     // The code opens at the top of the page, wherever the page was scrolled to.
@@ -95,12 +110,11 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
           {gym && (
             <nav aria-label="Member" className="hidden min-w-0 flex-1 gap-1 sm:flex">
               {NAV.map((item) => {
-                const active = isActive(item.href);
+                const { active, link } = linkTo(item);
                 return (
                   <Link
                     key={item.href}
-                    href={item.href}
-                    aria-current={active ? 'page' : undefined}
+                    {...link}
                     className={`flex min-h-9 items-center rounded-md px-3 text-sm font-semibold whitespace-nowrap transition-colors coarse:min-h-11 ${
                       active ? 'bg-brand-soft text-brand-ink' : 'text-muted hover:bg-sunken hover:text-text'
                     }`}
@@ -154,6 +168,7 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
 
         {gym ? (
           <Member key={gym.orgId} gym={gym} ownName={me.user.name} codeOpen={codeOpen} onHideCode={() => setCodeOpen(false)}>
+            {training && <SectionNav label="Training" sections={TRAINING} current={training} />}
             {children}
           </Member>
         ) : (
@@ -197,12 +212,11 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
   );
 
   function tab(item: (typeof NAV)[number]) {
-    const active = isActive(item.href);
+    const { active, link } = linkTo(item);
     return (
       <Link
         key={item.href}
-        href={item.href}
-        aria-current={active ? 'page' : undefined}
+        {...link}
         className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-semibold tracking-tight -outline-offset-2 ${active ? 'text-brand-ink' : 'text-muted'}`}
       >
         <item.icon aria-hidden size={20} strokeWidth={active ? 2.25 : 1.75} />

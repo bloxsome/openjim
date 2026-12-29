@@ -30,8 +30,11 @@ test('a browser in Tokyo shows members, guests and staff a New York gym’s clas
   // At home the zone goes without saying.
   const atHome = await open(mia, NEW_YORK);
   await atHome.goto('/member');
-  await expect(item(atHome, 'Evening Lift')).toContainText(`${day}, 6:30 PM`);
-  await expect(item(atHome, 'Evening Lift')).not.toContainText(/E[SD]T/);
+  for (const list of ['My upcoming classes', 'Classes to book']) {
+    const lift = atHome.getByRole('list', { name: list }).getByRole('listitem').filter({ hasText: 'Evening Lift' });
+    await expect(lift).toContainText(`${day}, 6:30 PM`);
+    await expect(lift).not.toContainText(/E[SD]T/);
+  }
 
   await gym.setLeads({ formEnabled: true, trial: { classes: 1, days: 14, classTypeIds: null } });
   const guest = await open(undefined, TOKYO);
