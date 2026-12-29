@@ -49,8 +49,8 @@ export function BrandColorForm() {
           />
         </div>
         <p className="text-sm text-muted">
-          For the staff console, the member area and your public pages, such as the join and booking links. Leave it empty for the default. Where it would be hard to read as text, a
-          darker or lighter shade is used.
+          For the staff console, the member area, the mobile app and your public pages, such as the join and booking links. Leave it empty for the default. Where it would be hard to
+          read as text, a darker or lighter shade is used.
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           {PREVIEWS.map(({ scheme, label }) => (

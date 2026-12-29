@@ -38,11 +38,12 @@ export type Theme = ReturnType<typeof createTheme>;
 const themes = new Map<string, Theme>();
 
 /**
- * The theme of a scheme in the first of these that is a color: the gym's own, the build's, the default brand.
+ * The theme of a scheme in the first of these that is a color: the build's, the gym's own, the default brand.
+ * A build made for one gym looks like its icon and launch screen, whatever is set on the server.
  * The same input gives the same object, which is what styles are kept by.
  */
 export function themeFor(scheme: Scheme, gymBrand?: unknown): Theme {
-  const brand = parseHex(gymBrand) ?? parseHex(buildBrand);
+  const brand = parseHex(buildBrand) ?? parseHex(gymBrand);
   const key = `${scheme} ${brand}`;
   let theme = themes.get(key);
   if (!theme) themes.set(key, (theme = createTheme(scheme, brand)));
@@ -51,8 +52,8 @@ export function themeFor(scheme: Scheme, gymBrand?: unknown): Theme {
 
 const BrandContext = createContext<unknown>(undefined);
 
-/** Draws what is inside it in a gym's brand color (`#rgb` or `#rrggbb`); anything else leaves the build's. */
-export function BrandProvider({ brand, children }: { brand?: unknown; children: ReactNode }) {
+/** Draws what is inside it in a gym's brand color, unless the build has its own. Each area of the app has one for the gym it shows. */
+export function BrandProvider({ brand, children }: { brand: unknown; children: ReactNode }) {
   return <BrandContext.Provider value={brand}>{children}</BrandContext.Provider>;
 }
 

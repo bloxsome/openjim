@@ -3,16 +3,14 @@ import { StatusBar } from 'expo-status-bar';
 import { setBackgroundColorAsync } from 'expo-system-ui';
 import { useEffect, useMemo } from 'react';
 import { SessionProvider } from '@/lib/session';
-import { BrandProvider, useStackOptions, useTheme } from '@/lib/theme';
+import { useStackOptions, useTheme } from '@/lib/theme';
 
 export { Failure as ErrorBoundary } from '@/components/Failure';
 
 export default function RootLayout() {
   return (
     <SessionProvider>
-      <BrandProvider>
-        <Root />
-      </BrandProvider>
+      <Root />
     </SessionProvider>
   );
 }
