@@ -1,5 +1,5 @@
 import Stripe from 'stripe';
-import { UnknownCustomerError, type ChargeResult, type ProviderCustomerRef } from '@openjim/provider-kit';
+import { ProviderAccessError, UnknownCustomerError, type ChargeResult, type ProviderCustomerRef } from '@openjim/provider-kit';
 import { mapDecline } from './declines.js';
 
 export function isStripeError(err: unknown): err is InstanceType<typeof Stripe.errors.StripeError> {
@@ -37,6 +37,18 @@ export async function knownCustomer<T>({ providerCustomerId }: ProviderCustomerR
     return await request;
   } catch (err) {
     if (isInvalidRequest(err) && err.code === 'resource_missing' && err.param === 'customer') throw new UnknownCustomerError(providerCustomerId);
+    throw err;
+  }
+}
+
+/** Say so when Stripe refused the keys. Its own message can echo part of them, so it is not passed on. */
+export async function withAccess<T>(request: Promise<T>): Promise<T> {
+  try {
+    return await request;
+  } catch (err) {
+    if (err instanceof Stripe.errors.StripeAuthenticationError || err instanceof Stripe.errors.StripePermissionError) {
+      throw new ProviderAccessError(`Stripe refused the key (${err.type})`);
+    }
     throw err;
   }
 }

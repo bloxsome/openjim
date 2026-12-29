@@ -1,4 +1,4 @@
-import { UnsupportedCapabilityError, type ChargeInput, type ProviderCustomerRef } from '@openjim/provider-kit';
+import { ProviderAccessError, UnsupportedCapabilityError, type ChargeInput, type ProviderCustomerRef } from '@openjim/provider-kit';
 import { describe, expect, it } from 'vitest';
 import { NOT_CONNECTED_MESSAGE, SquarePaymentProvider, type SquareOptions } from './index.js';
 import { LIVE, SANDBOX, TOKENS, type FakeOutcome } from './testing/fakeSquare.js';
@@ -172,6 +172,19 @@ describe('storing a card', () => {
     const other = await withCard();
     other.fake.refuseNext(400, 'BAD_REQUEST');
     await expect(other.provider.detachMethod(ORG_A, other.cardId)).rejects.toThrow('BAD_REQUEST');
+  });
+
+  it('says that the access token is refused, and does not take the answer of something in between for that', async () => {
+    const { fake, provider, customer, cardId } = await withCard();
+    for (const call of [() => provider.detachMethod(ORG_A, cardId), () => provider.listMethods(ORG_A, customer)]) {
+      fake.refuseNext(401, 'ACCESS_TOKEN_REVOKED', 'AUTHENTICATION_ERROR');
+      await expect(call()).rejects.toBeInstanceOf(ProviderAccessError);
+      fake.refuseNext(403, 'INSUFFICIENT_SCOPES', 'AUTHENTICATION_ERROR');
+      await expect(call()).rejects.toBeInstanceOf(ProviderAccessError);
+      fake.respondNext(403, {});
+      await expect(call()).rejects.not.toBeInstanceOf(ProviderAccessError);
+    }
+    await expect(provider.detachMethod({ orgId: 'org-unknown', account: {} }, cardId)).rejects.toBeInstanceOf(ProviderAccessError);
   });
 });
 

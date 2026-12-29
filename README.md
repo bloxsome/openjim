@@ -18,7 +18,7 @@ To take payments, send email and texts, or put an enquiry form on your website, 
 
 ## What is built
 
-- **Members.** Profiles, family accounts, waivers and online sign-up. People can delete their account (API only, so far).
+- **Members.** Profiles, family accounts, waivers and online sign-up. People delete their account themselves, on the web and in the app.
 - **Billing.** Recurring memberships, class packs, drop-ins, holds, plan changes, refunds, sales tax and retries of failed payments. Cards go through Stripe or Square.
 - **Classes and appointments.** Recurring schedules, booking, waitlists and personal training.
 - **Coaches.** Availability, time off, cover requests, and hours and pay.

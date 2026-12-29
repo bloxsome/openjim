@@ -20,7 +20,7 @@ export default defineConfig({
       { find: /^@openjim\/provider-kit\/testing$/, replacement: at('packages/provider-kit/src/testing.ts') },
       { find: /^@openjim\/((?:payments|email|sms)-[a-z]+)\/testing$/, replacement: at('providers/$1/src/testing/index.ts') },
       { find: /^@openjim\/(contracts|provider-kit|api-client|ui|training|checkin-code)$/, replacement: at('packages/$1/src/index.ts') },
-      { find: /^@openjim\/contracts\/(memberships|messages|money|plans|reports|zones)$/, replacement: at('packages/contracts/src/$1.ts') },
+      { find: /^@openjim\/contracts\/(deletion|memberships|messages|money|plans|reports|zones)$/, replacement: at('packages/contracts/src/$1.ts') },
       { find: /^@openjim\/checkin-code\/(qr|scan|reading|camera)$/, replacement: at('packages/checkin-code/src/$1.ts') },
       { find: /^@openjim\/((?:payments|email|sms)-[a-z]+)$/, replacement: at('providers/$1/src/index.ts') },
     ],

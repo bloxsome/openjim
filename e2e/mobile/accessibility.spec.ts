@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expectAccessible } from '../support/a11y.ts';
-import { ok } from '../support/gym.ts';
+import { ok, PASSWORD } from '../support/gym.ts';
 import { openPhone, type Phone } from '../support/phone.ts';
 import { askForCover, addClassWithWorkout } from '../support/staff.ts';
 import { expect, test } from '../support/test.ts';
@@ -70,6 +70,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await check(phone, 'booking a coach', 'Pay with');
       await phone.page.goto('/person');
       await check(phone, 'the people of a family', 'Mia Member (me)');
+
+      await phone.page.goto('/delete-account');
+      await check(phone, 'an account that cannot be deleted yet', 'To do first');
 
       const signedOut = await openPhone(open, undefined, '/sign-in');
       await signedOut.page.emulateMedia({ colorScheme });
@@ -151,6 +154,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await coach.page.emulateMedia({ colorScheme });
       await coach.tab('My classes').click();
       await check(coach, 'the classes of a coach', 'Can you cover?');
+      await coach.page.goto('/delete-account');
+      await check(coach, 'deleting an account', 'Password');
+      await coach.field('Password').fill(PASSWORD);
+      await coach.button('Delete my account').click();
+      await check(coach, 'a deleted account', 'Your account is deleted');
     });
   });
 }

@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { ConfirmEmail } from '@/components/ConfirmEmail';
+import { DeleteAccountLink } from '@/components/DeleteAccountLink';
 import { ModeSwitch } from '@/components/ModeSwitch';
 import { SourceLink } from '@/components/SourceLink';
 import { MessagePreferencesCard } from '@/components/MessagePreferencesCard';
@@ -141,6 +142,7 @@ export default function ProfileScreen() {
 
       <View style={styles.signOut}>
         <Button label="Sign out" variant="secondary" busyLabel="Signing out…" busy={busy === 'sign-out'} onPress={() => void run('sign-out', signOut)} />
+        {child ? null : <DeleteAccountLink />}
         <Text style={[styles.muted, styles.centered]}>Signed in as {me?.user.email}</Text>
         <SourceLink />
       </View>

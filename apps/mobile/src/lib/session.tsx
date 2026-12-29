@@ -3,6 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { unwrap, type Gym, type Me, type SessionResponse, type StaffGym } from './api';
 import { forgetFamily } from './family';
 import type { Mode } from './mode';
+import { abandonHostedSetup } from './hostedSetup';
+import { STAFF_LOCATION_KEY } from './staff';
 import { storage } from './storage';
 
 const TOKEN_KEY = 'openjim.session';
@@ -67,6 +69,8 @@ interface Session {
   signIn(email: string, password: string): Promise<void>;
   join(input: JoinInput): Promise<void>;
   signOut(): Promise<void>;
+  /** Delete the account for good, and everything this device remembers. `onDone` runs just before the session ends here. Throws as signing in does. */
+  deleteAccount(password: string, onDone: () => void): Promise<void>;
   /** Look again at who is signed in, e.g. whether the email was confirmed meanwhile. Keeps what is known if that fails. */
   refreshMe(): Promise<void>;
 }
@@ -183,6 +187,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await end();
   }, [api, end]);
 
+  const deleteAccount = useCallback(
+    async (password: string, onDone: () => void) => {
+      await unwrap(api.POST('/v1/me/deletion', { body: { password } }));
+      onDone();
+      await end();
+      // Signing out leaves these for whoever signs in again.
+      setGymId(null);
+      setStaffGymId(null);
+      setMode(null);
+      await Promise.all([GYM_KEY, STAFF_GYM_KEY, MODE_KEY, STAFF_LOCATION_KEY].map((key) => storage.remove(key).catch(() => {})));
+      await abandonHostedSetup(false);
+    },
+    [api, end],
+  );
+
   const refreshMe = useCallback(async () => {
     const asked = token.current;
     if (!asked) return;
@@ -205,8 +224,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const staffGym = useMemo(() => me?.memberships.find((m) => m.org.id === staffGymId) ?? me?.memberships[0], [me, staffGymId]);
 
   const value = useMemo(
-    () => ({ api, actFor, me, gym, selectGym, staffGym, selectStaffGym, mode, selectMode, offline, signIn, join, signOut, refreshMe }),
-    [api, actFor, me, gym, selectGym, staffGym, selectStaffGym, mode, selectMode, offline, signIn, join, signOut, refreshMe],
+    () => ({ api, actFor, me, gym, selectGym, staffGym, selectStaffGym, mode, selectMode, offline, signIn, join, signOut, deleteAccount, refreshMe }),
+    [api, actFor, me, gym, selectGym, staffGym, selectStaffGym, mode, selectMode, offline, signIn, join, signOut, deleteAccount, refreshMe],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

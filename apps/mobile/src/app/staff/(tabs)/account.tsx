@@ -1,5 +1,6 @@
 import { Text, View } from 'react-native';
 import { ConfirmEmail } from '@/components/ConfirmEmail';
+import { DeleteAccountLink } from '@/components/DeleteAccountLink';
 import { ModeSwitch } from '@/components/ModeSwitch';
 import { SourceLink } from '@/components/SourceLink';
 import { Button, Card, Choice, Muted, Row, Screen, SectionTitle } from '@/components/ui';
@@ -38,6 +39,7 @@ export default function StaffAccountScreen() {
       <ModeSwitch to="member" />
       <View style={styles.signOut}>
         <Button label="Sign out" variant="secondary" busyLabel="Signing out…" busy={busy === 'sign-out'} onPress={() => void run('sign-out', signOut)} />
+        <DeleteAccountLink />
         <Muted style={styles.centered}>Plans, billing and settings are in the web console.</Muted>
         <SourceLink />
       </View>

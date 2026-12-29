@@ -2,6 +2,7 @@ import Stripe from 'stripe';
 import {
   assertMoney,
   ReaderUnavailableError,
+  ProviderAccessError,
   UnsupportedCapabilityError,
   WebhookVerificationError,
   type CardReader,
@@ -31,7 +32,7 @@ import {
 } from '@openjim/provider-kit';
 import { checkedKeys, CREDENTIAL_FIELDS, NOT_CONNECTED_MESSAGE, stripeMode, type StripeCredentials } from './account.js';
 import { mapDecline } from './declines.js';
-import { chargeFailure, isInvalidRequest, isStripeError, knownCustomer, stripeMessage, unlessMissing } from './errors.js';
+import { chargeFailure, isInvalidRequest, isStripeError, knownCustomer, stripeMessage, unlessMissing, withAccess } from './errors.js';
 import { idempotencyKey, mayBeForgotten, sha256 } from './idempotency.js';
 import { BANK_DEBIT_SETUP_TYPES, idOf, toPaymentMethod } from './mapping.js';
 import { CURRENCIES, fromStripe, isUnitKnown, toStripe } from './units.js';
@@ -189,14 +190,14 @@ export class StripePaymentProvider implements PaymentProvider {
         if (mapped) methods.push(mapped);
       }
     };
-    await knownCustomer(customer, listing());
+    await withAccess(knownCustomer(customer, listing()));
     return methods;
   }
 
   async detachMethod(account: ProviderAccountRef, providerMethodId: string): Promise<void> {
     const stripe = await this.clientFor(account.orgId);
     try {
-      await stripe.paymentMethods.detach(providerMethodId);
+      await withAccess(stripe.paymentMethods.detach(providerMethodId));
     } catch (err) {
       if (!isInvalidRequest(err)) throw err;
       if (err.code === 'resource_missing') return;
@@ -530,7 +531,7 @@ export class StripePaymentProvider implements PaymentProvider {
   private async clientFor(orgId: string): Promise<Stripe> {
     const credentials = await this.resolveCredentials(orgId);
     const secretKey = credentials?.secretKey?.trim();
-    if (!secretKey) throw new Error(NOT_CONNECTED_MESSAGE);
+    if (!secretKey) throw new ProviderAccessError(NOT_CONNECTED_MESSAGE);
     let client = this.clients.get(secretKey);
     if (!client) {
       client = this.createClient(secretKey);

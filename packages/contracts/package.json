@@ -9,6 +9,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./deletion": {
+      "types": "./dist/deletion.d.ts",
+      "default": "./dist/deletion.js"
+    },
     "./memberships": {
       "types": "./dist/memberships.d.ts",
       "default": "./dist/memberships.js"

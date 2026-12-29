@@ -8,6 +8,7 @@ import type { FamilyAtGym } from '@/lib/family';
 import { useSession } from '@/lib/session';
 import { makeStyles } from '@/lib/theme';
 import { CheckinCode } from './CheckinCode';
+import { DeleteAccountLink } from './DeleteAccountLink';
 import { DocumentSigner } from './DocumentSigner';
 import { PersonSwitch } from './PersonSwitch';
 import { Button, ErrorNotice, Loading, Muted } from './ui';
@@ -45,6 +46,7 @@ export function WaiverStep({ gym, family, pending, onChanged }: { gym: Gym; fami
           <DocumentSigner key={`${document.id}:${document.version}`} orgId={gym.orgId} child={child} document={document} defaultName={me?.user.name ?? ''} onSigned={onChanged} onStale={onChanged} />
           {codeWorks ? <Button label={child ? `Show ${child.firstName}’s check-in code` : 'Show my check-in code'} variant="secondary" onPress={() => setShowCode(true)} /> : null}
           <Button label="Sign out" variant="link" onPress={() => void signOut()} />
+          {child ? null : <DeleteAccountLink />}
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

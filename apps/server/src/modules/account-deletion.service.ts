@@ -1,5 +1,5 @@
 import type { api } from '@openjim/contracts';
-import { and, asc, count, eq, gt, inArray, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, isNull, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { z } from 'zod';
 import type { Db, Tx } from '../db/client.js';
@@ -15,13 +15,14 @@ import { hasSystemSender, orgsOf, type AccountDeps } from './accounts.service.js
 import { cancelBooking, cutoffOf } from './appointments/booking.js';
 import { moveMoney } from './appointments/payment.js';
 import { cancelReservation } from './attendance.service.js';
-import { removeMethod, syncMethods } from './billing/payment-methods.js';
-import type { BillingDeps } from './billing/provider.js';
+import { assertProviderAnswers, isAccessRefusal, removeMethod, syncMethods } from './billing/payment-methods.js';
+import { findProvider, type BillingDeps } from './billing/provider.js';
 import { cancelSubscription } from './billing/subscriptions.js';
 import { removeMember } from './families/families.service.js';
 import { nameOf, placeInFamily } from './families/relations.js';
 import { toE164 } from './messaging/address.js';
 import { CALLED_OFF } from './messaging/objections.js';
+import { staffWith, writeToStaff } from './messaging/staff.js';
 import { assertAnotherOwner, takeOffStaff } from './staff.service.js';
 
 /**
@@ -266,16 +267,33 @@ async function endMemberships(tx: Tx, who: Who, personId: string, now: Date): Pr
   if (still) await removeMember(tx, still.familyId, personId);
 }
 
-/** Have the provider forget every payment method, also one from a form that was never finished here. */
+/**
+ * Have the provider forget every payment method, also one from a form that was never finished here. A provider that does
+ * not answer is asked again later. One that refuses the gym's keys would keep the account here for good, so the methods
+ * are then removed here only, and the gym is told to remove them there.
+ */
 async function removeMethods(deps: DeletionDeps, orgId: string, personId: string): Promise<void> {
   const { connected, customers } = await deps.db.withOrg(orgId, async (tx) => ({
     connected: (await tx.select({ provider: orgs.paymentProvider }).from(orgs))[0]!.provider,
     customers: await tx.select().from(providerCustomers).where(eq(providerCustomers.personId, personId)),
   }));
-  if (customers.some((c) => c.provider === connected)) await syncMethods(deps, orgId, personId);
+  /** Without a name, which has to go. What the provider calls them is all the gym needs to find them there. */
+  const tellGym = async (tx: Tx, id: string, record: string | undefined) =>
+    writeToStaff(deps.messenger, tx, orgId, await staffWith(tx, 'billing.manage'), 'billing.card_left_at_provider', `${personId}:${id}`, {
+      provider: { name: findProvider(deps.payments, id)?.displayName ?? id, record: customers.find((c) => c.provider === id)?.providerCustomerId ?? record ?? '' },
+    });
+
+  if (connected && findProvider(deps.payments, connected) && customers.some((c) => c.provider === connected)) {
+    try {
+      await syncMethods(deps, orgId, personId);
+    } catch (err) {
+      if (!isAccessRefusal(err)) throw err;
+      await deps.db.withOrg(orgId, (tx) => tellGym(tx, connected, undefined));
+    }
+  }
   const methods = await deps.db.withOrg(orgId, (tx) => tx.select({ id: paymentMethods.id }).from(paymentMethods).where(eq(paymentMethods.personId, personId)));
   for (const { id } of methods) {
-    await removeMethod(deps, orgId, personId, id).catch((err: unknown) => {
+    await removeMethod(deps, orgId, personId, id, (tx, method) => tellGym(tx, method.provider, method.providerMethodId)).catch((err: unknown) => {
       // The same request sent twice at once.
       if (!(err instanceof HttpError && err.statusCode === 404)) throw err;
     });
@@ -306,18 +324,12 @@ async function settled(tx: Tx, orgId: string, personId: string, now: Date): Prom
   return left.every((rows) => rows.length === 0);
 }
 
-interface Traces {
-  /** First and last name: a first name alone is also that of others. */
-  names: string[];
-  emails: string[];
-  phones: string[];
-}
-
-/** Everything the gym sent them, and what it wrote to others that names them: notices to staff, and what was sent to whoever paid for them. */
-async function eraseMessages(tx: Tx, orgId: string, personId: string | undefined, { names, emails, phones }: Traces, now: Date): Promise<void> {
-  const text = sql`coalesce(${messages.subject}, '') || ' ' || ${messages.bodyText} || ' ' || coalesce(${messages.bodyHtml}, '')`;
-  const pattern = (value: string) => `(^|\\W)${value.replace(/[^\p{L}\p{N} ]/gu, '\\$&')}(\\W|$)`;
-  const mentions = [...names, ...emails].map((value) => sql`${text} ~* ${pattern(value)}`);
+/**
+ * Everything the gym sent them, and what it wrote to others about them: notices to staff, and what was sent to whoever paid
+ * for them. Never found by their name, which can be that of somebody else, or of the gym. So a message from before
+ * `about_person_id` was recorded, and one about several people, stays as it is.
+ */
+async function eraseMessages(tx: Tx, orgId: string, personId: string | undefined, login: string, now: Date): Promise<void> {
   await tx
     .update(messages)
     .set({
@@ -327,6 +339,7 @@ async function eraseMessages(tx: Tx, orgId: string, personId: string | undefined
       bodyText: '',
       bodyHtml: null,
       providerMessageId: null,
+      requestHash: null,
       status: sql`case when ${messages.status} = 'queued' then 'canceled' else ${messages.status} end`,
       detail: sql`case when ${messages.status} = 'queued' then ${CALLED_OFF.account} end`,
       finishedAt: sql`case when ${messages.status} = 'queued' then ${now.toISOString()}::timestamptz else ${messages.finishedAt} end`,
@@ -335,9 +348,8 @@ async function eraseMessages(tx: Tx, orgId: string, personId: string | undefined
       and(
         eq(messages.orgId, orgId),
         or(
-          personId ? eq(messages.personId, personId) : undefined,
-          and(sql`${messages.personId} is null`, or(inArray(messages.recipient, [...emails, ...phones]), ...mentions)),
-          ...names.map((name) => sql`starts_with(${messages.bodyText}, ${`About ${name}:`})`),
+          ...(personId ? [eq(messages.personId, personId), eq(messages.aboutPersonId, personId)] : []),
+          and(isNull(messages.personId), eq(messages.recipient, login)),
         ),
       ),
     );
@@ -345,17 +357,26 @@ async function eraseMessages(tx: Tx, orgId: string, personId: string | undefined
 
 const lower = (column: PgColumn) => sql`lower(${column})`;
 
-/** A block on writing to an address goes with it, unless somebody else at the gym has the same address. */
-async function eraseSuppressions(tx: Tx, orgId: string, { emails, phones }: Traces): Promise<void> {
-  for (const address of emails) {
-    if ((await tx.$count(people, and(eq(people.orgId, orgId), eq(lower(people.email), address)))) > 0) continue;
-    await tx.delete(messageSuppressions).where(and(eq(messageSuppressions.orgId, orgId), eq(messageSuppressions.channel, 'email'), eq(messageSuppressions.address, address)));
-  }
+interface Addresses {
+  emails: string[];
+  phones: string[];
+}
+
+/** Of someone's addresses, those that nobody else at the gym has, such as their family. For once their own profile is empty. */
+async function onlyTheirs(tx: Tx, orgId: string, { emails, phones }: Addresses): Promise<Addresses> {
+  const nobody = async (has: SQL) => (await tx.$count(people, and(eq(people.orgId, orgId), has))) === 0;
+  const left: Addresses = { emails: [], phones: [] };
+  for (const address of emails) if (await nobody(eq(lower(people.email), address))) left.emails.push(address);
   for (const address of phones) {
-    const sameNumber = sql`right(regexp_replace(${people.phone}, '\\D', '', 'g'), 9) = right(${address}, 9)`;
-    if ((await tx.$count(people, and(eq(people.orgId, orgId), sameNumber))) > 0) continue;
-    await tx.delete(messageSuppressions).where(and(eq(messageSuppressions.orgId, orgId), eq(messageSuppressions.channel, 'sms'), eq(messageSuppressions.address, address)));
+    if (await nobody(sql`right(regexp_replace(${people.phone}, '\\D', '', 'g'), 9) = right(${address}, 9)`)) left.phones.push(address);
   }
+  return left;
+}
+
+/** A block on writing to an address goes with the address. */
+async function eraseSuppressions(tx: Tx, orgId: string, { emails, phones }: Addresses): Promise<void> {
+  const blocked = (channel: 'email' | 'sms', addresses: string[]) => and(eq(messageSuppressions.channel, channel), inArray(messageSuppressions.address, addresses));
+  await tx.delete(messageSuppressions).where(and(eq(messageSuppressions.orgId, orgId), or(blocked('email', emails), blocked('sms', phones))));
 }
 
 /** Events hold ids, apart from texts people wrote, what providers said about an address, and where a lead came from. */
@@ -380,7 +401,8 @@ async function erasePerson(tx: Tx, orgId: string, personId: string, now: Date): 
   }
   await tx.update(trials).set({ emailKey: null }).where(its(trials));
   await tx.update(automationRuns).set({ status: 'stopped', detail: CALLED_OFF.account, nextStepAt: null, endedAt: now }).where(and(its(automationRuns), eq(automationRuns.status, 'active')));
-  await tx.update(appointmentBookings).set({ guestToken: null }).where(its(appointmentBookings));
+  // Of a booking from the public page, the hash is of a name and an address too, and who guesses them right can tell.
+  await tx.update(appointmentBookings).set({ guestToken: null, requestHash: null }).where(its(appointmentBookings));
   await tx.update(checkins).set({ overrideReason: null }).where(its(checkins));
   await tx.update(subscriptions).set({ cancelReason: null }).where(its(subscriptions));
   // One of the reasons is an injury.
@@ -419,7 +441,7 @@ async function eraseCoach(tx: Tx, orgId: string, userId: string): Promise<void> 
   for (const table of [coachQualifications, coachNotes, coachWeeklyHours, coachDateHours, coachTimeOff]) {
     await tx.delete(table).where(and(eq(table.orgId, orgId), eq(table.userId, userId)));
   }
-  await tx.update(coverRequests).set({ note: null }).where(and(eq(coverRequests.orgId, orgId), eq(coverRequests.userId, userId)));
+  await tx.update(coverRequests).set({ note: null, requestHash: null }).where(and(eq(coverRequests.orgId, orgId), eq(coverRequests.userId, userId)));
 }
 
 /** Erase someone at one gym. False when something has been added since it was settled. */
@@ -428,8 +450,8 @@ async function erase({ db, messenger }: DeletionDeps, { orgId, userId, personId 
     const [user] = await tx.select().from(users).where(eq(users.id, userId));
     // The same request sent twice at once.
     if (!user) return true;
-    const traces: Traces = { names: [], emails: [user.email.trim().toLowerCase()], phones: [] };
-    const names = [user.name.trim()];
+    const login = user.email.trim().toLowerCase();
+    const addresses: Addresses = { emails: [login], phones: [] };
     if ((await tx.$count(orgMembers, and(eq(orgMembers.orgId, orgId), eq(orgMembers.userId, userId)))) > 0) return false;
 
     if (personId) {
@@ -443,29 +465,28 @@ async function erase({ db, messenger }: DeletionDeps, { orgId, userId, personId 
 
       const { settings } = await messenger.orgContext(tx, orgId);
       const phone = person.phone ? toE164(person.phone, settings.countryCode) : undefined;
-      names.push(nameOf(person));
-      if (person.email) traces.emails.push(person.email.trim().toLowerCase());
-      if (phone) traces.phones.push(phone);
+      if (person.email) addresses.emails.push(person.email.trim().toLowerCase());
+      if (phone) addresses.phones.push(phone);
       const no = { category: 'marketing', granted: false } as const;
       await messenger.setConsent(tx, orgId, personId, [{ channel: 'email', ...no }, { channel: 'sms', ...no }], 'member');
       await erasePerson(tx, orgId, personId, now);
-      await eraseEvents(tx, orgId, personId, traces.phones);
       await emit(tx, orgId, 'person.deleted', { personId });
     }
-    traces.names = names.filter((name) => /\s/.test(name));
     await eraseCoach(tx, orgId, userId);
-    await eraseMessages(tx, orgId, personId, traces, now);
-    await eraseSuppressions(tx, orgId, traces);
-    await tx.delete(staffInvites).where(and(eq(staffInvites.orgId, orgId), inArray(lower(staffInvites.email), traces.emails)));
+    await eraseMessages(tx, orgId, personId, login, now);
+    const theirs = await onlyTheirs(tx, orgId, addresses);
+    if (personId) await eraseEvents(tx, orgId, personId, theirs.phones);
+    await eraseSuppressions(tx, orgId, theirs);
+    await tx.delete(staffInvites).where(and(eq(staffInvites.orgId, orgId), eq(staffInvites.email, login)));
     return true;
   });
 }
 
-/** Every gym that knows the account: those it belongs to, those where it once worked, and those that wrote to its address outside a profile. */
+/** Every gym that knows the account: those it belongs to, those where it once worked, those that invited its address to the staff, and those that wrote to it outside a profile. */
 async function gymsWithTraces(tx: Tx | Db, userId: string): Promise<string[]> {
   const { rows } = await tx.execute<{ org_id: string }>(sql`
     select org_id from coach_profiles where user_id = ${userId}
-    union select i.org_id from staff_invites i join users u on lower(u.email) = lower(i.email) where u.id = ${userId} and i.accepted_at is not null
+    union select i.org_id from staff_invites i join users u on lower(u.email) = lower(i.email) where u.id = ${userId}
     union select m.org_id from messages m join users u on lower(u.email) = m.recipient where u.id = ${userId} and m.person_id is null and m.org_id is not null`);
   return [...new Set([...(await orgsOf(tx, userId)), ...rows.map((r) => r.org_id)])];
 }
@@ -502,7 +523,12 @@ export async function deleteAccount(deps: DeletionDeps, userId: string, now: Dat
   for (let round = 0; round < ROUNDS; round++) {
     // All gyms are asked before anything is changed at one of them.
     refuse((await previewDeletion(deps, userId, now)).gyms);
-    for (const orgId of await gymsWithTraces(db.system, userId)) {
+    const gyms = await gymsWithTraces(db.system, userId);
+    for (const orgId of gyms) {
+      const { personId } = await db.withOrg(orgId, (tx) => whoAt(tx, orgId, userId));
+      if (personId) await assertProviderAnswers(deps, orgId, personId);
+    }
+    for (const orgId of gyms) {
       const who = await db.withOrg(orgId, (tx) => whoAt(tx, orgId, userId));
       const { personId } = who;
       if (personId) {

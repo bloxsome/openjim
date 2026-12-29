@@ -53,7 +53,7 @@ export function enquiryMessages(deps: SubscriberDeps): EventSubscriber {
         note: known ? 'You already have a profile for this email address.' : 'This is a new lead.',
       },
       link: { url: `${config.publicWebUrl}/people/${person.id}?tab=activity` },
-    });
+    }, person.id);
   }
 
   return {
