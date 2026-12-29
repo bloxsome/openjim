@@ -147,11 +147,11 @@ function SwitchDialog({
           const result = member
             ? await api.POST('/v1/my/orgs/{orgId}/subscriptions/{subscriptionId}/plan-switch', { params: { path }, body: { ...body, expectedCredits: quote.credits } })
             : await api.POST('/v1/orgs/{orgId}/subscriptions/{subscriptionId}/plan-switch', { params: { path }, body: { ...body, expectedPayBackAmount: quote.payBackAmount } });
-          request.settle(result);
+          const known = request.settle(result);
           const message = failure(result, 'Could not change the plan');
           if (message) {
             // While the outcome is unknown the same request has to be sent again, for the amounts it was made with.
-            if (result.response.status < 500) preview.reload();
+            if (known) preview.reload();
             return message;
           }
           onDone();

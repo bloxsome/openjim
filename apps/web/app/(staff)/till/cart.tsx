@@ -138,8 +138,7 @@ export function Cart({
         params: { path: { orgId } },
         body: { ...cart, requestId: request.idFor(), payment, expectedAmount: quote.amount },
       });
-      request.settle(result);
-      sure = result.response.status < 500;
+      sure = request.settle(result);
       setError(failure(result, 'Could not sell this'));
       if (result.data) onSold(result.data);
       else if (sure) {
@@ -170,7 +169,7 @@ export function Cart({
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-display text-lg">Cart</h2>
         {(lines.length > 0 || customer) && (
-          <Button small variant="ghost" disabled={busy} onClick={onClear}>
+          <Button small variant="ghost" disabled={busy} onClick={() => (request.startOver(), onClear())}>
             Clear
           </Button>
         )}

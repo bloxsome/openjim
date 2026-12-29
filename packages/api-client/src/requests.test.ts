@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { bookingKey, isOver, RequestId } from './requests.js';
+import { bookingKey, RequestId } from './requests.js';
 
 const ids = () => {
   let n = 0;
@@ -8,8 +8,49 @@ const ids = () => {
 const nine = { typeId: 't', coachUserId: 'c', locationId: 'l', startsAt: '2030-01-01T09:00:00.000Z' };
 
 it('takes only a clear answer for the end of a request that must not be done twice', () => {
-  expect([isOver(201), isOver(402, 'payment_failed'), isOver(409, 'conflict')]).toEqual([true, true, true]);
-  expect([isOver(0, 'network'), isOver(502, 'http_error'), isOver(409, 'already_sent')]).toEqual([false, false, false]);
+  const after = (status: number, code?: string) => {
+    const request = ids();
+    const first = request.idFor();
+    return [request.answered(status, code), request.idFor() !== first];
+  };
+  for (const [status, code] of [[201], [400, 'bad_request'], [402, 'payment_failed'], [409, 'conflict']] as const) expect(after(status, code)).toEqual([true, true]);
+  for (const status of [0, 408, 500, 502]) expect(after(status)).toEqual([false, false]);
+  expect(after(409, 'already_sent')).toEqual([true, false]);
+});
+
+const door = [[401, 'unauthorized'], [403, 'forbidden'], [429, 'rate_limited'], [400, 'validation_failed']] as const;
+
+it.each(door)('keeps the id when a try without an answer is followed by %i %s, which says nothing about it', (status, code) => {
+  for (const hear of [(r: RequestId) => r.answered(502), (r: RequestId) => r.answered(408), () => undefined /* the call failed, so nobody told it */]) {
+    const request = ids();
+    const first = request.idFor();
+    hear(request);
+    expect(request.idFor()).toBe(first);
+    expect(request.answered(status, code)).toBe(false);
+    expect(request.answered(status, code)).toBe(false);
+    expect(request.idFor()).toBe(first);
+    // The server has looked now.
+    expect(request.answered(409, 'conflict')).toBe(true);
+    expect(request.idFor()).not.toBe(first);
+  }
+});
+
+it.each(door)('is in no doubt after %i %s to a first try', (status, code) => {
+  const request = ids();
+  request.idFor();
+  expect(request.answered(status, code)).toBe(true);
+});
+
+it('never holds on to a person: another choice or starting over gives a new id, without the old doubt', () => {
+  const request = ids();
+  const first = request.idFor('a');
+  request.answered(0);
+  const second = request.idFor('b');
+  expect(second).not.toBe(first);
+  expect(request.answered(403)).toBe(true);
+  request.answered(409, 'already_sent');
+  request.startOver();
+  expect(request.idFor('b')).not.toBe(second);
 });
 
 it('keeps the id of a booking until it has a clear answer or another time is chosen', () => {

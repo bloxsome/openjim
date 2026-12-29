@@ -2,7 +2,7 @@ import createClient, { type Client } from 'openapi-fetch';
 import type { components, paths } from './schema.js';
 
 export type { components, paths };
-export { bookingKey, isOver, RequestId } from './requests.js';
+export { bookingKey, RequestId } from './requests.js';
 export type Schemas = components['schemas'];
 export type ApiClient = Client<paths>;
 
