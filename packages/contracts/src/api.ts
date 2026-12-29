@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { keysOf } from './keys.js';
 import { InviteEmail, Person, PublicOrg } from './people.js';
-import { credentialFields, id, isoDate } from './primitives.js';
+import { brandColor, credentialFields, hexColor, id, isoDate } from './primitives.js';
 import { METRICS, REPORT_KEYS, REPORT_PERIODS } from './reports.js';
 
 export * from './appointments.js';
@@ -30,6 +30,7 @@ export const Org = z.object({
   /** Payment provider used for card and bank payments, if one is set. */
   paymentProvider: z.string().nullable(),
   defaultCurrency: z.string().length(3),
+  brandColor,
   createdAt: z.iso.datetime(),
 });
 
@@ -67,6 +68,7 @@ export const MemberOf = z.object({
   personId: id,
   /** The zone of the gym's own dates, as for staff. A class has its own. */
   timezone: z.string(),
+  brandColor,
 });
 
 export const OrgMember = z.object({ user: User, roleId: id });
@@ -106,7 +108,11 @@ export const MeResponse = z.object({
   memberOf: z.array(MemberOf),
 });
 
-export const UpdateOrgBody = z.object({ name: z.string().min(1).max(120) });
+export const UpdateOrgBody = z.object({
+  name: z.string().min(1).max(120).optional(),
+  /** Null goes back to the default color. */
+  brandColor: hexColor.nullable().optional(),
+});
 
 const timezone = z
   .string()

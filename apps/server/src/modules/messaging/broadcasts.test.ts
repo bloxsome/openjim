@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { addMemberWithAccount, addStaff, registerOwner, harnessForFile, unique, orgCaller, type Actor } from '../../test/harness.js';
+import { addMemberWithAccount, addStaff, refusal, registerOwner, harnessForFile, unique, orgCaller, type Actor } from '../../test/harness.js';
 import { prepareBroadcast } from './broadcasts.js';
 import { SKIP } from './objections.js';
 
@@ -136,6 +136,34 @@ describe('audience and send', () => {
     expect(log.find((m: { personId: string }) => m.personId === refused.id)).toMatchObject({ status: 'skipped', detail: SKIP.noConsent });
     expect((await create(owner, body)).json().id).toBe(a.json().id);
     expect((await create(owner, { templateId: template.id })).statusCode).toBe(400);
+  });
+
+  it('says so when a request is repeated with something else in it, also once it is on its way', async () => {
+    const owner = await gym();
+    await addPerson(owner);
+    const template = async (text: string) => (await call(owner, 'POST', '/message-templates', { name: text, category: 'marketing', ...EMAIL })).json().id;
+    const [news, other] = [await template('News'), await template('Other')];
+    for (const sent of [{ message: EMAIL }, { message: undefined, templateId: news }]) {
+      const body = { requestId: randomUUID(), filter: { personStatus: ['active'], noCheckinDays: 30 }, ...sent };
+      const { id } = (await create(owner, body)).json();
+      // Neither what was sent nor who gets it depends on the order of the fields.
+      expect((await create(owner, { ...body, filter: { noCheckinDays: 30, personStatus: ['active'] } })).json().id).toBe(id);
+      const changed = [
+        { filter: { personStatus: ['active'] } }, { name: 'Open evening' },
+        { message: { ...EMAIL, body: 'Another text' }, templateId: undefined }, { message: undefined, templateId: other },
+      ];
+      const refused = async () => {
+        for (const change of changed) expect(await refusal(create(owner, { ...body, ...change }))).toEqual([409, 'already_sent']);
+      };
+      await refused();
+      if (sent.templateId) await call(owner, 'PATCH', `/message-templates/${news}`, { body: 'Reworded' });
+      await h.processEvents(owner.orgId);
+      await prepareBroadcast(h, owner.orgId, id);
+      await refused();
+      await call(owner, 'POST', `/broadcasts/${id}/cancel`);
+      expect((await create(owner, body)).json()).toMatchObject({ id, status: 'canceled' });
+    }
+    expect((await call(owner, 'GET', '/broadcasts')).json()).toHaveLength(2);
   });
 });
 

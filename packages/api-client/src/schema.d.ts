@@ -99,6 +99,7 @@ export interface paths {
                                     slug: string;
                                     paymentProvider: string | null;
                                     defaultCurrency: string;
+                                    brandColor: string | null;
                                     /** Format: date-time */
                                     createdAt: string;
                                 };
@@ -123,6 +124,7 @@ export interface paths {
                                 /** Format: uuid */
                                 personId: string;
                                 timezone: string;
+                                brandColor: string | null;
                             }[];
                         };
                     };
@@ -213,6 +215,7 @@ export interface paths {
                                     slug: string;
                                     paymentProvider: string | null;
                                     defaultCurrency: string;
+                                    brandColor: string | null;
                                     /** Format: date-time */
                                     createdAt: string;
                                 };
@@ -237,6 +240,7 @@ export interface paths {
                                 /** Format: uuid */
                                 personId: string;
                                 timezone: string;
+                                brandColor: string | null;
                             }[];
                         };
                     };
@@ -397,6 +401,7 @@ export interface paths {
                                     slug: string;
                                     paymentProvider: string | null;
                                     defaultCurrency: string;
+                                    brandColor: string | null;
                                     /** Format: date-time */
                                     createdAt: string;
                                 };
@@ -421,6 +426,7 @@ export interface paths {
                                 /** Format: uuid */
                                 personId: string;
                                 timezone: string;
+                                brandColor: string | null;
                             }[];
                         };
                     };
@@ -579,6 +585,7 @@ export interface paths {
                                     slug: string;
                                     paymentProvider: string | null;
                                     defaultCurrency: string;
+                                    brandColor: string | null;
                                     /** Format: date-time */
                                     createdAt: string;
                                 };
@@ -603,6 +610,7 @@ export interface paths {
                                 /** Format: uuid */
                                 personId: string;
                                 timezone: string;
+                                brandColor: string | null;
                             }[];
                         };
                     };
@@ -688,6 +696,7 @@ export interface paths {
                             slug: string;
                             paymentProvider: string | null;
                             defaultCurrency: string;
+                            brandColor: string | null;
                             /** Format: date-time */
                             createdAt: string;
                         };
@@ -741,7 +750,8 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        name: string;
+                        name?: string;
+                        brandColor?: string | null;
                     };
                 };
             };
@@ -759,6 +769,7 @@ export interface paths {
                             slug: string;
                             paymentProvider: string | null;
                             defaultCurrency: string;
+                            brandColor: string | null;
                             /** Format: date-time */
                             createdAt: string;
                         };
@@ -2194,6 +2205,7 @@ export interface paths {
                                     slug: string;
                                     paymentProvider: string | null;
                                     defaultCurrency: string;
+                                    brandColor: string | null;
                                     /** Format: date-time */
                                     createdAt: string;
                                 };
@@ -2218,6 +2230,7 @@ export interface paths {
                                 /** Format: uuid */
                                 personId: string;
                                 timezone: string;
+                                brandColor: string | null;
                             }[];
                         };
                     };
@@ -2850,6 +2863,7 @@ export interface paths {
                             id: string;
                             name: string;
                             slug: string;
+                            brandColor: string | null;
                         };
                     };
                 };
@@ -2936,6 +2950,7 @@ export interface paths {
                                     slug: string;
                                     paymentProvider: string | null;
                                     defaultCurrency: string;
+                                    brandColor: string | null;
                                     /** Format: date-time */
                                     createdAt: string;
                                 };
@@ -2960,6 +2975,7 @@ export interface paths {
                                 /** Format: uuid */
                                 personId: string;
                                 timezone: string;
+                                brandColor: string | null;
                             }[];
                         };
                     };
@@ -3062,6 +3078,7 @@ export interface paths {
                                 id: string;
                                 name: string;
                                 slug: string;
+                                brandColor: string | null;
                             };
                         };
                     };
@@ -3136,6 +3153,7 @@ export interface paths {
                                 id: string;
                                 name: string;
                                 slug: string;
+                                brandColor: string | null;
                             };
                         };
                     };
@@ -4717,6 +4735,7 @@ export interface paths {
                                 name: string;
                                 slug: string;
                                 timezone: string;
+                                brandColor: string | null;
                             };
                             firstName: string;
                             refusal: {
@@ -5563,6 +5582,7 @@ export interface paths {
                                 name: string;
                                 slug: string;
                                 timezone: string;
+                                brandColor: string | null;
                             };
                             firstName: string;
                             refusal: {
@@ -5717,6 +5737,7 @@ export interface paths {
                                 name: string;
                                 slug: string;
                                 timezone: string;
+                                brandColor: string | null;
                             };
                             firstName: string;
                             refusal: {
@@ -5871,6 +5892,7 @@ export interface paths {
                                 name: string;
                                 slug: string;
                                 timezone: string;
+                                brandColor: string | null;
                             };
                             firstName: string;
                             refusal: {
@@ -6024,6 +6046,7 @@ export interface paths {
                                 name: string;
                                 slug: string;
                                 timezone: string;
+                                brandColor: string | null;
                             };
                             firstName: string;
                             refusal: {
@@ -7577,6 +7600,7 @@ export interface paths {
                             slug: string;
                             paymentProvider: string | null;
                             defaultCurrency: string;
+                            brandColor: string | null;
                             /** Format: date-time */
                             createdAt: string;
                         };
@@ -22797,6 +22821,7 @@ export interface paths {
                         "application/json": {
                             gymName: string;
                             gymSlug: string;
+                            brandColor: string | null;
                             type: string;
                             coach: string;
                             location: {
@@ -22910,6 +22935,7 @@ export interface paths {
                         "application/json": {
                             gymName: string;
                             gymSlug: string;
+                            brandColor: string | null;
                             type: string;
                             coach: string;
                             location: {
@@ -23026,6 +23052,7 @@ export interface paths {
                         "application/json": {
                             gymName: string;
                             gymSlug: string;
+                            brandColor: string | null;
                             type: string;
                             coach: string;
                             location: {
@@ -24845,6 +24872,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             gymName: string;
+                            brandColor: string | null;
                             locationName: string;
                             timezone: string;
                             lookup: boolean;
@@ -24961,6 +24989,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             gymName: string;
+                            brandColor: string | null;
                             locationName: string;
                             timezone: string;
                             lookup: boolean;
@@ -43683,6 +43712,20 @@ export interface paths {
                         };
                     };
                 };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                            };
+                        };
+                    };
+                };
             };
         };
         delete?: never;
@@ -44002,6 +44045,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             orgName: string;
+                            brandColor: string | null;
                             /** @enum {string} */
                             channel: "email" | "sms";
                             subscribed: boolean;
@@ -44054,6 +44098,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             orgName: string;
+                            brandColor: string | null;
                             /** @enum {string} */
                             channel: "email" | "sms";
                             subscribed: boolean;
@@ -44540,6 +44585,20 @@ export interface paths {
                 };
                 /** @description Default Response */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };

@@ -22,6 +22,45 @@ test('rename the gym; add and edit locations; an unknown time zone is refused', 
   await expect(item(owner, 'Uptown Loft')).toContainText('Asia/Tokyo');
 });
 
+test('the brand color of the gym is on its pages from the first answer, and can go back to the default', async ({ owner, gym, open }) => {
+  const TEAL = 'rgb(15, 118, 110)';
+  const DEFAULT = 'rgb(37, 99, 235)';
+  const save = owner.getByRole('button', { name: 'Save color' });
+  // Not the button that is pressed, which has a lighter shade while the pointer is on it.
+  const sample = owner.getByRole('button', { name: 'Save name' });
+  await owner.goto('/settings');
+  await expect(sample).toHaveCSS('background-color', DEFAULT);
+
+  await owner.getByLabel('Brand color', { exact: true }).fill('teal');
+  await save.click();
+  await expect(alert(owner)).toContainText('three or six digits');
+  await owner.getByLabel('Brand color', { exact: true }).fill('#0F766E');
+  // The preview shows it before the console has it.
+  await expect(owner.getByTestId('brand-preview-light').getByText('Button')).toHaveCSS('background-color', TEAL);
+  await expect(sample).toHaveCSS('background-color', DEFAULT);
+  await save.click();
+  await expect(owner.getByText('Color saved.')).toBeVisible();
+  await expect(sample).toHaveCSS('background-color', TEAL);
+  await owner.reload();
+  await expect(sample).toHaveCSS('background-color', TEAL);
+
+  const visitor = await open();
+  for (const path of [`/join/${gym.slug}`, `/join/${gym.slug}/enquire`, `/book/${gym.slug}`]) {
+    expect(await (await visitor.request.get(path)).text(), path).toContain('--oj-brand: #0f766e');
+  }
+  await visitor.goto(`/join/${gym.slug}`);
+  await expect(visitor.getByRole('button', { name: /join|create/i }).first()).toHaveCSS('background-color', TEAL);
+  const member = await open(await gym.addMember());
+  await member.goto('/member');
+  await expect(member.locator('main')).toBeVisible();
+  await expect.poll(() => member.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--oj-brand').trim())).toBe('#0f766e');
+
+  await owner.getByLabel('Brand color', { exact: true }).fill('');
+  await save.click();
+  await expect(sample).toHaveCSS('background-color', DEFAULT);
+  expect(await (await visitor.request.get(`/join/${gym.slug}`)).text()).not.toContain('#0f766e');
+});
+
 test('create, edit and delete a role', async ({ owner }) => {
   await owner.goto('/settings');
   await owner.getByRole('button', { name: 'New role' }).click();

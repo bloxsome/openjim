@@ -47,12 +47,13 @@ const tags = ['kiosk'];
 const status = ({ db, config }: AppDeps, kiosk: KioskRow) =>
   db.withOrg(kiosk.orgId, async (tx) => {
     const settings = await getCheckinSettings(tx);
-    const [org] = await tx.select({ name: orgs.name }).from(orgs);
+    const [org] = await tx.select({ name: orgs.name, brandColor: orgs.brandColor }).from(orgs);
     const [location] = await tx.select().from(locations).where(eq(locations.id, kiosk.locationId));
     const asksForCode = settings.appCheckin === 'gym_code' || settings.appCheckin === 'kiosk_code';
     const code = asksForCode ? await currentKioskCode(tx, kiosk.orgId, kiosk.locationId, new Date()) : null;
     return {
       gymName: org!.name,
+      brandColor: org!.brandColor,
       locationName: location!.name,
       timezone: location!.timezone,
       lookup: settings.kioskLookup,
@@ -169,7 +170,7 @@ export const kioskRoutes =
         const kiosk = await kioskAuth.authenticate(req, reply);
         const now = new Date();
         return db.withOrg(kiosk.orgId, async (tx) =>
-          visitView(tx, kiosk, await openVisit(tx, kiosk, req.body.requestId, now, () => identify(tx, kiosk.orgId, req.body.value, now)), now),
+          visitView(tx, kiosk, await openVisit(tx, kiosk, req.body, now, () => identify(tx, kiosk.orgId, req.body.value, now)), now),
         );
       },
     );
@@ -189,11 +190,11 @@ export const kioskRoutes =
       },
       async (req, reply) => {
         const kiosk = await kioskAuth.authenticate(req, reply);
-        const { name, phoneDigits, requestId } = req.body;
+        const { name, phoneDigits } = req.body;
         const now = new Date();
         return db.withOrg(kiosk.orgId, async (tx) => {
           if (!(await getCheckinSettings(tx)).kioskLookup) throw new HttpError(403, 'lookup_off', 'Scan your code, or check in at the front desk');
-          return visitView(tx, kiosk, await openVisit(tx, kiosk, requestId, now, () => findByNameAndPhone(tx, name, phoneDigits)), now);
+          return visitView(tx, kiosk, await openVisit(tx, kiosk, req.body, now, () => findByNameAndPhone(tx, name, phoneDigits)), now);
         });
       },
     );

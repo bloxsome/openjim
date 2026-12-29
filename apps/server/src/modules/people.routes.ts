@@ -275,7 +275,7 @@ const signUpRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, deps) => {
       },
     },
     async (req) => {
-      const [org] = await db.system.select({ id: orgs.id, name: orgs.name, slug: orgs.slug }).from(orgs).where(eq(orgs.slug, req.params.slug));
+      const [org] = await db.system.select({ id: orgs.id, name: orgs.name, slug: orgs.slug, brandColor: orgs.brandColor }).from(orgs).where(eq(orgs.slug, req.params.slug));
       if (!org) throw notFound('Gym not found');
       return org;
     },
@@ -338,7 +338,7 @@ const signUpRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, deps) => {
 };
 
 const myProfileRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, { db, auth }) => {
-  const publicOrg = { id: orgs.id, name: orgs.name, slug: orgs.slug };
+  const publicOrg = { id: orgs.id, name: orgs.name, slug: orgs.slug, brandColor: orgs.brandColor };
 
   app.get(
     '/my/orgs/:orgId/profile',

@@ -2,7 +2,7 @@
 
 import { useParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { api, failure, type EnquiryForm } from '@/lib/api';
+import { api, errorCode, failure, type EnquiryForm } from '@/lib/api';
 import { text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { Card, Checkbox, ErrorNote, Field, Form, Loading, Notice, Textarea } from '../../../ui';
@@ -83,8 +83,9 @@ export default function EnquirePage() {
           const message = failure(result, 'Could not send the form');
           if (!message) return setSent(true);
           if (result.response.status !== 409) return message;
-          // The page was open for a day. What has been typed stays; only the token is replaced.
+          // The page was open for a day, or this was sent before with something else in it. What has been typed stays; only the token is replaced.
           form.reload();
+          if (errorCode(result.error) === 'already_sent') return 'We already have what you sent first, which is not quite the same. To send this as well, press Send once more.';
           return 'This form had been open for too long. It is ready again: press Send once more.';
         }}
       >

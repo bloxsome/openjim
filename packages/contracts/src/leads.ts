@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, isoDate, NamedRef, page } from './primitives.js';
+import { brandColor, id, isoDate, NamedRef, page } from './primitives.js';
 
 const isoDateTime = z.iso.datetime();
 
@@ -208,7 +208,7 @@ export const TrialSession = z.object({
 });
 
 export const Trial = z.object({
-  gym: z.object({ name: z.string(), slug: z.string(), timezone: z.string() }),
+  gym: z.object({ name: z.string(), slug: z.string(), timezone: z.string(), brandColor }),
   firstName: z.string(),
   /** Why no class can be booked with a trial, if none can. */
   refusal: z.object({ reason: z.enum(['trial_off', 'trial_member', 'trial_used', 'trial_ended']), message: z.string() }).nullable(),

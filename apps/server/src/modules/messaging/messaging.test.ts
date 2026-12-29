@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { ResendEmailProvider } from '@openjim/email-resend';
 import { FakeEmailProvider, type DeliveryEvent, type MessagingWebhookRequest, type SmsEvent } from '@openjim/provider-kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addMemberWithAccount, addStaff, registerOwner, startHarness, unique, type Actor, type Harness } from '../../test/harness.js';
+import { addMemberWithAccount, addStaff, refusal, registerOwner, startHarness, unique, type Actor, type Harness } from '../../test/harness.js';
 import { afterQuietHours, toE164 } from './address.js';
 import type { Outgoing } from './messenger.js';
 import { SKIP } from './objections.js';
@@ -74,6 +74,28 @@ describe('sending', () => {
     expect(events.rows).toEqual([{ type: 'message.sent' }]);
   });
 
+  it('says so when a request is repeated with something else in it', async () => {
+    const owner = await registerOwner(h);
+    const person = await addPerson(owner);
+    const base = `/orgs/${owner.orgId}`;
+    const text = { channel: 'email', subject: 'Hello', body: 'Dear {{person.firstName}}' };
+    for (const own of [false, true]) {
+      const { id: templateId } = (await call(owner, 'POST', `${base}/message-templates`, { name: 'Tip', category: 'transactional', ...text })).json();
+      const [sent, instead] = own ? [{ templateId }, { message: text }] : [{ message: text }, { templateId }];
+      const requestId = randomUUID();
+      const send = (body: object) => call(owner, 'POST', `${base}/people/${person.id}/messages`, { requestId, ...body });
+      const { id } = (await send(sent)).json();
+      for (const other of [{ message: { ...text, body: 'Bye' } }, { message: { ...text, subject: 'Bye' } }, instead]) {
+        expect(await refusal(send(other))).toEqual([409, 'already_sent']);
+      }
+      // What it says was settled then, whatever has become of the person and the template.
+      await call(owner, 'PATCH', `${base}/people/${person.id}`, { firstName: 'Kim' });
+      await call(owner, 'DELETE', `${base}/message-templates/${templateId}`);
+      await h.deliverMessages(owner.orgId);
+      expect((await send(sent)).json()).toMatchObject({ id, status: 'sent' });
+    }
+  });
+
   it('links to the member page only for people who can sign in there', async () => {
     const owner = await registerOwner(h);
     const member = await addMemberWithAccount(h, owner.orgId);
@@ -115,7 +137,7 @@ describe('sending', () => {
 
     // Opening the link changes nothing (mail scanners open links); the one-click form post does.
     const url = `/v1/public/unsubscribe/${allowed.id}`;
-    expect((await h.app.inject({ url })).json()).toEqual({ orgName: 'Iron Works', channel: 'email', subscribed: true });
+    expect((await h.app.inject({ url })).json()).toEqual({ orgName: 'Iron Works', brandColor: null, channel: 'email', subscribed: true });
     const posted = await h.app.inject({ method: 'POST', url, headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: 'List-Unsubscribe=One-Click' });
     expect(posted.json()).toMatchObject({ subscribed: false });
     const { rows: consents } = await h.db.pool.query("select message_id from message_consents where person_id = $1 and source = 'unsubscribe_link'", [person.id]);

@@ -109,7 +109,7 @@ The table divides the domain, not the folders: some modules are single files.
 | Module | Covers | Planned |
 | --- | --- | --- |
 | identity | Users, sessions, roles, permissions, families | |
-| org | Organization, locations, settings | Terminology, branding |
+| org | Organization, locations, settings, brand color | Terminology, logo |
 | people | Member and lead profiles, notes | Custom fields, tags |
 | catalog | Plans, class packs, credits, products, discounts at the till | Promo codes |
 | billing | Subscriptions, invoices, payment attempts, dunning, refunds | |
@@ -287,7 +287,7 @@ One Expo app with three modes selected by role and device setting:
 - **Staff:** rosters, single and bulk check-in, notes, sales, appointments.
 - **Kiosk:** built as a web page (`/kiosk`) on a paired device instead, so that any tablet works without an app store. Waivers, purchases and an offline queue are not built.
 
-Branding (name, icon, colors, link scheme, version, server URL) is build-time configuration, so a gym's branded app is the same code with a different config file. Push goes through a push adapter.
+Branding (name, icon, colors, link scheme, version, server URL) is build-time configuration, so a gym's branded app is the same code with a different config file. On the web a gym sets its color in Settings, and every page of a known gym uses it. Push goes through a push adapter.
 
 ## 8. Provider adapters beyond payments
 

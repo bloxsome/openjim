@@ -43,7 +43,7 @@ export default function CheckInPage() {
   }, [load]);
 
   return (
-    <AuthFrame title="Check in">
+    <AuthFrame title="Check in" brandColor={me?.memberOf.length === 1 ? me.memberOf[0]!.brandColor : undefined}>
       <div className="space-y-6">
         {error && (
           <>

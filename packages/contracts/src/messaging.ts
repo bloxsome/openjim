@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { PersonStatus } from './people.js';
-import { credentialFields, id, localTime, page, providerCredentials } from './primitives.js';
+import { brandColor, credentialFields, id, localTime, page, providerCredentials } from './primitives.js';
 
 // Messaging -----------------------------------------------------------------
 
@@ -171,7 +171,7 @@ export const PersonMessaging = MessagePreferences.extend({
   blocked: z.array(z.object({ channel: MessageChannel, address: z.string(), reason: z.enum(['bounce', 'complaint', 'stop', 'manual']) })),
 });
 
-export const UnsubscribeInfo = z.object({ orgName: z.string(), channel: MessageChannel, subscribed: z.boolean() });
+export const UnsubscribeInfo = z.object({ orgName: z.string(), brandColor, channel: MessageChannel, subscribed: z.boolean() });
 
 
 // Broadcasts ----------------------------------------------------------------

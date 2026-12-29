@@ -8,7 +8,8 @@ import { appointmentBookings, orgs, people } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
 import { newSessionToken } from '../../lib/crypto.js';
 import { HttpError, notFound } from '../../lib/errors.js';
-import { bookAppointment, cancelBooking, repeatedBooking } from './booking.js';
+import { assertSameRequest, requestHash } from '../../lib/requests.js';
+import { bookAppointment, cancelBooking } from './booking.js';
 import { moveMoney } from './payment.js';
 import { openSlots, toSlot } from './slots.js';
 import { placeOf, rangeOf } from './staff.routes.js';
@@ -134,13 +135,15 @@ export const publicAppointmentRoutes =
       async (req, reply) => {
         const org = await gym(req.params.slug);
         const now = new Date();
-        const { requestId, typeId } = req.body;
+        const { requestId, ...sent } = req.body;
+        const { typeId } = sent;
         const token = await db.withOrg(org.id, async (tx) => {
-          const repeated = await repeatedBooking(tx, requestId);
+          const [repeated] = await tx.select().from(appointmentBookings).where(eq(appointmentBookings.requestId, requestId));
           if (repeated) {
             // Only a booking made here: the id of anyone else's opens nothing.
-            if (!repeated.booking.guestToken) throw notOnline();
-            return repeated.booking.guestToken;
+            if (!repeated.guestToken) throw notOnline();
+            assertSameRequest(repeated, requestHash(sent));
+            return repeated.guestToken;
           }
           const type = await publicType(tx, typeId);
           if (type.priceAmount === null) throw notOnline();
@@ -150,7 +153,7 @@ export const publicAppointmentRoutes =
           await assertBelowLimits(tx, personId);
           const { booking } = await bookAppointment(
             tx,
-            { requestId, typeId, personId, payment: { type: 'later' }, ...placeOf(req.body), by: { kind: 'client' }, byUserId: null, guestToken: newSessionToken().token },
+            { requestId, typeId, personId, payment: { type: 'later' }, ...placeOf(req.body), by: { kind: 'client' }, byUserId: null, guestToken: newSessionToken().token, sent },
             now,
           );
           return booking.guestToken!;

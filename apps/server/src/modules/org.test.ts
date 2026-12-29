@@ -18,6 +18,31 @@ describe('gym details', () => {
     expect(await eventsOf(h, owner.orgId, 'org.updated')).toEqual([{ orgId: owner.orgId, name: 'Steel Works' }]);
   });
 
+  it('has a color of its own on every page of the gym, or the default', async () => {
+    const [owner, other] = [await registerOwner(h), await registerOwner(h)];
+    const coach = await addStaff(h, owner, 'Coach');
+    const member = await addMemberWithAccount(h, owner.orgId);
+    const get = async (path: string, who?: Actor) => (await h.app.inject({ url: `/v1${path}`, headers: who?.headers ?? {} })).json();
+    const shown = async () => [
+      (await call(coach, 'GET', '')).json().brandColor,
+      (await get('/me', coach)).memberships[0].org.brandColor,
+      (await get('/me', member)).memberOf[0].brandColor,
+      (await get(`/public/orgs/${owner.slug}`)).brandColor,
+    ];
+    expect(await shown()).toEqual([null, null, null, null]);
+    expect((await call(coach, 'PATCH', '', { brandColor: '#0f766e' })).statusCode).toBe(403);
+    expect((await call(owner, 'PATCH', '', { brandColor: ' #0F766E ' })).json()).toMatchObject({ name: 'Iron Works', brandColor: '#0f766e' });
+    expect(await shown()).toEqual(Array(4).fill('#0f766e'));
+    expect((await call(owner, 'PATCH', '', { name: 'Steel Works' })).json()).toMatchObject({ name: 'Steel Works', brandColor: '#0f766e' });
+    for (const brandColor of ['', '#', '0f766e', '#0f76', '#0f766e80', 'red', 'rgb(0,0,0)', '#fff; } body { display: none', '#fff</style>', '#fff\n#000']) {
+      expect((await call(owner, 'PATCH', '', { brandColor })).statusCode).toBe(400);
+    }
+    await expect(h.db.pool.query("update orgs set brand_color = '#fff;}' where id = $1", [owner.orgId])).rejects.toThrow('brand_color');
+    expect((await call(owner, 'PATCH', '', { brandColor: '#0AF' })).json().brandColor).toBe('#0af');
+    expect((await call(other, 'GET', '')).json().brandColor).toBeNull();
+    expect((await call(owner, 'PATCH', '', { brandColor: null })).json().brandColor).toBeNull();
+  });
+
   it('changes only what was sent of a location, and only its own', async () => {
     const [owner, other] = [await registerOwner(h), await registerOwner(h)];
     const { id } = (await call(owner, 'POST', '/locations', { name: 'Main', timezone: 'America/Chicago' })).json();

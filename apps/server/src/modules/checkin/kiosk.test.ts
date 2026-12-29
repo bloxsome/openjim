@@ -21,7 +21,7 @@ describe('pairing', () => {
 
     const device = await w.pairWith(made.pairingCode.toLowerCase().replace('-', ' '));
     expect((await w.pair(made.pairingCode)).statusCode).toBe(404);
-    expect(await w.ok(device.call('GET', ''))).toEqual({ gymName: 'Iron Works', locationName: 'Main floor', timezone: 'UTC', lookup: true, gymCode: null });
+    expect(await w.ok(device.call('GET', ''))).toEqual({ gymName: 'Iron Works', brandColor: null, locationName: 'Main floor', timezone: 'UTC', lookup: true, gymCode: null });
     const [listed] = await w.ok(w.call(g, 'GET', kioskUrl(g)));
     expect(listed).toMatchObject({ id: made.id, status: 'paired' });
     expect(Math.abs(Date.parse(listed.lastSeenAt) - Date.now())).toBeLessThan(60_000);
@@ -129,6 +129,8 @@ describe('scanning', () => {
     expect(JSON.stringify(visit)).not.toMatch(new RegExp(`${m.personId}|Member|example.com`));
     // The answer got lost and the kiosk asks again: the same visit. The same code in a new request is a replay.
     expect((await w.ok(kiosk.scan(code, requestId))).visitId).toBe(visit.visitId);
+    // Somebody else is never taken for them.
+    expect(await w.refusal(kiosk.scan(await (await w.member(g)).code(), requestId))).toEqual([409, 'already_sent']);
     expect(await w.refusal(kiosk.scan(code))).toEqual([403, 'code_used']);
 
     const done = await w.ok(kiosk.checkIn(visit.visitId, booked));

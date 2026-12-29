@@ -257,7 +257,7 @@ describe('refunding twice with one request', () => {
     const answers = [...(await Promise.all([send(), send(), send()])), await send()];
     expect(answers.map((a) => [a.statusCode, a.json().refundedAmount])).toEqual(Array(4).fill([200, 5000]));
     expect(await eventsOf(m.owner.orgId, 'payment.refunded')).toHaveLength(1);
-    expect((await send({ amount: 6000 })).statusCode).toBe(409);
+    for (const change of [{ amount: 6000 }, { reason: 'Moved away' }]) expect((await send(change)).json().error.code).toBe('already_sent');
     expect((await send({ requestId: randomUUID() })).json()).toMatchObject({ refundedAmount: 10000 });
     expect((await call(m.owner, 'POST', url, { amount: 100 })).statusCode).toBe(400);
   });

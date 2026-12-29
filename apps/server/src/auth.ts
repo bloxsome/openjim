@@ -129,7 +129,7 @@ export function createAuth(db: Database, config: Config) {
   /** Gyms the user belongs to as a member. */
   async function memberOf(userId: string) {
     return db.system
-      .select({ orgId: orgs.id, orgName: orgs.name, orgSlug: orgs.slug, personId: people.id, timezone: orgTimezoneOf(sql`orgs.id`) })
+      .select({ orgId: orgs.id, orgName: orgs.name, orgSlug: orgs.slug, personId: people.id, timezone: orgTimezoneOf(sql`orgs.id`), brandColor: orgs.brandColor })
       .from(people)
       .innerJoin(orgs, eq(orgs.id, people.orgId))
       .where(eq(people.userId, userId));

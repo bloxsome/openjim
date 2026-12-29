@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api, failure, type CommerceStatus, type Location, type ProviderInfo } from '@/lib/api';
+import { BrandColorForm } from '@/components/brand-color';
 import { CardReadersCard } from '@/components/card-readers';
 import { CheckinCards } from '@/components/checkin-settings';
 import { LeadSettingsCard } from '@/components/lead-settings';
@@ -78,6 +79,7 @@ function GymCard() {
             Name saved.
           </p>
         )}
+        {can('org.update') && <BrandColorForm />}
         <div>
           <h3 className="text-sm font-medium">Public join link</h3>
           <p className="mt-1 text-sm text-muted">Share this link so members can create their own account at your gym.</p>

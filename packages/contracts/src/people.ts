@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { id, page } from './primitives.js';
+import { brandColor, id, page } from './primitives.js';
 
-export const PublicOrg = z.object({ id, name: z.string(), slug: z.string() });
+export const PublicOrg = z.object({ id, name: z.string(), slug: z.string(), brandColor });
 
 export const JoinBody = z.object({
   email: z.email().max(254),

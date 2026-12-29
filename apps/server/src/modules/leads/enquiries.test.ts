@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addMemberWithAccount, startHarness, harnessForFile } from '../../test/harness.js';
+import { addMemberWithAccount, refusal, startHarness, harnessForFile } from '../../test/harness.js';
 import { leadKit } from '../../test/leads.js';
 
 const h = harnessForFile();
@@ -101,8 +101,15 @@ describe('keeping bots out', () => {
   it('takes a form once, also when it is sent twice at the same time', async () => {
     const g = await gym();
     const token = await formToken(g);
-    const answers = await Promise.all([enquire(g, { token }), enquire(g, { token }), enquire(g, { token })]);
+    const form = { token, email: newEmail(), message: 'Do you have a creche?' };
+    const answers = await Promise.all([enquire(g, form), enquire(g, form), enquire(g, form)]);
     expect(answers.map((a) => a.statusCode)).toEqual([202, 202, 202]);
+    // A correction is not taken for what was sent before. The answer is the same for someone the gym knows.
+    for (const change of [{ email: newEmail() }, { message: 'Do you have parking?' }, { marketingOptIn: true }]) {
+      expect(await refusal(enquire(g, { ...form, ...change }))).toEqual([409, 'already_sent']);
+    }
+    await ok(g, 'PATCH', '/lead-settings', { messageField: 'off' });
+    expect((await enquire(g, form)).statusCode).toBe(202);
     expect(await peopleOf(g)).toHaveLength(1);
   });
 

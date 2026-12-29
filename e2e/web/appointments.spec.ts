@@ -45,7 +45,10 @@ test('a prospect books an intro from the gym’s link and appears as a lead with
   await prospect.getByLabel('Email').fill(email);
   await prospect.getByRole('button', { name: 'Book', exact: true }).click();
   await expect(prospect.getByRole('heading', { name: 'You are booked' })).toBeVisible();
-  await expectSent(email, '/booking/');
+  const [sent] = await expectSent(email, '/booking/');
+  await gym.setBrandColor('#0f766e');
+  const page = await prospect.request.get(sent!.body.match(/\/booking\/[\w-]+/)![0]);
+  expect(await page.text()).toContain('--oj-brand: #0f766e');
 
   await owner.goto('/people');
   await owner.getByRole('link', { name: 'Pat Prospect' }).click();

@@ -8,6 +8,7 @@ import { kiosks, kioskVisits, people } from '../../db/schema.js';
 import { emit } from '../../events/outbox.js';
 import { hashToken, newSessionToken } from '../../lib/crypto.js';
 import { forbidden, HttpError, notFound } from '../../lib/errors.js';
+import { assertSameRequest, requestHash } from '../../lib/requests.js';
 import { typedCode } from './gym-code.js';
 
 export type KioskRow = typeof kiosks.$inferSelect;
@@ -137,11 +138,16 @@ export function createKioskAuth(db: Database, config: Config) {
 type VisitRow = typeof kioskVisits.$inferSelect;
 
 /** The visit an earlier attempt at the same request opened, or a new one for whoever `find` identifies. */
-export async function openVisit(tx: Tx, kiosk: KioskRow, requestId: string, now: Date, find: () => Promise<string>): Promise<VisitRow> {
+export async function openVisit(tx: Tx, kiosk: KioskRow, request: { requestId: string }, now: Date, find: () => Promise<string>): Promise<VisitRow> {
+  const { requestId, ...asked } = request;
+  const hash = requestHash(asked);
   // One request of a kiosk at a time, so that a repeat sent while the first is still running waits for its answer.
   await tx.select({ id: kiosks.id }).from(kiosks).where(eq(kiosks.id, kiosk.id)).for('no key update');
   const [repeated] = await tx.select().from(kioskVisits).where(and(eq(kioskVisits.kioskId, kiosk.id), eq(kioskVisits.requestId, requestId)));
-  if (repeated) return repeated;
+  if (repeated) {
+    assertSameRequest(repeated, hash);
+    return repeated;
+  }
   await tx.delete(kioskVisits).where(and(eq(kioskVisits.kioskId, kiosk.id), lt(kioskVisits.expiresAt, now)));
   const [row] = await tx
     .insert(kioskVisits)
@@ -150,6 +156,7 @@ export async function openVisit(tx: Tx, kiosk: KioskRow, requestId: string, now:
       kioskId: kiosk.id,
       personId: await find(),
       requestId,
+      requestHash: hash,
       expiresAt: new Date(now.getTime() + VISIT_MINUTES * 60_000),
     })
     .returning();

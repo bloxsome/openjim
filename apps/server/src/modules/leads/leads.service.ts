@@ -4,6 +4,8 @@ import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
 import { checkins, classSessions, locations, messages, orgMembers, people, personActivities, plans, reservations, subscriptions, users } from '../../db/schema.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
+import { uniquely } from '../../lib/pg.js';
+import { assertSameRequest, requestHash } from '../../lib/requests.js';
 import { localDate } from '../../lib/time.js';
 import { orgTimezone } from '../timezone.js';
 import { leadContacted, setStage, type PersonRow } from './pipeline.js';
@@ -156,9 +158,16 @@ export async function updateLead(tx: Tx, personId: string, change: z.infer<typeo
 
 export async function logActivity(tx: Tx, personId: string, entry: z.infer<typeof api.LogActivityBody>, byUserId: string): Promise<void> {
   const { orgId } = await loadPerson(tx, personId, true);
-  const { requestId, kind, body, followUpOn } = entry;
-  const [logged] = await tx.insert(personActivities).values({ orgId, personId, kind, body, byUserId, requestId }).onConflictDoNothing().returning();
-  if (!logged) return;
+  const { requestId, ...asked } = entry;
+  const { kind, body, followUpOn } = asked;
+  const hash = requestHash(asked);
+  // An enquiry has ids of its own. The person is locked, so the same request sent twice at once finds the first here.
+  const [earlier] = await tx.select().from(personActivities).where(and(eq(personActivities.requestId, requestId), inArray(personActivities.kind, ['note', 'call'])));
+  if (earlier) {
+    if (earlier.personId !== personId) throw conflict('This request id was already used for something else');
+    return assertSameRequest(earlier, hash);
+  }
+  await uniquely('This request id was already used for something else', tx.insert(personActivities).values({ orgId, personId, kind, body, byUserId, requestId, requestHash: hash }));
   if (followUpOn !== undefined) await tx.update(people).set({ followUpOn }).where(eq(people.id, personId));
   if (kind === 'call') await leadContacted(tx, personId, byUserId);
 }

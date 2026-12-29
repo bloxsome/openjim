@@ -164,6 +164,10 @@
                                 "minLength": 3,
                                 "maxLength": 3
                               },
+                              "brandColor": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "createdAt": {
                                 "type": "string",
                                 "format": "date-time",
@@ -176,6 +180,7 @@
                               "slug",
                               "paymentProvider",
                               "defaultCurrency",
+                              "brandColor",
                               "createdAt"
                             ],
                             "additionalProperties": false
@@ -261,6 +266,10 @@
                           },
                           "timezone": {
                             "type": "string"
+                          },
+                          "brandColor": {
+                            "nullable": true,
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -268,7 +277,8 @@
                           "orgName",
                           "orgSlug",
                           "personId",
-                          "timezone"
+                          "timezone",
+                          "brandColor"
                         ],
                         "additionalProperties": false
                       }
@@ -448,6 +458,10 @@
                                 "minLength": 3,
                                 "maxLength": 3
                               },
+                              "brandColor": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "createdAt": {
                                 "type": "string",
                                 "format": "date-time",
@@ -460,6 +474,7 @@
                               "slug",
                               "paymentProvider",
                               "defaultCurrency",
+                              "brandColor",
                               "createdAt"
                             ],
                             "additionalProperties": false
@@ -545,6 +560,10 @@
                           },
                           "timezone": {
                             "type": "string"
+                          },
+                          "brandColor": {
+                            "nullable": true,
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -552,7 +571,8 @@
                           "orgName",
                           "orgSlug",
                           "personId",
-                          "timezone"
+                          "timezone",
+                          "brandColor"
                         ],
                         "additionalProperties": false
                       }
@@ -770,6 +790,10 @@
                                 "minLength": 3,
                                 "maxLength": 3
                               },
+                              "brandColor": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "createdAt": {
                                 "type": "string",
                                 "format": "date-time",
@@ -782,6 +806,7 @@
                               "slug",
                               "paymentProvider",
                               "defaultCurrency",
+                              "brandColor",
                               "createdAt"
                             ],
                             "additionalProperties": false
@@ -867,6 +892,10 @@
                           },
                           "timezone": {
                             "type": "string"
+                          },
+                          "brandColor": {
+                            "nullable": true,
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -874,7 +903,8 @@
                           "orgName",
                           "orgSlug",
                           "personId",
-                          "timezone"
+                          "timezone",
+                          "brandColor"
                         ],
                         "additionalProperties": false
                       }
@@ -1096,6 +1126,10 @@
                                 "minLength": 3,
                                 "maxLength": 3
                               },
+                              "brandColor": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "createdAt": {
                                 "type": "string",
                                 "format": "date-time",
@@ -1108,6 +1142,7 @@
                               "slug",
                               "paymentProvider",
                               "defaultCurrency",
+                              "brandColor",
                               "createdAt"
                             ],
                             "additionalProperties": false
@@ -1193,6 +1228,10 @@
                           },
                           "timezone": {
                             "type": "string"
+                          },
+                          "brandColor": {
+                            "nullable": true,
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -1200,7 +1239,8 @@
                           "orgName",
                           "orgSlug",
                           "personId",
-                          "timezone"
+                          "timezone",
+                          "brandColor"
                         ],
                         "additionalProperties": false
                       }
@@ -1302,6 +1342,10 @@
                       "minLength": 3,
                       "maxLength": 3
                     },
+                    "brandColor": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -1314,6 +1358,7 @@
                     "slug",
                     "paymentProvider",
                     "defaultCurrency",
+                    "brandColor",
                     "createdAt"
                   ],
                   "additionalProperties": false
@@ -1403,11 +1448,13 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 120
+                  },
+                  "brandColor": {
+                    "nullable": true,
+                    "type": "string",
+                    "pattern": "^#([0-9a-f]{3}|[0-9a-f]{6})$"
                   }
-                },
-                "required": [
-                  "name"
-                ]
+                }
               }
             }
           }
@@ -1452,6 +1499,10 @@
                       "minLength": 3,
                       "maxLength": 3
                     },
+                    "brandColor": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -1464,6 +1515,7 @@
                     "slug",
                     "paymentProvider",
                     "defaultCurrency",
+                    "brandColor",
                     "createdAt"
                   ],
                   "additionalProperties": false
@@ -4326,6 +4378,10 @@
                                 "minLength": 3,
                                 "maxLength": 3
                               },
+                              "brandColor": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "createdAt": {
                                 "type": "string",
                                 "format": "date-time",
@@ -4338,6 +4394,7 @@
                               "slug",
                               "paymentProvider",
                               "defaultCurrency",
+                              "brandColor",
                               "createdAt"
                             ],
                             "additionalProperties": false
@@ -4423,6 +4480,10 @@
                           },
                           "timezone": {
                             "type": "string"
+                          },
+                          "brandColor": {
+                            "nullable": true,
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -4430,7 +4491,8 @@
                           "orgName",
                           "orgSlug",
                           "personId",
-                          "timezone"
+                          "timezone",
+                          "brandColor"
                         ],
                         "additionalProperties": false
                       }
@@ -5807,12 +5869,17 @@
                     },
                     "slug": {
                       "type": "string"
+                    },
+                    "brandColor": {
+                      "nullable": true,
+                      "type": "string"
                     }
                   },
                   "required": [
                     "id",
                     "name",
-                    "slug"
+                    "slug",
+                    "brandColor"
                   ],
                   "additionalProperties": false
                 }
@@ -5982,6 +6049,10 @@
                                 "minLength": 3,
                                 "maxLength": 3
                               },
+                              "brandColor": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "createdAt": {
                                 "type": "string",
                                 "format": "date-time",
@@ -5994,6 +6065,7 @@
                               "slug",
                               "paymentProvider",
                               "defaultCurrency",
+                              "brandColor",
                               "createdAt"
                             ],
                             "additionalProperties": false
@@ -6079,6 +6151,10 @@
                           },
                           "timezone": {
                             "type": "string"
+                          },
+                          "brandColor": {
+                            "nullable": true,
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -6086,7 +6162,8 @@
                           "orgName",
                           "orgSlug",
                           "personId",
-                          "timezone"
+                          "timezone",
+                          "brandColor"
                         ],
                         "additionalProperties": false
                       }
@@ -6308,12 +6385,17 @@
                         },
                         "slug": {
                           "type": "string"
+                        },
+                        "brandColor": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
                         "id",
                         "name",
-                        "slug"
+                        "slug",
+                        "brandColor"
                       ],
                       "additionalProperties": false
                     }
@@ -6492,12 +6574,17 @@
                         },
                         "slug": {
                           "type": "string"
+                        },
+                        "brandColor": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
                         "id",
                         "name",
-                        "slug"
+                        "slug",
+                        "brandColor"
                       ],
                       "additionalProperties": false
                     }
@@ -10309,12 +10396,17 @@
                         },
                         "timezone": {
                           "type": "string"
+                        },
+                        "brandColor": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
                         "name",
                         "slug",
-                        "timezone"
+                        "timezone",
+                        "brandColor"
                       ],
                       "additionalProperties": false
                     },
@@ -12318,12 +12410,17 @@
                         },
                         "timezone": {
                           "type": "string"
+                        },
+                        "brandColor": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
                         "name",
                         "slug",
-                        "timezone"
+                        "timezone",
+                        "brandColor"
                       ],
                       "additionalProperties": false
                     },
@@ -12705,12 +12802,17 @@
                         },
                         "timezone": {
                           "type": "string"
+                        },
+                        "brandColor": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
                         "name",
                         "slug",
-                        "timezone"
+                        "timezone",
+                        "brandColor"
                       ],
                       "additionalProperties": false
                     },
@@ -13092,12 +13194,17 @@
                         },
                         "timezone": {
                           "type": "string"
+                        },
+                        "brandColor": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
                         "name",
                         "slug",
-                        "timezone"
+                        "timezone",
+                        "brandColor"
                       ],
                       "additionalProperties": false
                     },
@@ -13490,12 +13597,17 @@
                         },
                         "timezone": {
                           "type": "string"
+                        },
+                        "brandColor": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
                         "name",
                         "slug",
-                        "timezone"
+                        "timezone",
+                        "brandColor"
                       ],
                       "additionalProperties": false
                     },
@@ -17035,6 +17147,10 @@
                       "minLength": 3,
                       "maxLength": 3
                     },
+                    "brandColor": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -17047,6 +17163,7 @@
                     "slug",
                     "paymentProvider",
                     "defaultCurrency",
+                    "brandColor",
                     "createdAt"
                   ],
                   "additionalProperties": false
@@ -55898,6 +56015,10 @@
                     "gymSlug": {
                       "type": "string"
                     },
+                    "brandColor": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "type": {
                       "type": "string"
                     },
@@ -55963,6 +56084,7 @@
                   "required": [
                     "gymName",
                     "gymSlug",
+                    "brandColor",
                     "type",
                     "coach",
                     "location",
@@ -56142,6 +56264,10 @@
                     "gymSlug": {
                       "type": "string"
                     },
+                    "brandColor": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "type": {
                       "type": "string"
                     },
@@ -56204,6 +56330,7 @@
                   "required": [
                     "gymName",
                     "gymSlug",
+                    "brandColor",
                     "type",
                     "coach",
                     "location",
@@ -56382,6 +56509,10 @@
                     "gymSlug": {
                       "type": "string"
                     },
+                    "brandColor": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "type": {
                       "type": "string"
                     },
@@ -56444,6 +56575,7 @@
                   "required": [
                     "gymName",
                     "gymSlug",
+                    "brandColor",
                     "type",
                     "coach",
                     "location",
@@ -60113,6 +60245,10 @@
                     "gymName": {
                       "type": "string"
                     },
+                    "brandColor": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "locationName": {
                       "type": "string"
                     },
@@ -60142,6 +60278,7 @@
                   },
                   "required": [
                     "gymName",
+                    "brandColor",
                     "locationName",
                     "timezone",
                     "lookup",
@@ -60333,6 +60470,10 @@
                     "gymName": {
                       "type": "string"
                     },
+                    "brandColor": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "locationName": {
                       "type": "string"
                     },
@@ -60362,6 +60503,7 @@
                   },
                   "required": [
                     "gymName",
+                    "brandColor",
                     "locationName",
                     "timezone",
                     "lookup",
@@ -108438,6 +108580,38 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         }
       }
@@ -109069,6 +109243,10 @@
                     "orgName": {
                       "type": "string"
                     },
+                    "brandColor": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "channel": {
                       "type": "string",
                       "enum": [
@@ -109082,6 +109260,7 @@
                   },
                   "required": [
                     "orgName",
+                    "brandColor",
                     "channel",
                     "subscribed"
                   ],
@@ -109160,6 +109339,10 @@
                     "orgName": {
                       "type": "string"
                     },
+                    "brandColor": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "channel": {
                       "type": "string",
                       "enum": [
@@ -109173,6 +109356,7 @@
                   },
                   "required": [
                     "orgName",
+                    "brandColor",
                     "channel",
                     "subscribed"
                   ],
@@ -110041,6 +110225,38 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
             "description": "Default Response",
             "content": {
               "application/json": {
