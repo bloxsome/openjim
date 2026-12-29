@@ -536,6 +536,8 @@ export const messages = pgTable('messages', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id'),
   personId: uuid('person_id'),
+  /** Whom it is about, when it is for somebody else. */
+  aboutPersonId: uuid('about_person_id'),
   userId: uuid('user_id'),
   channel: channel(),
   category: category(),

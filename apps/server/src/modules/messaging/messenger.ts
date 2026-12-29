@@ -29,7 +29,7 @@ export interface Outgoing {
    * what is for a child goes to a guardian, by the guardian's address and preferences.
    */
   personId?: string;
-  /** Whom it is about, when that is somebody else. The message says so. */
+  /** Whom it is about, when that is somebody else. The message says so, unless it goes to an address (`to`): then its own words do. */
   aboutPersonId?: string;
   to?: { address: string; name?: string };
   data?: MergeData;
@@ -162,8 +162,11 @@ async function addresseesOf(tx: Tx, org: OrgContext, channel: Channel, m: Outgoi
   const guardians = addressed && !m.to ? await guardiansOf(tx, org.id, addressed.id) : [];
   const person = guardians.find((g) => addressOn(channel, org, contactOn(channel, g))) ?? guardians[0] ?? addressed;
   const aboutId = m.aboutPersonId ?? m.personId;
-  const about = aboutId && !m.to && aboutId !== person?.id ? await load(aboutId) : undefined;
-  return { person, about };
+  if (!aboutId || aboutId === person?.id) return { person, aboutId: null };
+  if (m.to) return { person, aboutId };
+  // Locked, so that whoever deletes their account now waits, and then finds this message.
+  const [about] = await tx.select().from(people).where(and(eq(people.orgId, org.id), eq(people.id, aboutId))).for('key share');
+  return { person, aboutId, about };
 }
 
 const byKey = (orgId: string, key: string) => and(eq(messages.orgId, orgId), eq(messages.idempotencyKey, key));
@@ -182,7 +185,7 @@ async function enqueue(deps: MessengerDeps, tx: Tx, orgId: string, m: Outgoing):
   if (!wording) return undefined;
   const { content, builtIn } = wording;
   const { channel, category } = content;
-  const { person, about } = await addresseesOf(tx, org, channel, m);
+  const { person, aboutId, about } = await addresseesOf(tx, org, channel, m);
   // News of what happened before, such as a refund, can come after they have gone.
   if (person?.deletedAt) return undefined;
 
@@ -200,6 +203,7 @@ async function enqueue(deps: MessengerDeps, tx: Tx, orgId: string, m: Outgoing):
       ...drafted(deps, org, content, data, refused),
       orgId,
       personId: person?.id ?? null,
+      aboutPersonId: aboutId,
       templateKey: builtIn?.key ?? null,
       templateId: 'id' in m.template ? m.template.id : null,
       recipient: recipient ?? raw ?? '',

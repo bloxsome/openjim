@@ -367,7 +367,7 @@ It is refused, with nothing changed, for the only owner of a gym, while a paymen
 | Money | `payment_methods`, `provider_customers`. The reason for leaving in `subscriptions`, reason and note of `membership_holds` | `subscriptions`, `invoices`, `payments`, `refunds` with their notes, sales |
 | Visits | The note at a check-in, the link and the request hash in `appointment_bookings` | `reservations`, `checkins`, `appointment_bookings`, `appointment_series` |
 | Training | `results`, `manual_lifts`, `training_preferences` | |
-| Messages | Address, name, subject, text, provider's report and request hash in `messages` to them, and in those to others that name them. What is queued is canceled. `message_suppressions`, unless someone else at the gym has the address | That a message was sent and when, `message_consents`, `automation_runs` |
+| Messages | Address, name, subject, text, provider's report and request hash in `messages` to them (`person_id`, or the address they sign in with) and about them (`about_person_id`). What is queued is canceled. `message_suppressions`, unless someone else at the gym has the address | That a message was sent and when, `message_consents`, `automation_runs`. Messages to others that only mention them, see below |
 | Documents | | `signatures` as they were signed, with name, IP address and browser: they are evidence |
 | Coaching | In `coach_profiles`: name, photo, text. Qualifications, notes about and by them, hours, time off, calendar feed, report summaries, the note of a cover request and its request hash | Classes and appointments they gave, `coach_pay_rates`, `pay_lines` and `pay_corrections` with the name |
 | Events | Texts people sent, what a provider said about an address, and the source of a lead, in `outbox_events` | Ids, amounts and times. Copies of recent events in the job queue go within about two weeks |
@@ -375,6 +375,8 @@ It is refused, with nothing changed, for the only owner of a gym, while a paymen
 Triggers (`0047_deleted_people.sql`) refuse to add anything new to a deleted person or to change their profile, whichever way it comes: a late webhook, a job, or a colleague with the page still open. Fees and visits from before may still be recorded.
 
 A `request_hash` goes where what was asked for held names, addresses or words about someone: a short text can be guessed from its hash. Those of a series and a sale are of what stays in the books anyway.
+
+Messages are never found by a name in them: two people can have the same name, and someone can be called like the gym. So these stay as they were sent, because they belong to whoever got them: a coach's name in clients' confirmations and in notices to colleagues, a notice to a coach about several clients at once, and notices about someone from before `about_person_id` was recorded.
 
 The apps have one screen each for it (`/delete-account`), outside the member and staff areas, so that everyone with an account reaches it.
 

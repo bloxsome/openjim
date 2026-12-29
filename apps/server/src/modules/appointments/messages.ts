@@ -104,21 +104,29 @@ const dateList = (dates: Array<{ at: Date; location: Zone }>) => dates.map(({ at
 const staffMember = async (tx: Tx, userId: string) =>
   (await tx.select({ email: users.email, name: users.name }).from(orgMembers).innerJoin(users, eq(users.id, orgMembers.userId)).where(eq(orgMembers.userId, userId)))[0];
 
+interface Client {
+  id: string;
+  name: string;
+}
+const clientOf = (person: { id: string; firstName: string; lastName: string }): Client => ({ id: person.id, name: nameOf(person) });
+
+/** Locked until they are written about: whoever deletes their account at the same time has to find that. */
 const clientsOf = async (tx: Tx, appointmentId: string, only?: Partial<Pick<BookingRow, 'canceledAt'>>) =>
   (
     await tx
-      .select({ firstName: people.firstName, lastName: people.lastName })
+      .select({ id: people.id, firstName: people.firstName, lastName: people.lastName })
       .from(appointmentBookings)
       .innerJoin(people, eq(people.id, appointmentBookings.personId))
       .where(
         and(eq(appointmentBookings.appointmentId, appointmentId), only?.canceledAt ? eq(appointmentBookings.canceledAt, only.canceledAt) : ne(appointmentBookings.status, 'canceled')),
       )
       .orderBy(asc(appointmentBookings.createdAt))
-  ).map(nameOf);
+      .for('key share', { of: people })
+  ).map(clientOf);
 
-const nameById = async (tx: Tx, personId: string) => {
-  const [person] = await tx.select({ firstName: people.firstName, lastName: people.lastName }).from(people).where(eq(people.id, personId));
-  return nameOf(person!);
+const clientById = async (tx: Tx, personId: string): Promise<Client> => {
+  const [person] = await tx.select({ id: people.id, firstName: people.firstName, lastName: people.lastName }).from(people).where(eq(people.id, personId)).for('key share');
+  return clientOf(person!);
 };
 
 const isAhead = (a: AppointmentRow, p: { coachUserId: string; startsAt: string }) =>
@@ -142,13 +150,15 @@ function senders({ config, messenger }: Pick<SubscriberDeps, 'config' | 'messeng
     for (const userId of new Set(dates.map((d) => d.coachUserId))) {
       const coach = userId === about.byUserId ? undefined : await staffMember(tx, userId);
       if (!coach) continue;
+      const client = await clientById(tx, about.personId);
       const theirs = dates.filter((d) => d.coachUserId === userId);
       await messenger.enqueue(tx, event.orgId, {
         template: { key: template },
         to: { address: coach.email, name: coach.name },
+        aboutPersonId: client.id,
         key: `${template}:${about.seriesId}:${event.id}:${userId}`,
         data: {
-          appointment: { type: theirs[0]!.row.type.name, dates: dateList(theirs.map((d) => ({ at: d.at, location: d.row.location }))), client: await nameById(tx, about.personId) },
+          appointment: { type: theirs[0]!.row.type.name, dates: dateList(theirs.map((d) => ({ at: d.at, location: d.row.location }))), client: client.name },
           link: { url: `${config.publicWebUrl}/coaching` },
         },
       });
@@ -173,7 +183,7 @@ function senders({ config, messenger }: Pick<SubscriberDeps, 'config' | 'messeng
     event: DomainEvent,
     template: string,
     to: { userId: string; byUserId: string | null },
-    about: { row: Loaded; clients: string[]; startsAt?: string; before?: string },
+    about: { row: Loaded; clients: Client[]; startsAt?: string; before?: string },
   ): Promise<void> {
     if (to.userId === to.byUserId) return;
     const coach = await staffMember(tx, to.userId);
@@ -182,6 +192,8 @@ function senders({ config, messenger }: Pick<SubscriberDeps, 'config' | 'messeng
     await messenger.enqueue(tx, event.orgId, {
       template: { key: template },
       to: { address: coach.email, name: coach.name },
+      // One of several does not take the news of the others along when they leave.
+      ...(about.clients.length === 1 ? { aboutPersonId: about.clients[0]!.id } : {}),
       key: `${template}:${a.id}:${event.occurredAt}:${to.userId}`,
       data: {
         appointment: {
@@ -189,7 +201,7 @@ function senders({ config, messenger }: Pick<SubscriberDeps, 'config' | 'messeng
           when: when(about.startsAt ? new Date(about.startsAt) : a.startsAt, location),
           before: about.before ? when(new Date(about.before), location) : '',
           location: location.name,
-          client: about.clients.join(', '),
+          client: about.clients.map((c) => c.name).join(', '),
         },
         link: { url: `${config.publicWebUrl}/coaching` },
       },
@@ -255,7 +267,7 @@ export function appointmentMessages({ db, config, messenger }: SubscriberDeps): 
     'appointment.booked': (event, p) =>
       whileCurrent(event, p, async (tx, { row, fields, link }) => {
         await toClient(tx, event, 'appointment.confirmed', row.booking, { appointment: { ...fields, payment: await howPaid(tx, row, await paymentOf(tx, row.booking)), terms: termsOf(row.type, row.booking.guestToken !== null) }, link });
-        await toCoach(tx, event, 'coach.appointment_booked', { userId: p.coachUserId, byUserId: p.byUserId }, { row, clients: [await nameById(tx, p.personId)] });
+        await toCoach(tx, event, 'coach.appointment_booked', { userId: p.coachUserId, byUserId: p.byUserId }, { row, clients: [await clientById(tx, p.personId)] });
       }),
 
     'appointment.rescheduled': (event, p) =>

@@ -1,6 +1,6 @@
 import { eq, inArray, or, sql } from 'drizzle-orm';
 import type { Tx } from '../../db/client.js';
-import { orgMembers, roles, users } from '../../db/schema.js';
+import { orgMembers, people, roles, users } from '../../db/schema.js';
 import type { Messenger } from './messenger.js';
 import type { MergeData } from './render.js';
 
@@ -14,16 +14,23 @@ export async function staffWith(tx: Tx, permission: string): Promise<string[]> {
   return rows.map((r) => r.userId);
 }
 
-/** Write to staff at the address they sign in with, once per person and fact. */
-export async function writeToStaff(messenger: Messenger, tx: Tx, orgId: string, userIds: Iterable<string>, template: string, fact: string, data?: MergeData): Promise<void> {
+/** Write to staff at the address they sign in with, once per colleague and fact. Say which person it is about, if it is. */
+export async function writeToStaff(
+  messenger: Messenger, tx: Tx, orgId: string, userIds: Iterable<string>, template: string, fact: string, data: MergeData, aboutPersonId?: string,
+): Promise<void> {
   const ids = [...new Set(userIds)];
   if (!ids.length) return;
+  if (aboutPersonId) {
+    // Locked until this is written. Whoever deletes their account at the same time either finds it, or is seen here to be gone.
+    const [person] = await tx.select({ deletedAt: people.deletedAt }).from(people).where(eq(people.id, aboutPersonId)).for('key share');
+    if (!person || person.deletedAt) return;
+  }
   const staff = await tx
     .select({ id: users.id, email: users.email, name: users.name })
     .from(orgMembers)
     .innerJoin(users, eq(users.id, orgMembers.userId))
     .where(inArray(orgMembers.userId, ids));
   for (const s of staff) {
-    await messenger.enqueue(tx, orgId, { template: { key: template }, to: { address: s.email, name: s.name }, key: `${template}:${fact}:${s.id}`, ...(data ? { data } : {}) });
+    await messenger.enqueue(tx, orgId, { template: { key: template }, to: { address: s.email, name: s.name }, key: `${template}:${fact}:${s.id}`, data, ...(aboutPersonId ? { aboutPersonId } : {}) });
   }
 }

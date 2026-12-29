@@ -1,5 +1,5 @@
 import type { api } from '@openjim/contracts';
-import { and, asc, count, eq, gt, inArray, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, isNull, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { z } from 'zod';
 import type { Db, Tx } from '../db/client.js';
@@ -306,18 +306,12 @@ async function settled(tx: Tx, orgId: string, personId: string, now: Date): Prom
   return left.every((rows) => rows.length === 0);
 }
 
-interface Traces {
-  /** First and last name: a first name alone is also that of others. */
-  names: string[];
-  emails: string[];
-  phones: string[];
-}
-
-/** Everything the gym sent them, and what it wrote to others that names them: notices to staff, and what was sent to whoever paid for them. */
-async function eraseMessages(tx: Tx, orgId: string, personId: string | undefined, { names, emails, phones }: Traces, now: Date): Promise<void> {
-  const text = sql`coalesce(${messages.subject}, '') || ' ' || ${messages.bodyText} || ' ' || coalesce(${messages.bodyHtml}, '')`;
-  const pattern = (value: string) => `(^|\\W)${value.replace(/[^\p{L}\p{N} ]/gu, '\\$&')}(\\W|$)`;
-  const mentions = [...names, ...emails].map((value) => sql`${text} ~* ${pattern(value)}`);
+/**
+ * Everything the gym sent them, and what it wrote to others about them: notices to staff, and what was sent to whoever paid
+ * for them. Never found by their name, which can be that of somebody else, or of the gym. So a message from before
+ * `about_person_id` was recorded, and one about several people, stays as it is.
+ */
+async function eraseMessages(tx: Tx, orgId: string, personId: string | undefined, login: string, now: Date): Promise<void> {
   await tx
     .update(messages)
     .set({
@@ -336,9 +330,8 @@ async function eraseMessages(tx: Tx, orgId: string, personId: string | undefined
       and(
         eq(messages.orgId, orgId),
         or(
-          personId ? eq(messages.personId, personId) : undefined,
-          and(sql`${messages.personId} is null`, or(inArray(messages.recipient, [...emails, ...phones]), ...mentions)),
-          ...names.map((name) => sql`starts_with(${messages.bodyText}, ${`About ${name}:`})`),
+          ...(personId ? [eq(messages.personId, personId), eq(messages.aboutPersonId, personId)] : []),
+          and(isNull(messages.personId), eq(messages.recipient, login)),
         ),
       ),
     );
@@ -346,17 +339,26 @@ async function eraseMessages(tx: Tx, orgId: string, personId: string | undefined
 
 const lower = (column: PgColumn) => sql`lower(${column})`;
 
-/** A block on writing to an address goes with it, unless somebody else at the gym has the same address. */
-async function eraseSuppressions(tx: Tx, orgId: string, { emails, phones }: Traces): Promise<void> {
-  for (const address of emails) {
-    if ((await tx.$count(people, and(eq(people.orgId, orgId), eq(lower(people.email), address)))) > 0) continue;
-    await tx.delete(messageSuppressions).where(and(eq(messageSuppressions.orgId, orgId), eq(messageSuppressions.channel, 'email'), eq(messageSuppressions.address, address)));
-  }
+interface Addresses {
+  emails: string[];
+  phones: string[];
+}
+
+/** Of someone's addresses, those that nobody else at the gym has, such as their family. For once their own profile is empty. */
+async function onlyTheirs(tx: Tx, orgId: string, { emails, phones }: Addresses): Promise<Addresses> {
+  const nobody = async (has: SQL) => (await tx.$count(people, and(eq(people.orgId, orgId), has))) === 0;
+  const left: Addresses = { emails: [], phones: [] };
+  for (const address of emails) if (await nobody(eq(lower(people.email), address))) left.emails.push(address);
   for (const address of phones) {
-    const sameNumber = sql`right(regexp_replace(${people.phone}, '\\D', '', 'g'), 9) = right(${address}, 9)`;
-    if ((await tx.$count(people, and(eq(people.orgId, orgId), sameNumber))) > 0) continue;
-    await tx.delete(messageSuppressions).where(and(eq(messageSuppressions.orgId, orgId), eq(messageSuppressions.channel, 'sms'), eq(messageSuppressions.address, address)));
+    if (await nobody(sql`right(regexp_replace(${people.phone}, '\\D', '', 'g'), 9) = right(${address}, 9)`)) left.phones.push(address);
   }
+  return left;
+}
+
+/** A block on writing to an address goes with the address. */
+async function eraseSuppressions(tx: Tx, orgId: string, { emails, phones }: Addresses): Promise<void> {
+  const blocked = (channel: 'email' | 'sms', addresses: string[]) => and(eq(messageSuppressions.channel, channel), inArray(messageSuppressions.address, addresses));
+  await tx.delete(messageSuppressions).where(and(eq(messageSuppressions.orgId, orgId), or(blocked('email', emails), blocked('sms', phones))));
 }
 
 /** Events hold ids, apart from texts people wrote, what providers said about an address, and where a lead came from. */
@@ -430,8 +432,8 @@ async function erase({ db, messenger }: DeletionDeps, { orgId, userId, personId 
     const [user] = await tx.select().from(users).where(eq(users.id, userId));
     // The same request sent twice at once.
     if (!user) return true;
-    const traces: Traces = { names: [], emails: [user.email.trim().toLowerCase()], phones: [] };
-    const names = [user.name.trim()];
+    const login = user.email.trim().toLowerCase();
+    const addresses: Addresses = { emails: [login], phones: [] };
     if ((await tx.$count(orgMembers, and(eq(orgMembers.orgId, orgId), eq(orgMembers.userId, userId)))) > 0) return false;
 
     if (personId) {
@@ -445,20 +447,19 @@ async function erase({ db, messenger }: DeletionDeps, { orgId, userId, personId 
 
       const { settings } = await messenger.orgContext(tx, orgId);
       const phone = person.phone ? toE164(person.phone, settings.countryCode) : undefined;
-      names.push(nameOf(person));
-      if (person.email) traces.emails.push(person.email.trim().toLowerCase());
-      if (phone) traces.phones.push(phone);
+      if (person.email) addresses.emails.push(person.email.trim().toLowerCase());
+      if (phone) addresses.phones.push(phone);
       const no = { category: 'marketing', granted: false } as const;
       await messenger.setConsent(tx, orgId, personId, [{ channel: 'email', ...no }, { channel: 'sms', ...no }], 'member');
       await erasePerson(tx, orgId, personId, now);
-      await eraseEvents(tx, orgId, personId, traces.phones);
       await emit(tx, orgId, 'person.deleted', { personId });
     }
-    traces.names = names.filter((name) => /\s/.test(name));
     await eraseCoach(tx, orgId, userId);
-    await eraseMessages(tx, orgId, personId, traces, now);
-    await eraseSuppressions(tx, orgId, traces);
-    await tx.delete(staffInvites).where(and(eq(staffInvites.orgId, orgId), inArray(lower(staffInvites.email), traces.emails)));
+    await eraseMessages(tx, orgId, personId, login, now);
+    const theirs = await onlyTheirs(tx, orgId, addresses);
+    if (personId) await eraseEvents(tx, orgId, personId, theirs.phones);
+    await eraseSuppressions(tx, orgId, theirs);
+    await tx.delete(staffInvites).where(and(eq(staffInvites.orgId, orgId), eq(staffInvites.email, login)));
     return true;
   });
 }
