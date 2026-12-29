@@ -6,7 +6,6 @@ import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import {
   hasZodFastifySchemaValidationErrors,
   isResponseSerializationError,
-  jsonSchemaTransform,
   serializerCompiler,
   validatorCompiler,
 } from 'fastify-type-provider-zod';
@@ -14,6 +13,7 @@ import { z } from 'zod';
 import { createAuth, createGuessLimit, PERSON_HEADER, SESSION_COOKIE, type Auth, type GuessLimit } from './auth.js';
 import type { Config } from './config.js';
 import type { Database } from './db/client.js';
+import { documentOptions } from './lib/api-document.js';
 import { serializeError, serializeRequest } from './lib/log.js';
 import { HttpError, personDeleted, thrownField, tooMany } from './lib/errors.js';
 import { isDeletedPersonViolation } from './lib/pg.js';
@@ -119,7 +119,7 @@ export async function buildApp(deps: Pick<AppDeps, 'config' | 'db' | 'payments'>
         },
       },
     },
-    transform: jsonSchemaTransform,
+    ...documentOptions,
   });
 
   app.setErrorHandler((err: unknown, req, reply) => {

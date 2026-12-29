@@ -399,4 +399,25 @@ describe('api contract', () => {
       expect.arrayContaining(['/v1/auth/register', '/v1/me', '/v1/orgs/{orgId}/locations', '/v1/orgs/{orgId}/roles/{roleId}']),
     );
   });
+
+  it('names each schema of the contracts once, and what is taken apart from what is given only where these differ', async () => {
+    const doc = (await app.inject({ url: '/v1/openapi.json' })).json();
+    const { schemas } = doc.components;
+    const text = JSON.stringify(doc);
+    const names = [...new Set([...text.matchAll(/"\$ref":"#\/components\/schemas\/(\w+)"/g)].map((m) => m[1]!))];
+    expect(names.sort()).toEqual(Object.keys(schemas).sort());
+    // Whatever stands beside a $ref is ignored.
+    expect(text).not.toMatch(/"\$ref":"[^"]+",|,"\$ref":/);
+    expect(doc.paths['/v1/auth/login'].post.responses[401]).toEqual({ $ref: '#/components/responses/Refusal' });
+    expect(schemas.RegisterBody.required).not.toContain('defaultCurrency');
+    expect(schemas).not.toHaveProperty('RegisterBodyInput');
+    for (const name of names.filter((n) => n.endsWith('Input'))) expect(schemas[name], name).not.toEqual(schemas[name.slice(0, -5)]);
+    // `nullable` counts only beside a type.
+    const loose: unknown[] = [];
+    JSON.parse(text, (_key, value) => {
+      if (value?.nullable === true && !value.type) loose.push(value);
+      return value;
+    });
+    expect(loose).toEqual([]);
+  });
 });
