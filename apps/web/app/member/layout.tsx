@@ -9,6 +9,7 @@ import { actFor, api, OFFLINE, type Me, type MemberOf, type MyFamily } from '@/l
 import { useLoad } from '@/lib/hooks';
 import { MemberContext } from '@/lib/session';
 import { Button, EmptyState, ErrorNote, LoadError, Loading, Select } from '../ui';
+import { GymTheme } from '@/components/gym-theme';
 import { RotatingCode } from '@/components/qr';
 import { SourceLink } from '@/components/source-link';
 
@@ -83,6 +84,7 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh">
+      <GymTheme color={gym?.brandColor} />
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-brand focus:px-3 focus:py-2 focus:text-brand-text">
         Skip to the page
       </a>

@@ -50,7 +50,7 @@ export default function TrialPage() {
   const waiver = trial.documents[0];
 
   return (
-    <AuthFrame gym={trial.gym.name} title={`Your free trial at ${trial.gym.name}`}>
+    <AuthFrame gym={trial.gym.name} brandColor={trial.gym.brandColor} title={`Your free trial at ${trial.gym.name}`}>
       <div className="space-y-6">
         {trial.bookings.length > 0 && (
           <section className="oj-rise rounded-xl border border-success/45 bg-surface p-4 sm:p-6">

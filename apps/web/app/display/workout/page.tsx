@@ -2,8 +2,9 @@
 
 import { formatScore } from '@openjim/training';
 import { useEffect, useState } from 'react';
+import { GymTheme } from '@/components/gym-theme';
 import { PartView } from '@/components/training';
-import { api, type Leaderboard, type WorkoutDisplay } from '@/lib/api';
+import { api, type Leaderboard, type Org, type WorkoutDisplay } from '@/lib/api';
 import { formatCalendarDate } from '@/lib/format';
 import { useLoad, usePoll } from '@/lib/hooks';
 import { LinkButton } from '../../ui';
@@ -26,6 +27,7 @@ export default function WorkoutDisplayPage() {
     ids ? () => api.GET('/v1/orgs/{orgId}/workout-display', { params: { path: { orgId: ids.orgId }, query: { programId: ids.programId } } }) : null,
     [ids, tick],
   );
+  const org = useLoad<Org>(ids ? () => api.GET('/v1/orgs/{orgId}', { params: { path: { orgId: ids.orgId } } }) : null, [ids]);
   // A dropped connection should not blank the screen in the middle of a class.
   const [shown, setShown] = useState<WorkoutDisplay>();
   useEffect(() => {
@@ -37,6 +39,7 @@ export default function WorkoutDisplayPage() {
   return (
     // Dark whatever the device says: it is read across a lit room, and a white screen glares.
     <main data-theme="dark" className="min-h-dvh bg-background p-4 text-lg sm:p-8 lg:p-12">
+      <GymTheme color={org.data?.brandColor} />
       <header className="mb-8 flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b border-border pb-6">
         <div className="min-w-0">
           <p className="text-xl text-muted">{[shown && formatCalendarDate(shown.today), workout?.program.name].filter(Boolean).join(', ')}</p>

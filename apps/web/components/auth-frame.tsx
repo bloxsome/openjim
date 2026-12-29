@@ -1,5 +1,6 @@
 import { Dumbbell } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { GymTheme } from './gym-theme';
 import { SourceLink } from './source-link';
 
 /** The product's mark: a dumbbell on a tile of the brand color. */
@@ -15,12 +16,14 @@ export function BrandMark({ size = 'md' }: { size?: 'md' | 'lg' }) {
  * The frame around every page someone meets before they are signed in:
  * signing in, joining, booking a trial. A strip with the mark,
  * then one column with the page's heading and what it is for.
- * `gym` names whose page it is, where the page belongs to one gym.
+ * `gym` names whose page it is, where the page belongs to one gym, and
+ * `brandColor` is that gym's, where the address does not tell the server.
  */
 export function AuthFrame({
   title,
   lead,
   gym,
+  brandColor,
   wide = false,
   children,
   below,
@@ -28,12 +31,14 @@ export function AuthFrame({
   title: ReactNode;
   lead?: ReactNode;
   gym?: string | undefined;
+  brandColor?: string | null | undefined;
   wide?: boolean;
   children: ReactNode;
   below?: ReactNode;
 }) {
   return (
     <div className="flex min-h-dvh flex-col">
+      <GymTheme color={brandColor} />
       <header className="border-b border-border bg-surface">
         <div className={`mx-auto flex min-h-14 items-center gap-2.5 px-4 ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
           <BrandMark />

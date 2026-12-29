@@ -35,7 +35,7 @@ export default function UnsubscribePage() {
   }, []);
 
   return (
-    <AuthFrame gym={'info' in state ? state.info.orgName : undefined} title="Unsubscribe">
+    <AuthFrame gym={'info' in state ? state.info.orgName : undefined} brandColor={'info' in state ? state.info.brandColor : undefined} title="Unsubscribe">
       <Card>
         <Content state={state} messageId={messageId} onDone={(info) => setState({ step: 'done', info })} />
       </Card>

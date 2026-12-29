@@ -3,6 +3,7 @@
 import { ChevronLeft, Printer } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { GymTheme } from '@/components/gym-theme';
 import { QrCode } from '@/components/qr';
 import { api, type GymCode, type Location, type Org } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
@@ -18,6 +19,7 @@ export default function PosterPage() {
   return (
     // Paper is light: the sheet looks the same on screen as it prints, whatever the theme.
     <div data-theme="light" className="min-h-dvh bg-background print:min-h-0">
+      <GymTheme color={org.data?.brandColor} />
       <main className="mx-auto max-w-2xl px-4 py-6 text-center sm:px-6 sm:py-8 print:max-w-none print:p-0">
         <div className="mb-6 flex items-center justify-between print:hidden">
           <Link href="/settings" className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-brand-ink coarse:min-h-11">
