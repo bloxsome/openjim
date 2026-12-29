@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { api, failure, type MessagePreferences, type MyProfile } from '@/lib/api';
+import { MemberPushSwitches } from '@/components/push-preferences';
 import { fullName, text } from '@/lib/format';
 import { useHashScroll, useLoad } from '@/lib/hooks';
 import { useMembership } from '@/lib/session';
@@ -113,6 +114,7 @@ function Messages() {
             Emails about your own bookings and payments always come. If you once replied STOP to a text from {orgName}, text START to the same number to
             get texts again.
           </p>
+          <MemberPushSwitches />
         </div>
       )}
     </Card>
