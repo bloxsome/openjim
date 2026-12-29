@@ -110,7 +110,7 @@ export async function buildApp(deps: Pick<AppDeps, 'config' | 'db' | 'payments'>
       info: {
         title: 'OpenJim API',
         description: 'The API used by the OpenJim web and mobile apps. Third-party integrations use the same endpoints.',
-        version: '0.0.0',
+        version: '0.1.0',
       },
       components: {
         securitySchemes: {
