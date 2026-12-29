@@ -601,6 +601,19 @@ it('empties what a coach was told about someone', async () => {
   expect(await told()).toMatchObject([{ status: 'canceled', body_text: '' }]);
 });
 
+it('takes back an invite to the staff of a gym they never belonged to', async () => {
+  const [g, elsewhere] = [await kit.gym(), await registerOwner(h)];
+  const mia = await g.member();
+  const [role] = await rows("select id from roles where org_id = $1 and name = 'Coach'", elsewhere.orgId);
+  const invite = (email: string) => ok(elsewhere, 'POST', '/invites', { email, name: 'Mia Member', roleId: role!.id });
+  await invite(mia.email);
+  await invite('mia.member@example.com');
+  // The email has long been cleared away, or was never sent.
+  await rows('delete from messages where org_id = $1', elsewhere.orgId);
+  await deleted(mia);
+  expect(await rows('select email from staff_invites where org_id = $1', elsewhere.orgId)).toEqual([{ email: 'mia.member@example.com' }]);
+});
+
 it('can be done again after a backup from before it was restored', async () => {
   const g = await kit.gym();
   const mia = await g.member();

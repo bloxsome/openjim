@@ -464,11 +464,11 @@ async function erase({ db, messenger }: DeletionDeps, { orgId, userId, personId 
   });
 }
 
-/** Every gym that knows the account: those it belongs to, those where it once worked, and those that wrote to its address outside a profile. */
+/** Every gym that knows the account: those it belongs to, those where it once worked, those that invited its address to the staff, and those that wrote to it outside a profile. */
 async function gymsWithTraces(tx: Tx | Db, userId: string): Promise<string[]> {
   const { rows } = await tx.execute<{ org_id: string }>(sql`
     select org_id from coach_profiles where user_id = ${userId}
-    union select i.org_id from staff_invites i join users u on lower(u.email) = lower(i.email) where u.id = ${userId} and i.accepted_at is not null
+    union select i.org_id from staff_invites i join users u on lower(u.email) = lower(i.email) where u.id = ${userId}
     union select m.org_id from messages m join users u on lower(u.email) = m.recipient where u.id = ${userId} and m.person_id is null and m.org_id is not null`);
   return [...new Set([...(await orgsOf(tx, userId)), ...rows.map((r) => r.org_id)])];
 }
