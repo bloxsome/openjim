@@ -10,6 +10,8 @@
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
+    "test:sqlite": "vitest run -c vitest.sqlite.config.ts",
+    "test:workerd": "node src/sqlite/workerd/run.mjs",
     "db:migrate": "tsx src/db/migrate.ts",
     "reset-link": "tsx src/reset-link.ts",
     "openapi": "tsx src/openapi.ts"
@@ -35,6 +37,10 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/pg": "^8.23.1"
+    "@types/pg": "^8.23.1",
+    "@vitest/expect": "5.1.2",
+    "@vitest/spy": "5.1.2",
+    "esbuild": "^0.28.2",
+    "miniflare": "^5.20261217.1"
   }
 }
