@@ -76,6 +76,7 @@ flowchart LR
 
 - **One image, two roles.** The same container runs as `api` or `worker`. A small gym runs both in one process.
 - **Deployment.** `docker compose` with server, web, Postgres and optional MinIO. A Helm chart can follow for hosted multi-gym operators.
+- **Cloudflare, in preparation.** `apps/server/src/cloudflare` runs the same server and worker in one Durable Object, with PostgreSQL elsewhere. Databases that are paid by the hour sleep when nobody asks them anything, and a worker that runs asks all the time. There it stops a minute after the last request once everything is done (`shift.ts`). An alarm starts it again when the next known thing is due, after half an hour at the latest. Timed jobs then catch up, so without visitors they can be half an hour late. In Docker the worker runs all the time.
 
 ### Repository layout
 
