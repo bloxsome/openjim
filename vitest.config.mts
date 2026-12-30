@@ -44,6 +44,8 @@ export default defineConfig({
         '**/*.sql',
         // The process itself (run by the browser tests), the script that writes openapi.json and the command that prints a reset link.
         'apps/server/src/{main,openapi,reset-link}.ts',
+        // An experiment the server does not use, with tests of its own that this run does not include. See its README.
+        'apps/server/src/sqlite/**',
         // Needs a browser with a camera: run by the browser tests.
         'packages/checkin-code/src/camera.ts',
       ],
