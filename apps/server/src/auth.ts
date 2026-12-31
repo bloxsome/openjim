@@ -75,8 +75,8 @@ export function createAuth(db: Database, config: Config) {
     reply.clearCookie(SESSION_COOKIE, { path: '/' });
   }
 
-  /** Resolve the signed-in user or throw 401. */
-  async function authenticate(req: FastifyRequest): Promise<AuthContext> {
+  /** The session a request presents, as a condition on `sessions`. Refuses what can be refused without looking it up. */
+  function presented(req: FastifyRequest) {
     const found = readToken(req);
     if (!found) throw unauthorized();
 
@@ -85,14 +85,21 @@ export function createAuth(db: Database, config: Config) {
       const origin = req.headers.origin;
       if (!origin || !allowedOrigins.has(origin)) throw forbidden('Cross-site request blocked');
     }
+    return { via: found.via, live: and(eq(sessions.tokenHash, hashToken(found.token)), gt(sessions.expiresAt, new Date())) };
+  }
 
-    const [row] = await db.system
-      .select({ sessionId: sessions.id, expiresAt: sessions.expiresAt, id: users.id, email: users.email, name: users.name })
-      .from(sessions)
-      .innerJoin(users, eq(users.id, sessions.userId))
-      .where(and(eq(sessions.tokenHash, hashToken(found.token)), gt(sessions.expiresAt, new Date())));
+  const account = {
+    user: { id: users.id, email: users.email, name: users.name },
+    sessionId: sessions.id,
+    sessionExpiresAt: sessions.expiresAt,
+  };
+
+  /** Resolve the signed-in user or throw 401. */
+  async function authenticate(req: FastifyRequest): Promise<AuthContext> {
+    const { via, live } = presented(req);
+    const [row] = await db.system.select(account).from(sessions).innerJoin(users, eq(users.id, sessions.userId)).where(live);
     if (!row) throw unauthorized();
-    return { user: { id: row.id, email: row.email, name: row.name }, sessionId: row.sessionId, sessionExpiresAt: row.expiresAt, via: found.via };
+    return { ...row, via };
   }
 
   /** For limits per account: everyone in a gym usually shares one address, and one account can sign in many times. */
@@ -112,18 +119,25 @@ export function createAuth(db: Database, config: Config) {
   /**
    * Resolve the caller's membership of `orgId` and check a permission.
    * A non-member gets 404, so organization ids cannot be probed.
+   *
+   * Every request asks this, so the session and the membership are one query. The outer
+   * joins keep "not signed in" (no row) apart from "not a member" (a row without a role).
    */
   async function orgContext(req: FastifyRequest, orgId: string, permission?: Permission): Promise<OrgContext> {
-    const auth = await authenticate(req);
+    const { via, live } = presented(req);
     const [row] = await db.system
-      .select({ role: roles })
-      .from(orgMembers)
-      .innerJoin(roles, eq(roles.id, orgMembers.roleId))
-      .where(and(eq(orgMembers.orgId, orgId), eq(orgMembers.userId, auth.user.id)));
-    if (!row) throw notFound('Organization not found');
-    const permissions = new Set(effectivePermissions(row.role));
+      .select({ ...account, role: roles })
+      .from(sessions)
+      .innerJoin(users, eq(users.id, sessions.userId))
+      .leftJoin(orgMembers, and(eq(orgMembers.orgId, orgId), eq(orgMembers.userId, users.id)))
+      .leftJoin(roles, eq(roles.id, orgMembers.roleId))
+      .where(live);
+    if (!row) throw unauthorized();
+    const { role, ...auth } = row;
+    if (!role) throw notFound('Organization not found');
+    const permissions = new Set(effectivePermissions(role));
     if (permission && !permissions.has(permission)) throw forbidden();
-    return { ...auth, orgId, roleId: row.role.id, isOwner: row.role.isOwner, permissions };
+    return { ...auth, via, orgId, roleId: role.id, isOwner: role.isOwner, permissions };
   }
 
   /** Gyms the user belongs to as a member. */
@@ -142,15 +156,20 @@ export function createAuth(db: Database, config: Config) {
    * whoever names a person they are not a guardian of.
    */
   async function personContext(req: FastifyRequest, orgId: string): Promise<PersonContext> {
-    const auth = await authenticate(req);
+    const { via, live } = presented(req);
+    // In one query for the same reason as in orgContext.
     const [row] = await db.system
-      .select({ id: people.id })
-      .from(people)
-      .where(and(eq(people.orgId, orgId), eq(people.userId, auth.user.id)));
-    if (!row) throw notFound('Organization not found');
-    const about = req.headers[PERSON_HEADER] ?? row.id;
-    if (about !== row.id && !(typeof about === 'string' && UUID.test(about) && (await isGuardianOf(db.system, orgId, row.id, about)))) throw notFound('Person not found');
-    return { ...auth, orgId, personId: about, selfId: row.id };
+      .select({ ...account, selfId: people.id })
+      .from(sessions)
+      .innerJoin(users, eq(users.id, sessions.userId))
+      .leftJoin(people, and(eq(people.orgId, orgId), eq(people.userId, users.id)))
+      .where(live);
+    if (!row) throw unauthorized();
+    const { selfId, ...auth } = row;
+    if (!selfId) throw notFound('Organization not found');
+    const about = req.headers[PERSON_HEADER] ?? selfId;
+    if (about !== selfId && !(typeof about === 'string' && UUID.test(about) && (await isGuardianOf(db.system, orgId, selfId, about)))) throw notFound('Person not found');
+    return { ...auth, via, orgId, personId: about, selfId };
   }
 
   return { createSession, destroySession, authenticate, callerKey, membershipsOf, memberOf, orgContext, personContext };

@@ -1,12 +1,12 @@
 import type { DomainEvent } from '@openjim/contracts';
 import { FakePaymentProvider, PaymentProviderRegistry } from '@openjim/provider-kit';
-import { eq } from 'drizzle-orm';
-import type { FastifyInstance } from 'fastify';
+import { and, eq } from 'drizzle-orm';
+import type { FastifyInstance, InjectOptions } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { createDatabase, type Database } from './db/client.js';
-import { locations, outboxEvents } from './db/schema.js';
+import { locations, orgMembers, outboxEvents, roles, sessions } from './db/schema.js';
 import { createTestDatabase, type TestDatabase } from './test/databases.js';
 import { addStaff, ORIGIN, registerOwner, unique } from './test/harness.js';
 import { startWorker } from './worker.js';
@@ -168,6 +168,37 @@ describe('auth', () => {
     const owner = await register();
     expect((await app.inject({ method: 'POST', url: '/v1/auth/logout', headers: owner.headers })).statusCode).toBe(204);
     expect((await app.inject({ url: '/v1/me', headers: owner.headers })).statusCode).toBe(401);
+  });
+});
+
+describe('who may go on', () => {
+  const answer = async (request: InjectOptions) => {
+    const res = await app.inject(request);
+    return [res.statusCode, res.json().error?.message];
+  };
+
+  it('is judged in one order: where a write comes from, then the session, the gym, the permission', async () => {
+    const [here, elsewhere] = [await register(), await register()];
+    const payload = { name: 'Downtown', timezone: 'UTC' };
+    const write = (orgId: string, token: string, origin = ORIGIN) =>
+      answer({ method: 'POST', url: `/v1/orgs/${orgId}/locations`, cookies: { oj_session: token }, payload, headers: { origin } });
+    expect(await write(elsewhere.orgId, 'no such session', 'https://evil.example')).toEqual([403, 'Cross-site request blocked']);
+    expect(await write(elsewhere.orgId, 'no such session')).toEqual([401, 'Sign in required']);
+    expect(await write(elsewhere.orgId, here.cookie.value)).toEqual([404, 'Organization not found']);
+    expect(await write(here.orgId, here.cookie.value)).toEqual([201, undefined]);
+    await db.system.update(sessions).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(sessions.userId, here.userId));
+    for (const orgId of [here.orgId, elsewhere.orgId]) expect(await write(orgId, here.cookie.value)).toEqual([401, 'Sign in required']);
+  });
+
+  it('is asked anew for every request', async () => {
+    const owner = await register();
+    const admin = await addStaff({ app }, owner, 'Admin');
+    const read = () => answer({ url: `/v1/orgs/${owner.orgId}/people`, headers: admin.headers });
+    expect(await read()).toEqual([200, undefined]);
+    await db.system.update(roles).set({ permissions: [] }).where(and(eq(roles.orgId, owner.orgId), eq(roles.name, 'Admin')));
+    expect(await read()).toEqual([403, 'You do not have permission to do this']);
+    await db.system.delete(orgMembers).where(eq(orgMembers.userId, admin.userId));
+    expect(await read()).toEqual([404, 'Organization not found']);
   });
 });
 
