@@ -7,6 +7,7 @@ import { guardiansOf, nameOf } from '../families/relations.js';
 import { afterQuietHours } from '../messaging/address.js';
 import { SYSTEM_TEMPLATES } from '../messaging/catalogue.js';
 import type { Messenger } from '../messaging/messenger.js';
+import type { OrgContext } from '../messaging/sender.js';
 import { ownersOf, type ConversationRow } from './conversations.js';
 
 /** What staff see of the inbox. */
@@ -15,6 +16,7 @@ type Summary = z.infer<typeof api.ConversationSummary>;
 type Thread = z.infer<typeof api.Thread>;
 type ThreadItem = z.infer<typeof api.ThreadItem>;
 type ReplyChannel = z.infer<typeof api.ReplyChannel>;
+type PersonRow = typeof people.$inferSelect;
 
 const PAGE = 50;
 const EXCERPT = 120;
@@ -211,9 +213,7 @@ async function emailsOf(tx: Tx, c: ConversationRow): Promise<Set<string>> {
 }
 
 /** The ways to answer, each with who gets it and, if it cannot be used, why. */
-export async function replyChannels(tx: Tx, messenger: Messenger, c: ConversationRow): Promise<ReplyChannel[]> {
-  const org = await messenger.orgContext(tx, c.orgId);
-  const [person] = c.personId ? await tx.select().from(people).where(eq(people.id, c.personId)) : [];
+export async function replyChannels(tx: Tx, messenger: Messenger, org: OrgContext, c: ConversationRow, person: PersonRow | undefined): Promise<ReplyChannel[]> {
   const who = person ? { person } : { phone: c.phone! };
   const readers = person ? await guardiansOf(tx, c.orgId, person.id) : [];
   const reader = readers.length ? readers.find((g) => g.userId) : person?.userId ? person : undefined;
@@ -232,13 +232,12 @@ export async function replyChannels(tx: Tx, messenger: Messenger, c: Conversatio
 }
 
 /** When the gym's quiet hours end, if they are running. */
-export async function quietUntil(tx: Tx, messenger: Messenger, orgId: string, now = new Date()): Promise<Date | null> {
-  const { timezone, settings } = await messenger.orgContext(tx, orgId);
+export function quietUntil({ timezone, settings }: OrgContext, now = new Date()): Date | null {
   const resume = afterQuietHours(now, timezone, settings.quietStart, settings.quietEnd);
   return resume > now ? resume : null;
 }
 
-export async function emailSubject(tx: Tx, c: ConversationRow, gymName: string): Promise<string> {
+export async function emailSubject(tx: Tx, c: ConversationRow, gymName: string, person: PersonRow | undefined): Promise<string> {
   const [last] = await tx
     .select({ subject: conversationMessages.subject })
     .from(conversationMessages)
@@ -248,15 +247,18 @@ export async function emailSubject(tx: Tx, c: ConversationRow, gymName: string):
   if (!last?.subject) return `A message from ${gymName}`;
   // It may be the sender's own, who has no business with merge fields.
   let subject = last.subject.replace(/\{\{|\}\}/g, '').trim();
-  const [person] = c.personId ? await tx.select({ firstName: people.firstName }).from(people).where(eq(people.id, c.personId)) : [];
   // What goes to a guardian gets the child's name in front each time it is sent, and email programs add their "Re:".
   const added = ['re:', ...(person?.firstName ? [`${person.firstName.toLowerCase()}:`] : [])];
   for (let found; (found = added.find((a) => subject.toLowerCase().startsWith(a))); ) subject = subject.slice(found.length).trim();
   return subject ? `Re: ${subject}`.slice(0, 250).toWellFormed() : `A message from ${gymName}`;
 }
 
-export async function readConversation(tx: Tx, messenger: Messenger, c: ConversationRow, opts: { withLog: boolean }): Promise<z.infer<typeof api.Conversation>> {
-  const org = await messenger.orgContext(tx, c.orgId);
+/** Whom a conversation is with, unless it is a number nobody has been found for. */
+export const personOf = async (tx: Tx, c: ConversationRow): Promise<PersonRow | undefined> =>
+  c.personId ? (await tx.select().from(people).where(eq(people.id, c.personId)))[0] : undefined;
+
+export async function readConversation(tx: Tx, messenger: Messenger, org: OrgContext, c: ConversationRow, opts: ThreadOptions): Promise<z.infer<typeof api.Conversation>> {
+  const person = await personOf(tx, c);
   const [row] = await summaryQuery(tx).where(eq(conversations.id, c.id));
   const linked = c.personId ? await tx.select({ phone: conversationNumbers.phone }).from(conversationNumbers).where(eq(conversationNumbers.personId, c.personId)).orderBy(conversationNumbers.phone) : [];
   const texted = await tx
@@ -277,9 +279,9 @@ export async function readConversation(tx: Tx, messenger: Messenger, c: Conversa
     .limit(1);
   return {
     ...toSummary(row!),
-    channels: await replyChannels(tx, messenger, c),
-    quietUntil: (await quietUntil(tx, messenger, c.orgId))?.toISOString() ?? null,
-    emailSubject: await emailSubject(tx, c, org.name),
+    channels: await replyChannels(tx, messenger, org, c, person),
+    quietUntil: quietUntil(org)?.toISOString() ?? null,
+    emailSubject: await emailSubject(tx, c, org.name, person),
     sharedNumbers,
     linkedNumbers: linked.map((l) => l.phone),
     dropped: c.dropped,
