@@ -10,7 +10,6 @@ import {
   OFFLINE,
   type Conversation,
   type ConversationSummary,
-  type Inbox,
   type Person,
   type ReplyChannel,
   type ThreadItem,
@@ -21,35 +20,10 @@ import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Checkbox, EmptyState, ErrorNote, Field, Form, LoadError, Loading, Modal, Notice, Select, Switch, Textarea } from '@/app/ui';
 import { AlreadyArrived, Bubble } from './conversation';
 import { MessageStatus } from './messages';
+import { announce, useAnnounced, useInbox } from './inbox-count';
 import { isKeyOf } from './options';
 
 export const inboxChannels: Record<ReplyChannel['channel'], string> = { app: 'In the app', sms: 'Text', email: 'Email' };
-
-/** Tells the count in the menu and the list that something was read, answered or closed here, so that they need not wait. */
-const CHANGED = 'openjim:inbox';
-const announce = () => window.dispatchEvent(new Event(CHANGED));
-function useAnnounced(reload: () => void) {
-  useEffect(() => {
-    window.addEventListener(CHANGED, reload);
-    return () => window.removeEventListener(CHANGED, reload);
-  }, [reload]);
-}
-
-const useInbox = () => {
-  const { orgId, can } = useStaff();
-  const allowed = can('inbox.read');
-  const inbox = useLoad<Inbox>(allowed ? () => api.GET('/v1/orgs/{orgId}/inbox', { params: { path: { orgId } } }) : null, [orgId, allowed]);
-  useAnnounced(inbox.reload);
-  return inbox;
-};
-
-/** How many conversations are unread, for the menu. Nothing to those who may not read them. */
-export function useUnreadConversations(): number | undefined {
-  const { can } = useStaff();
-  const inbox = useInbox();
-  usePoll(can('inbox.read'), inbox, 30_000);
-  return can('inbox.read') ? inbox.data?.unread : undefined;
-}
 
 // List --------------------------------------------------------------------------------
 

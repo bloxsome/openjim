@@ -8,7 +8,7 @@ import { ConfirmEmailNotice, endSession } from '@/components/account';
 import { ORG_STORAGE_KEY, StaffContext, type Staff } from '@/lib/session';
 import { destinationsFor, groupsFor, shortcutsFor } from '@/lib/staff-nav';
 import { GymTheme } from '@/components/gym-theme';
-import { useUnreadConversations } from '@/components/inbox';
+import { useUnreadConversations } from '@/components/inbox-count';
 import { BottomBar, CommandBar, GroupedNav, SearchButton } from '@/components/staff-nav';
 import { Button, ErrorNote, LinkButton, Loading, Modal } from '../ui';
 import { SourceLink } from '../../components/source-link';
