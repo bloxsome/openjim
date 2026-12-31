@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api, type Invoice } from '@/lib/api';
 import { InvoicePerson, InvoiceStatus } from '@/components/billing';
@@ -9,7 +8,7 @@ import { HoldsCard } from '@/components/membership-holds';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Card, EmptyState, ErrorNote, Loading, Notice, PageHeader, Table, Tabs, Td, Th } from '../../ui';
+import { Card, EmptyState, ErrorNote, Loading, Notice, PageHeader, RowLink, Table, Tabs, Td, Th } from '../../ui';
 import { oneOf } from '../choice';
 import { Pager } from '../pager';
 
@@ -120,9 +119,9 @@ export default function BillingPage() {
             {rows.map((invoice) => (
               <tr key={invoice.id}>
                 <Td>
-                  <Link href={`/billing/${invoice.id}`} className="font-medium text-brand-ink underline">
+                  <RowLink href={`/billing/${invoice.id}`} className="font-medium text-brand-ink underline">
                     {invoice.description}
-                  </Link>
+                  </RowLink>
                   <span className="block text-xs text-muted">{formatDate(invoice.createdAt, timezone)}</span>
                 </Td>
                 <Td>

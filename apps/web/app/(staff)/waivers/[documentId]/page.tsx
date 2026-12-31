@@ -7,7 +7,7 @@ import { api, failure, type Document, type Signature } from '@/lib/api';
 import { formatDateTime, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Card, Checkbox, EmptyState, ErrorNote, Field, Form, LinkButton, LoadError, Loading, Notice, PageHeader, Table, Td, Textarea, Th } from '../../../ui';
+import { Badge, Card, Checkbox, EmptyState, ErrorNote, Field, Form, LinkButton, LoadError, Loading, Notice, PageHeader, RowLink, Table, Td, Textarea, Th } from '../../../ui';
 
 export default function WaiverPage() {
   const { documentId } = useParams<{ documentId: string }>();
@@ -86,9 +86,9 @@ export default function WaiverPage() {
                   <tr key={s.id}>
                     <Td>
                       {can('people.read') ? (
-                        <Link href={`/people/${s.personId}`} className="text-brand-ink underline">
+                        <RowLink href={`/people/${s.personId}`} className="text-brand-ink underline">
                           {s.personName}
-                        </Link>
+                        </RowLink>
                       ) : (
                         <span className="text-muted">Hidden</span>
                       )}

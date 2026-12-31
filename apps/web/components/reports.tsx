@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { formatValue, changeOf, NO_CHANGE, type Bucket, type Column, type Row, type Section, type Tile } from '@/lib/report';
 import { api, failure } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
-import { Button, Card, Form, LoadError, Loading, Modal, Select, Table, Td, Th } from '@/app/ui';
+import { Button, Card, Form, LoadError, Loading, Modal, RowLink, Select, Table, Td, Th } from '@/app/ui';
 import { isOneOf } from './options';
 import { Definitions } from './report-notes';
 import { TimeChart } from './time-chart';
@@ -51,9 +51,9 @@ function ReportTable({ section, bar, currency }: { section: Section; bar?: strin
     const text = formatValue(row[c.key], c.unit, currency);
     if (c.key === 'name' && row.personId) {
       return (
-        <Link href={`/people/${row.personId}`} className="font-medium text-brand-ink underline">
+        <RowLink href={`/people/${row.personId}`} className="font-medium text-brand-ink underline">
           {text}
-        </Link>
+        </RowLink>
       );
     }
     if (c.key !== bar) return text;

@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, failure, type Person } from '@/lib/api';
@@ -8,7 +7,7 @@ import { fullName, text } from '@/lib/format';
 import { useDebounced, useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { PersonFields, statusLabels, statusTones } from '@/components/people';
-import { Avatar, Badge, Button, Card, EmptyState, ErrorNote, Field, Form, Loading, Modal, PageHeader, Segmented, Table, Td, Th } from '../../ui';
+import { Avatar, Badge, Button, Card, EmptyState, ErrorNote, Field, Form, Loading, Modal, PageHeader, RowLink, Segmented, Table, Td, Th } from '../../ui';
 import { isKeyOf } from '../choice';
 import { Pager } from '../pager';
 
@@ -118,9 +117,9 @@ export default function PeoplePage() {
                       <Avatar name={fullName(p)} size="sm" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <Link href={`/people/${p.id}`} className="font-medium break-words text-brand-ink underline">
+                      <RowLink href={`/people/${p.id}`} className="font-medium break-words text-brand-ink underline">
                         {fullName(p)}
-                      </Link>
+                      </RowLink>
                       <span className="block text-xs break-all text-muted sm:hidden">{p.email ?? (p.phone ? '' : 'No email or phone')}</span>
                       {p.phone && <span className="block text-xs text-muted md:hidden">{p.phone}</span>}
                     </span>

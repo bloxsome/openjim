@@ -17,7 +17,7 @@ import {
 import { formatDateTime, fullName, text } from '@/lib/format';
 import { useDebounced, useLoad, useNewest, usePoll, useRequestId, useUnsavedWarning } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Checkbox, EmptyState, ErrorNote, Field, Form, LoadError, Loading, Modal, Notice, Select, Switch, Textarea } from '@/app/ui';
+import { ActionButton, Badge, Button, Checkbox, EmptyState, ErrorNote, Field, Form, LoadError, Loading, Modal, Notice, RowLink, Select, Switch, Textarea } from '@/app/ui';
 import { AlreadyArrived, Bubble, inboxChannels } from './conversation';
 import { MessageStatus } from './messages';
 import { announce, useAnnounced, useInbox } from './inbox-count';
@@ -87,7 +87,7 @@ export function ConversationList() {
         <ul aria-label="Conversations" className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
           {list.rows.map((c) => (
             <li key={c.id}>
-              <Link
+              <RowLink
                 href={`/inbox/${c.id}`}
                 aria-current={c.id === conversationId ? 'page' : undefined}
                 className={`block px-4 py-3 text-sm -outline-offset-2 ${c.id === conversationId ? 'bg-brand-soft' : 'hover:bg-sunken/60'}`}
@@ -113,7 +113,7 @@ export function ConversationList() {
                   {c.lastMessageAt && formatDateTime(c.lastMessageAt, timezone)}
                   {c.assignedTo && ` · ${c.assignedTo.name}`}
                 </span>
-              </Link>
+              </RowLink>
             </li>
           ))}
         </ul>

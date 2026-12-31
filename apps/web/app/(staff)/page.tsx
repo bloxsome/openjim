@@ -12,7 +12,7 @@ import { dayKey, formatCalendarDate, formatDate, formatDateRange, formatDayTime,
 import { useLoad } from '@/lib/hooks';
 import { changeOf, formatValue, NO_CHANGE } from '@/lib/report';
 import { useStaff } from '@/lib/session';
-import { Avatar, Badge, Capacity, Card, EmptyState, ErrorNote, LinkButton, LoadError, Loading, PageHeader, Select, Stat, Table, Td, Th } from '../ui';
+import { Avatar, Badge, Capacity, Card, EmptyState, ErrorNote, LinkButton, LoadError, Loading, PageHeader, RowLink, Select, Stat, Table, Td, Th } from '../ui';
 
 const PEOPLE_PAGE = 200;
 const INVOICE_PAGE = 500;
@@ -116,9 +116,9 @@ export default function DashboardPage() {
             {gaps.slice(0, GAPS_SHOWN).map((s) => (
               <li key={s.id} className="grid gap-x-4 gap-y-0.5 sm:grid-cols-2">
                 <span>
-                  <Link href={`/schedule/sessions/${s.id}`} className="font-medium text-brand-ink underline">
+                  <RowLink href={`/schedule/sessions/${s.id}`} className="font-medium text-brand-ink underline">
                     {s.name}
-                  </Link>
+                  </RowLink>
                   <span className="block text-muted">
                     {formatDayTime(s.startsAt, s.timezone)}
                     {severalPlaces && `, ${places.get(s.locationId)?.name}`}
@@ -230,9 +230,9 @@ export default function DashboardPage() {
                       {phase === 'now' ? <Marker>Now</Marker> : s === next && <Marker quiet>Next</Marker>}
                     </Td>
                     <Td>
-                      <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${s.status === 'canceled' ? 'line-through' : 'text-brand-ink'}`}>
+                      <RowLink href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${s.status === 'canceled' ? 'line-through' : 'text-brand-ink'}`}>
                         {s.name}
-                      </Link>{' '}
+                      </RowLink>{' '}
                       {s.status === 'canceled' && <Badge tone="bad">Canceled</Badge>}
                     </Td>
                     {severalPlaces && <Td>{places.get(s.locationId)?.name ?? '—'}</Td>}
@@ -290,9 +290,9 @@ export default function DashboardPage() {
                     {recent.map((p) => (
                       <li key={p.id} className="flex items-center gap-3 py-2 text-sm">
                         <Avatar name={fullName(p)} size="sm" />
-                        <Link href={`/people/${p.id}`} className="min-w-0 flex-1 truncate font-medium text-brand-ink underline">
+                        <RowLink href={`/people/${p.id}`} className="min-w-0 flex-1 truncate font-medium text-brand-ink underline">
                           {fullName(p)}
-                        </Link>
+                        </RowLink>
                         <span className="shrink-0 text-muted">{formatDate(p.createdAt, timezone)}</span>
                       </li>
                     ))}

@@ -1,13 +1,12 @@
 'use client';
 
 import { CANCEL_REASON_KEYS, CANCEL_REASONS, type CancelReason } from '@openjim/contracts/reports';
-import Link from 'next/link';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { api, failure, type ApiResult, type Invoice, type InvoiceDetail, type Payment, type PaymentMethod, type Subscription } from '@/lib/api';
 import { formatMoney, taxLabel } from '@/lib/format';
 import { type Loaded } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, ErrorNote, Form, Notice, Select, Table, Td, Th, type Tone } from '@/app/ui';
+import { ActionButton, Badge, ErrorNote, Form, Notice, RowLink, Select, Table, Td, Th, type Tone } from '@/app/ui';
 import { oneOf } from './choice';
 import { methodLabel, rememberTestLabel } from './payment-method-label';
 import { SquareCardForm } from './square-card';
@@ -368,9 +367,9 @@ export function InvoicePerson({ personId, name }: { personId: string | null; nam
   if (!personId) return <span className="text-muted">Walk-in</span>;
   if (!can('people.read')) return <span className="text-muted">Hidden</span>;
   return (
-    <Link href={`/people/${personId}`} className="text-brand-ink underline">
+    <RowLink href={`/people/${personId}`} className="text-brand-ink underline">
       {name}
-    </Link>
+    </RowLink>
   );
 }
 
