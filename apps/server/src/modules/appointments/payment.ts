@@ -10,7 +10,7 @@ import { createInvoice, findTaxRate, type PaymentRow } from '../billing/invoices
 import type { BillingDeps } from '../billing/provider.js';
 import { refunderOf, reserveRefund, sendRefund } from '../billing/refunds.js';
 import { lockInvoice, recordManualPayment } from '../billing/subscriptions.js';
-import { outlook, releaseCredit, type Visit } from '../eligibility.js';
+import { outlooks, releaseCredit, type Visit } from '../eligibility.js';
 import { usableMethod } from '../families/relations.js';
 import { removeIfEmpty } from './calendar.js';
 import type { TypeRow } from './types.js';
@@ -349,10 +349,11 @@ async function plannedPayments(tx: Tx, bookings: BookingRow[]): Promise<Map<stri
     if (b.payWith === 'plan') continue;
     found.set(b.id, b.payWith === 'method' && b.paymentMethodId ? { kind: 'planned', chargeAt: chargeAt(type, appointment.startsAt).toISOString() } : { kind: 'unpaid' });
   }
-  const byPlan = rows.filter((r) => r.booking.payWith === 'plan');
-  for (const personId of new Set(byPlan.map((r) => r.booking.personId))) {
-    const mine = byPlan.filter((r) => r.booking.personId === personId);
-    const ahead = await outlook(tx, personId, mine.map((r) => visitOf(r.appointment)));
+  const byPlan = Map.groupBy(rows.filter((r) => r.booking.payWith === 'plan'), (r) => r.booking.personId);
+  if (!byPlan.size) return found;
+  const outlookOf = await outlooks(tx, new Map([...byPlan].map(([personId, mine]) => [personId, mine.map((r) => visitOf(r.appointment))])));
+  for (const [personId, mine] of byPlan) {
+    const ahead = outlookOf.get(personId)!;
     mine.forEach(({ booking }, i) => {
       const o = ahead[i]!;
       if ('problem' in o) found.set(booking.id, { kind: 'uncovered', problem: o.problem });

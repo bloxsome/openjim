@@ -134,19 +134,19 @@ async function classTypesOf(tx: Tx, planIds: string[]): Promise<Map<string, Set<
   return byPlan;
 }
 
-async function heldPlans(tx: Tx, personId: string, lock: boolean): Promise<HeldPlan[]> {
+async function heldPlansOf(tx: Tx, personIds: string[], lock: boolean): Promise<Map<string, HeldPlan[]>> {
   const query = tx
     .select({ sub: subscriptions, plan: plans })
     .from(subscriptions)
     .innerJoin(plans, eq(plans.id, subscriptions.planId))
-    .where(and(eq(subscriptions.personId, personId), inArray(subscriptions.status, ['active', 'past_due'])))
+    .where(and(inArray(subscriptions.personId, personIds), inArray(subscriptions.status, ['active', 'past_due'])))
     .orderBy(asc(subscriptions.id));
   const rows = await (lock ? query.for('update', { of: subscriptions }) : query);
   const types = await classTypesOf(tx, rows.map((r) => r.plan.id));
   // Read once the memberships are locked: a hold is agreed under the same lock.
   const holds = await agreedHolds(tx, rows.map((r) => r.sub.id));
   const now = new Date();
-  return rows.map(({ sub, plan }) => ({
+  const toHeld = ({ sub, plan }: (typeof rows)[number]): HeldPlan => ({
     subscriptionId: sub.id,
     planName: plan.name,
     pastDue: sub.status === 'past_due',
@@ -160,8 +160,12 @@ async function heldPlans(tx: Tx, personId: string, lock: boolean): Promise<HeldP
     openGym: plan.openGym,
     classTypeIds: types.get(plan.id)!,
     appointmentTypeIds: plan.appointmentTypeIds,
-  }));
+  });
+  const byPerson = Map.groupBy(rows, (r) => r.sub.personId);
+  return new Map(personIds.map((id) => [id, (byPerson.get(id) ?? []).map(toHeld)]));
 }
+
+const heldPlans = async (tx: Tx, personId: string, lock: boolean): Promise<HeldPlan[]> => (await heldPlansOf(tx, [personId], lock)).get(personId)!;
 
 /** What it takes to put a refusal into words. */
 interface Wording {
@@ -261,9 +265,16 @@ export type Outlook = { entitlement: Entitlement } | { renewing: string } | { pr
  * What would pay for each of one person's visits if they were booked in this order, each taking its credit from what the
  * others leave. How many credits a renewal will bring is not worked out. With `lock`, the memberships stay locked.
  */
-export async function outlook(tx: Tx, personId: string, visits: Visit[], lock = false): Promise<Outlook[]> {
-  const held = await heldPlans(tx, personId, lock);
+export const outlook = async (tx: Tx, personId: string, visits: Visit[], lock = false): Promise<Outlook[]> => (await outlooks(tx, new Map([[personId, visits]]), lock)).get(personId)!;
+
+/** The same for several people at once. */
+export async function outlooks(tx: Tx, visitsOf: Map<string, Visit[]>, lock = false): Promise<Map<string, Outlook[]>> {
+  const held = await heldPlansOf(tx, [...visitsOf.keys()], lock);
   const wording = await loadWording(tx);
+  return new Map([...visitsOf].map(([personId, visits]) => [personId, ahead(held.get(personId)!, visits, wording)]));
+}
+
+function ahead(held: HeldPlan[], visits: Visit[], wording: Wording): Outlook[] {
   return visits.map((visit) => {
     const decision = decide(held, visit);
     if ('entitlement' in decision) {
