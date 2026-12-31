@@ -244,13 +244,14 @@ export const classAccess = (tx: Tx, personId: string, sessions: Array<Parameters
 
 export async function visitAccess(tx: Tx, personId: string, visits: Visit[]): Promise<Array<z.infer<typeof api.ClassAccess>>> {
   const held = await heldPlans(tx, personId, false);
-  const wording = await loadWording(tx);
-  return visits.map((visit) => {
-    const decision = decide(held, visit);
-    return 'entitlement' in decision
+  const decisions = visits.map((visit) => ({ visit, decision: decide(held, visit) }));
+  // Most members can book everything they are shown, and then there is nothing to put into words.
+  const wording = decisions.some((d) => 'refusal' in d.decision) ? await loadWording(tx) : undefined;
+  return decisions.map(({ visit, decision }) =>
+    'entitlement' in decision
       ? { covered: true, coveredBy: decision.entitlement, refusal: null }
-      : { covered: false, coveredBy: null, refusal: explain(decision.refusal, visit, wording) };
-  });
+      : { covered: false, coveredBy: null, refusal: explain(decision.refusal, visit, wording!) },
+  );
 }
 
 /** What would pay for a visit: a plan now, a membership once it has renewed, or nothing, with the reason as a sentence. */
