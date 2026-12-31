@@ -80,8 +80,11 @@ export async function startWorker(opts: WorkerOptions): Promise<Worker> {
 
   const relayNow = () =>
     relayOutbox(opts.db.system, async (event) => {
-      // One event after the other, so that each queue holds them in order. The queues need not wait for each other.
-      await Promise.all(opts.subscribers.filter((s) => wants(s, event.type)).map((s) => boss.send(queueFor(s), event)));
+      // One event after the other, so that each queue holds them in order. The queues need not wait for each other, but a
+      // failure waits for them all: the batch is then relayed again, and a send still on its way would land behind newer events.
+      const sent = await Promise.allSettled(opts.subscribers.filter((s) => wants(s, event.type)).map((s) => boss.send(queueFor(s), event)));
+      const failed = sent.find((s) => s.status === 'rejected');
+      if (failed) throw failed.reason;
     });
 
   const timers: NodeJS.Timeout[] = [];

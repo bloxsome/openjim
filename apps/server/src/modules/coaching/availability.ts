@@ -93,8 +93,9 @@ export interface CalendarQuery {
 }
 
 /**
- * A class or appointment that reaches into a stretch of time began at most this long before it: the longest lasts ten
- * hours, buffers included. Indexes are by start, so without it every class a coach ever gave would be read.
+ * A class or appointment that reaches into a stretch of time began at most this long before it: the longest is over ten
+ * hours after its start, the time kept free behind it included. Indexes are by start, so without it every class a coach
+ * ever gave would be read.
  */
 const LONGEST_MS = 86_400_000;
 

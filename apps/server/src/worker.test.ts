@@ -1,5 +1,7 @@
 import type { DomainEvent } from '@openjim/contracts';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setTimeout as pause } from 'node:timers/promises';
+import { PgBoss } from 'pg-boss';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createDatabase, type Database } from './db/client.js';
 import { orgs } from './db/schema.js';
 import { emit } from './events/outbox.js';
@@ -74,6 +76,27 @@ describe('worker', () => {
       const { rows } = await db.pool.query("select data -> 'payload' ->> 'name' as name from pgboss.job where name = $1 order by created_on", [`events.${name}`]);
       expect(rows.map((r) => r.name)).toEqual(names);
     }
+  }, 30_000);
+
+  it('relays a batch again only once nothing of the failed one is still on its way', async () => {
+    const [failing, slow] = [collector([]), collector([])];
+    const worker = await start({ subscribers: [failing, slow] });
+    for (const name of ['First', 'Second']) await rename(name);
+    const send = PgBoss.prototype.send as (queue: string, event: object) => Promise<string | null>;
+    const spy = vi.spyOn(PgBoss.prototype, 'send') as unknown as MockInstance<typeof send>;
+    spy.mockRejectedValueOnce(new Error('connection lost')).mockImplementationOnce(async function (this: PgBoss, queue, event) {
+      await pause(300);
+      return send.call(this, queue, event);
+    });
+    try {
+      await expect(worker.relayNow()).rejects.toThrow('connection lost');
+      expect(await worker.relayNow()).toBe(2);
+    } finally {
+      spy.mockRestore();
+    }
+    await pause(400);
+    const { rows } = await db.pool.query("select data -> 'payload' ->> 'name' as name from pgboss.job where name = $1 order by created_on", [`events.${slow.name}`]);
+    expect(rows.map((r) => r.name)).toEqual(['First', 'First', 'Second']);
   }, 30_000);
 
   it('delivers again to a subscriber that failed, without holding up the others', async () => {
