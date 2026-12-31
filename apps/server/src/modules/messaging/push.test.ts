@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { MERGE_FIELDS, PushLink } from '@openjim/contracts';
+import { MERGE_FIELDS, readPushLink } from '@openjim/contracts';
 import { FAKE_METHODS } from '@openjim/provider-kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appointmentWorld } from '../../test/appointments.js';
@@ -147,7 +147,7 @@ describe('a notification beside an email', () => {
       const [input, ...more] = shown(token);
       expect(more).toEqual([]);
       expect(input).toMatchObject({ title: 'You are in: Strength', body: expect.stringMatching(/^A place opened up on /), urgent: true, expiresAt: new Date(session.startsAt) });
-      expect(PushLink.parse(input!.data)).toEqual({ for: second.userId, org: g.orgId, as: 'member', to: 'class', id: session.id });
+      expect(readPushLink(input!.data)).toEqual({ for: second.userId, org: g.orgId, as: 'member', to: 'class', id: session.id });
     }
     expect(h.email.sent.filter((s) => s.input.to.address === second.email)).toHaveLength(1);
 
