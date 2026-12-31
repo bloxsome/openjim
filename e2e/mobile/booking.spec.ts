@@ -24,6 +24,8 @@ test('book a class, see it under My bookings, and check in', async ({ open, gym 
   await phone.button('Check in to Lunch HIIT').click();
   await expect(phone.text('You are checked in to Lunch HIIT.')).toBeVisible();
   await expect(phone.text('No check-ins yet')).toBeHidden();
+  // On the booking and, below it, on the visit.
+  await expect(phone.page.getByText('Lunch HIIT', { exact: true }).filter({ visible: true })).toHaveCount(2);
   await phone.tab('Membership').click();
   await expect(phone.text('1 credit remaining')).toBeVisible();
 });
