@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { api, failure, type Document, type Signature } from '@/lib/api';
-import { usePersonNames } from '@/components/people';
 import { formatDateTime, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
@@ -20,7 +19,6 @@ export default function WaiverPage() {
     manage ? () => api.GET('/v1/orgs/{orgId}/documents/{documentId}/signatures', { params: { path: { orgId, documentId } } }) : null,
     [orgId, documentId, manage],
   );
-  const names = usePersonNames((signatures.data ?? []).map((s) => s.personId));
 
   if (!documents.data && documents.error) return <ErrorNote>{documents.error}</ErrorNote>;
   if (!documents.data) return <Loading />;
@@ -89,7 +87,7 @@ export default function WaiverPage() {
                     <Td>
                       {can('people.read') ? (
                         <Link href={`/people/${s.personId}`} className="text-brand-ink underline">
-                          {names.get(s.personId) ?? 'View person'}
+                          {s.personName}
                         </Link>
                       ) : (
                         <span className="text-muted">Hidden</span>

@@ -400,13 +400,13 @@ const TENDERS = { cash: 'Cash', terminal: 'Card terminal', reader: 'Card reader'
 export const paidThrough = (payment: Payment) => (payment.tender ? TENDERS[payment.tender] : providerName(payment.provider));
 
 /** Whom an invoice is for, as a link where the viewer may follow it. */
-export function InvoicePerson({ personId, names }: { personId: string | null; names: Map<string, string> }) {
+export function InvoicePerson({ personId, name }: { personId: string | null; name: string | null }) {
   const { can } = useStaff();
   if (!personId) return <span className="text-muted">Walk-in</span>;
   if (!can('people.read')) return <span className="text-muted">Hidden</span>;
   return (
     <Link href={`/people/${personId}`} className="text-brand-ink underline">
-      {names.get(personId) ?? 'View person'}
+      {name}
     </Link>
   );
 }

@@ -6,7 +6,6 @@ import { api, type Invoice } from '@/lib/api';
 import { InvoicePerson, InvoiceStatus } from '@/components/billing';
 import { InvoiceActions } from '@/components/invoice-actions';
 import { HoldsCard } from '@/components/membership-holds';
-import { usePersonNames } from '@/components/people';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
@@ -58,7 +57,6 @@ export default function BillingPage() {
   );
   const unexpected = useLoad<Invoice[]>(() => api.GET('/v1/orgs/{orgId}/invoices', { params: { path: { orgId }, query: query('unexpected') } }), [orgId]);
   const rows = invoices.data ?? [];
-  const names = usePersonNames(rows.map((i) => i.personId));
   const failed = rows.filter((i) => i.status === 'open' && i.attemptCount > 0).length;
 
   return (
@@ -128,7 +126,7 @@ export default function BillingPage() {
                   <span className="block text-xs text-muted">{formatDate(invoice.createdAt, timezone)}</span>
                 </Td>
                 <Td>
-                  <InvoicePerson personId={invoice.personId} names={names} />
+                  <InvoicePerson personId={invoice.personId} name={invoice.personName} />
                   {invoice.payer && invoice.payer.personId !== invoice.personId && <span className="block text-xs text-muted">Paid by {invoice.payer.name}</span>}
                 </Td>
                 <Td className="tabular-nums whitespace-nowrap sm:text-right">{formatMoney(invoice.amount, invoice.currency)}</Td>
