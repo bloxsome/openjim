@@ -57,6 +57,8 @@ test('leads, appointments, coaches and messages each have a report', async ({ ow
   await expect(row(owner, 'Intake')).toBeVisible();
   expect(await csvOf(owner, 'By coach')).toMatch(/\r\nCasey Coach,1,0,0,0,,1\r\n$/);
   await tab('Coaches').click();
+  // The report before has a row of that name too.
+  await expect(owner).toHaveURL(/\/reports\/coaches/);
   await expect(row(owner, 'Casey Coach')).toBeVisible();
   expect(await csvOf(owner, 'By coach')).toMatch(/\r\nCasey Coach,USD,2,1,1,0,0\.00,2\r\n$/);
 

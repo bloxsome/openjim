@@ -20,6 +20,7 @@ The database user must be allowed to create databases, because every test file g
 | --- | --- |
 | `apps/server` | Fastify API and background worker (one image, `ROLE=api`, `worker` or `all`) |
 | `apps/web` | Next.js web app |
+| `apps/cloudflare` | The server and the web app as one Cloudflare Worker (in preparation) |
 | `apps/mobile` | Expo (React Native) app for iOS and Android |
 | `packages/contracts` | Permission catalogue, domain event catalogue, API schemas (Zod), currencies, and words both apps use for plans, tax and time zones |
 | `packages/api-client` | Typed client generated from the server's OpenAPI document, and the rule for request ids both apps follow |
@@ -44,6 +45,7 @@ The database user must be allowed to create databases, because every test file g
 | `pnpm test` | Runs all tests except the browser tests |
 | `pnpm coverage` | Runs the same tests and fails if coverage drops below the thresholds in `vitest.config.mts`; details are in `coverage/index.html` |
 | `pnpm e2e` | Builds and starts the API, the web app and the mobile app's web build, and drives them in a browser |
+| `pnpm e2e:cloudflare` | Runs the web app's browser tests on the Cloudflare build, in Cloudflare's runtime on your computer |
 
 CI runs all of them. To run a part:
 

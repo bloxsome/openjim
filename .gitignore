@@ -1,6 +1,8 @@
 node_modules
 dist
 dist-cloudflare
+.open-next
+.wrangler
 .turbo
 .next
 .expo

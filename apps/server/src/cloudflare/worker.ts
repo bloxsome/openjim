@@ -5,6 +5,7 @@ import { loadConfig } from '../config.js';
 import { migrate } from '../db/migrate.js';
 import { createServer } from '../setup.js';
 import { createShift, type Shift } from '../shift.js';
+import { fromCaller } from './caller.js';
 
 interface Env {
   SERVER: { getByName(name: string): { fetch(request: Request): Promise<Response> } };
@@ -35,7 +36,7 @@ export class Server extends DurableObject<Env> {
 
   private async start(): Promise<Shift> {
     const settings = Object.fromEntries(Object.entries(this.env).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
-    // The address in the header is the one Cloudflare saw: see below.
+    // The address in the header is the one Cloudflare saw: see caller.ts.
     const config = loadConfig({ NODE_ENV: 'production', TRUST_PROXY: '1', ...settings });
     await migrate(config.databaseUrl, (msg) => console.log(`[migrate] ${msg}`), migrations);
     const { app, startWorker } = await createServer(config, { write: (line) => console.log(line.trimEnd()) });
@@ -68,11 +69,7 @@ export class Server extends DurableObject<Env> {
   }
 }
 
+/** The API alone. apps/cloudflare puts it together with the web app. */
 export default {
-  fetch(request: Request, env: Env): Promise<Response> {
-    const headers = new Headers(request.headers);
-    // Callers can send this header too, so whatever it says is replaced.
-    headers.set('x-forwarded-for', request.headers.get('cf-connecting-ip') ?? '127.0.0.1');
-    return env.SERVER.getByName('server').fetch(new Request(request, { headers }));
-  },
+  fetch: (request: Request, env: Env): Promise<Response> => env.SERVER.getByName('server').fetch(fromCaller(request)),
 };
