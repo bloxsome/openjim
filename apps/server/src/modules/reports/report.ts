@@ -64,7 +64,8 @@ export interface Figure {
  * REPORTS and METRICS (packages/contracts) and in `reports` (index.ts).
  */
 export interface ReportDefinition {
-  figures(ctx: ReportContext): Promise<Figure[]>;
+  /** `wants` says whether any of some figures will be shown. The others are dropped whatever they are, so what only they need is better not read. */
+  figures(ctx: ReportContext, wants: (...anyOf: MetricKey[]) => boolean): Promise<Figure[]>;
   /** The figures that also go on the dashboard and into the summary email. */
   headline: MetricKey[];
   /** In the order they are shown. A section returns undefined when this caller may not see it. */
@@ -92,9 +93,10 @@ const sameFigure = (a: Figure, b: Figure) => a.metric === b.metric && a.currency
 
 /** Tiles with the figures of the period before next to them. */
 export async function tilesOf(report: ReportDefinition, ctx: ReportContext, only?: MetricKey[]): Promise<Tile[]> {
-  const pick = (figures: Figure[]) => figures.filter((f) => !only || only.includes(f.metric));
-  const current = pick(await report.figures(ctx));
-  const before = pick(await report.figures(contextBefore(ctx)));
+  const wants = (...anyOf: MetricKey[]) => !only || anyOf.some((key) => only.includes(key));
+  const figuresOf = async (of: ReportContext) => (await report.figures(of, wants)).filter((f) => wants(f.metric));
+  const current = await figuresOf(ctx);
+  const before = await figuresOf(contextBefore(ctx));
   // A currency taken in the period before and no longer is still worth a line.
   const gone = before.filter((b) => !b.now && !current.some((c) => sameFigure(b, c))).map((b) => ({ ...b, value: 0 }));
   return [...current, ...gone].map((figure) => {

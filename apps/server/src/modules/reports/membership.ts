@@ -88,18 +88,18 @@ const reasonOf = ({ last }: Stint): string =>
 export const membershipReport: ReportDefinition = {
   headline: ['active_members', 'joined', 'left', 'churn'],
 
-  async figures(ctx) {
+  async figures(ctx, wants) {
     const stints = await loadStints(ctx);
     const { active_members, joined, returned, left, churn } = movement(stints, ctx.range);
     return [
       { metric: 'active_members', value: active_members },
-      { metric: 'on_hold', value: (await onHold(ctx, ctx.range.to)).size },
+      { metric: 'on_hold', value: wants('on_hold') ? (await onHold(ctx, ctx.range.to)).size : null },
       { metric: 'joined', value: joined },
       { metric: 'returned', value: returned },
       { metric: 'left', value: left },
       { metric: 'churn', value: churn },
       { metric: 'tenure', value: averageTenure(stints, ctx.range.to) },
-      { metric: 'at_risk', value: (await atRisk(ctx)).length, now: true },
+      { metric: 'at_risk', value: wants('at_risk') ? (await atRisk(ctx)).length : null, now: true },
     ];
   },
 

@@ -121,9 +121,9 @@ const fillBy = (title: string, label: string, keyOf: (c: HeldClass) => string, o
 export const attendanceReport: ReportDefinition = {
   headline: ['visits', 'fill_rate', 'no_show_rate'],
 
-  async figures(ctx) {
+  async figures(ctx, wants) {
     const visits = sum(await visitCounts(ctx), (v) => v.visits);
-    const people = (await visitors(ctx)).size;
+    const people = wants('visitors', 'visits_per_visitor') ? (await visitors(ctx)).size : 0;
     const { fill_rate, no_shows, no_show_rate, late_cancels, waitlisted } = outcome(await heldClasses(ctx));
     return [
       { metric: 'visits', value: visits },

@@ -163,9 +163,9 @@ const MOVEMENTS: MovementKind[] = ['mrr_new', 'mrr_returned', 'mrr_expansion', '
 export const revenueReport: ReportDefinition = {
   headline: ['net_revenue', 'mrr'],
 
-  async figures(ctx) {
+  async figures(ctx, wants) {
     const days = await byDay(ctx);
-    const failed = await failedRenewals(ctx);
+    const failed = wants('failed_renewals', 'recovered') ? await failedRenewals(ctx) : [];
     const figures: Figure[] = currenciesOf(days).flatMap((currency) => {
       const own = days.filter((d) => d.currency === currency);
       const collected = sum(own, (d) => d.collected);
@@ -184,7 +184,7 @@ export const revenueReport: ReportDefinition = {
       { metric: 'failed_renewals', value: failures },
       { metric: 'recovered', value: ratio(sum(failed.filter((f) => f.outcome === 'retry' || f.outcome === 'manual'), (f) => f.count), failures) },
     );
-    const open = await outstanding(ctx);
+    const open = wants('outstanding') ? await outstanding(ctx) : [];
     for (const currency of currenciesOf(open)) {
       figures.push({ metric: 'outstanding', currency, value: sum(open.filter((o) => o.currency === currency), (o) => o.amount), now: true });
     }
