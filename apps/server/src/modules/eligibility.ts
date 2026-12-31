@@ -1,5 +1,5 @@
 import type { api } from '@openjim/contracts';
-import { and, asc, eq, gt, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Tx } from '../db/client.js';
 import { appointmentTypes, classTypes, documents, locations, planClassTypes, plans, reservations, signatures, subscriptions } from '../db/schema.js';
@@ -317,10 +317,14 @@ export async function holdCredit(tx: Tx, subscriptionId: string): Promise<void> 
   await emit(tx, sub.orgId, 'subscription.credit_used', { subscriptionId, personId: sub.personId, creditsRemaining: sub.creditsRemaining! });
 }
 
-/** Give a held credit back, e.g. when a booking is canceled in time or a class is canceled. */
-export async function releaseCredit(tx: Tx, subscriptionId: string): Promise<void> {
+/** Give held credits back, e.g. when a class is canceled: one for each time a membership is named. Several memberships must be locked. */
+export async function releaseCredits(tx: Tx, subscriptionIds: string[]): Promise<void> {
+  if (!subscriptionIds.length) return;
+  const ids = sql`${sql.param(subscriptionIds)}::uuid[]`;
   await tx
     .update(subscriptions)
-    .set({ creditsRemaining: sql`${subscriptions.creditsRemaining} + 1` })
-    .where(and(eq(subscriptions.id, subscriptionId), sql`${subscriptions.creditsRemaining} is not null`));
+    .set({ creditsRemaining: sql`${subscriptions.creditsRemaining} + cardinality(array_positions(${ids}, ${subscriptions.id}))` })
+    .where(and(sql`${subscriptions.id} = any(${ids})`, isNotNull(subscriptions.creditsRemaining)));
 }
+
+export const releaseCredit = (tx: Tx, subscriptionId: string): Promise<void> => releaseCredits(tx, [subscriptionId]);

@@ -16,10 +16,10 @@ import {
   reservations,
   users,
 } from '../db/schema.js';
-import { emit } from '../events/outbox.js';
+import { emit, emitAll } from '../events/outbox.js';
 import { badRequest } from '../lib/errors.js';
 import { addDays, localDate, weekdayOf, zonedTimeToUtc } from '../lib/time.js';
-import { lockMembershipsOf, releaseCredit } from './eligibility.js';
+import { lockMembershipsOf, releaseCredits } from './eligibility.js';
 
 /** Sessions of a series exist this many days ahead of today, in the location's time zone. */
 export const GENERATION_HORIZON_DAYS = 28;
@@ -259,13 +259,12 @@ export async function generateSessions(tx: Tx, series: SeriesRow, timezone: stri
       .values(rows)
       .onConflictDoNothing({ target: [classSessions.seriesId, classSessions.startsAt] })
       .returning();
-    for (const session of inserted) {
-      await emit(tx, series.orgId, 'class_session.created', {
-        sessionId: session.id,
-        name: session.name,
-        startsAt: session.startsAt.toISOString(),
-      });
-    }
+    await emitAll(
+      tx,
+      series.orgId,
+      'class_session.created',
+      inserted.map((s) => ({ sessionId: s.id, name: s.name, startsAt: s.startsAt.toISOString() })),
+    );
     await addSessionAssistants(tx, series.orgId, inserted.map((s) => s.id), await seriesAssistants(tx, series.id));
     created = inserted.length;
   }
@@ -298,14 +297,13 @@ export async function cancelSession(tx: Tx, session: SessionRow, now: Date): Pro
     .where(and(eq(reservations.sessionId, session.id), ne(reservations.status, 'canceled')))
     .orderBy(asc(reservations.createdAt), asc(reservations.id))
     .for('update');
-  for (const reservation of live) {
-    if (reservation.creditHeld && reservation.subscriptionId) await releaseCredit(tx, reservation.subscriptionId);
-    await emit(tx, session.orgId, 'reservation.canceled', {
-      reservationId: reservation.id,
-      sessionId: session.id,
-      personId: reservation.personId,
-    });
-  }
+  await releaseCredits(tx, live.flatMap((r) => (r.creditHeld && r.subscriptionId ? [r.subscriptionId] : [])));
+  await emitAll(
+    tx,
+    session.orgId,
+    'reservation.canceled',
+    live.map((r) => ({ reservationId: r.id, sessionId: session.id, personId: r.personId })),
+  );
   if (live.length > 0) {
     await tx
       .update(reservations)
