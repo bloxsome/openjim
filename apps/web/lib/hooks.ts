@@ -152,17 +152,33 @@ export function useNewest<T extends { id: string }>(read: (limit: number, offset
   };
 }
 
-/** Read again every few seconds while `active`, and less often once it has gone on for a while. */
+/**
+ * Read again every few seconds while `active`, and less often once it has gone on for a while. Not in a tab nobody sees:
+ * one that was forgotten would keep the server and its database busy all night. It reads at once when it is looked at again.
+ */
 export function usePoll(active: boolean, { loading, reload }: Pick<Loaded<unknown>, 'loading' | 'reload'>, ms = 2000) {
   const times = useRef(0);
   useEffect(() => {
     if (!active) times.current = 0;
     if (!active || loading) return;
-    const timer = setTimeout(() => {
-      times.current += 1;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (document.visibilityState === 'visible') {
+      timer = setTimeout(() => {
+        times.current += 1;
+        reload();
+      }, times.current < 30 ? ms : Math.max(ms, 15_000));
+    }
+    const onChange = () => {
+      clearTimeout(timer);
+      if (document.visibilityState !== 'visible') return;
+      times.current = 0;
       reload();
-    }, times.current < 30 ? ms : Math.max(ms, 15_000));
-    return () => clearTimeout(timer);
+    };
+    document.addEventListener('visibilitychange', onChange);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onChange);
+    };
   }, [active, loading, reload, ms]);
 }
 
