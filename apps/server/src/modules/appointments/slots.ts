@@ -48,10 +48,13 @@ export const overlapping = (a: Blocked, b: Blocked): boolean => a.blockedFrom < 
 export function startsIn(working: Interval[], busy: Interval[], type: Lengths, window: Interval, zone: string): number[] {
   const starts: number[] = [];
   for (const free of subtract(working, [])) {
+    // Only what touches these hours can be in the way: a coach may have a month of commitments.
+    const reach = { from: free.from - type.bufferBeforeMinutes * MINUTE, to: free.to + type.bufferAfterMinutes * MINUTE };
+    const near = busy.filter((b) => overlaps(b, reach));
     const first = Math.ceil(Math.max(free.from, window.from) / STEP) * STEP;
     for (let at = first; at < window.to && at + type.durationMinutes * MINUTE <= free.to; at += STEP) {
       const { blockedFrom, blockedTo } = timesOf(type, new Date(at));
-      if (busy.some((b) => overlaps(b, { from: blockedFrom.getTime(), to: blockedTo.getTime() }))) continue;
+      if (near.some((b) => overlaps(b, { from: blockedFrom.getTime(), to: blockedTo.getTime() }))) continue;
       const clock = localTime(new Date(at), zone);
       if ((Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3))) % type.startEveryMinutes === 0) starts.push(at);
     }
