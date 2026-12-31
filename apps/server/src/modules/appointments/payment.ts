@@ -365,23 +365,24 @@ async function plannedPayments(tx: Tx, bookings: BookingRow[]): Promise<Map<stri
 /** What pays for each of these bookings. */
 export async function paymentsOf(tx: Tx, bookings: BookingRow[]): Promise<Map<string, PaymentView>> {
   const ids = bookings.flatMap((b) => b.invoiceId ?? []);
-  const found = ids.length ? await tx.select().from(invoices).where(inArray(invoices.id, ids)) : [];
+  const found = new Map((ids.length ? await tx.select().from(invoices).where(inArray(invoices.id, ids)) : []).map((i) => [i.id, i]));
   const moved = ids.length
     ? await tx
         .select({ invoiceId: payments.invoiceId, status: payments.status, amount: payments.amount, refunded: payments.refundedAmount })
         .from(payments)
         .where(and(inArray(payments.invoiceId, ids), or(eq(payments.status, 'succeeded'), and(eq(payments.status, 'pending'), isNotNull(payments.providerPaymentId)))))
     : [];
+  const paid = Map.groupBy(moved, (p) => p.invoiceId);
   const names = await planNames(tx, bookings.flatMap((b) => b.subscriptionId ?? []));
   const planned = await plannedPayments(tx, bookings);
   return new Map(
     bookings.map((b) => {
       const plan = b.subscriptionId ? names.get(b.subscriptionId)! : undefined;
-      const invoice = found.find((i) => i.id === b.invoiceId);
+      const invoice = b.invoiceId ? found.get(b.invoiceId) : undefined;
       const kind = (): PaymentView['kind'] => {
         if (plan) return plan.counted ? 'credit' : 'membership';
         if (!invoice || invoice.status === 'void') return 'free';
-        const mine = moved.filter((p) => p.invoiceId === invoice.id);
+        const mine = paid.get(invoice.id) ?? [];
         if (mine.some((p) => p.status === 'succeeded' && p.refunded >= p.amount)) return 'refunded';
         if (invoice.status === 'paid') return 'paid';
         return b.awaitingPayment || mine.length ? 'pending' : 'unpaid';

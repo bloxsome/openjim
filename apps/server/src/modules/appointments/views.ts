@@ -64,29 +64,29 @@ async function withClients(tx: Tx, rows: Found[], now: Date) {
         .where(inArray(appointmentBookings.appointmentId, ids))
         .orderBy(asc(appointmentBookings.createdAt))
     : [];
+  const clients = Map.groupBy(booked, (b) => b.booking.appointmentId);
   const payments = await paymentsOf(tx, booked.map((b) => b.booking));
   const series = await seriesOf(tx, booked.map((b) => b.booking));
   const ahead = rows.map((r) => r.appointment).filter((a) => a.status === 'scheduled' && a.endsAt > now);
   const slots = ahead.map((a) => ({ ...a, classTypeId: null }));
   const judge = ahead.length ? await coachJudge(tx, { ...spanOf(slots), userIds: [...new Set(ahead.map((a) => a.coachUserId))] }) : undefined;
+  const issues = new Map(slots.map((s) => [s.id, judge!.issues(s.coachUserId, s, 'lead').map((i) => i.message)]));
   return rows.map((r) => ({
     id: r.appointment.id,
     ...shown(r),
     capacity: r.appointment.capacity,
     status: r.appointment.status,
-    clients: booked
-      .filter((b) => b.booking.appointmentId === r.appointment.id)
-      .map(({ booking: b, person }) => ({
-        id: b.id,
-        person,
-        status: b.status,
-        late: b.late,
-        checkedIn: b.status === 'completed',
-        payment: payments.get(b.id)!,
-        series: series.get(b.seriesId) ?? null,
-        createdAt: b.createdAt.toISOString(),
-      })),
-    issues: judge ? slots.filter((s) => s.id === r.appointment.id).flatMap((s) => judge.issues(s.coachUserId, s, 'lead').map((i) => i.message)) : [],
+    clients: (clients.get(r.appointment.id) ?? []).map(({ booking: b, person }) => ({
+      id: b.id,
+      person,
+      status: b.status,
+      late: b.late,
+      checkedIn: b.status === 'completed',
+      payment: payments.get(b.id)!,
+      series: series.get(b.seriesId) ?? null,
+      createdAt: b.createdAt.toISOString(),
+    })),
+    issues: issues.get(r.appointment.id) ?? [],
   }));
 }
 
