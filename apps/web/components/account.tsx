@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, failure } from '@/lib/api';
-import { Card } from '@/app/ui';
+import { Card, Loading } from '@/app/ui';
 import { AuthFrame } from './auth-frame';
 
 /** Ends the session. Returns what to tell someone whose session goes on, as the next person at this computer would have it. */
@@ -27,6 +27,14 @@ export const TextLink = ({ href, children }: { href: string; children: ReactNode
   <Link href={href} className="font-semibold text-brand-ink underline">
     {children}
   </Link>
+);
+
+/** What stands in for the pages until it is known who is signed in. The page's HTML has the browser ask for that already, while it still loads the scripts. */
+export const LoadingAccount = () => (
+  <main className="p-8">
+    <link rel="preload" as="fetch" href="/v1/me" crossOrigin="use-credentials" />
+    <Loading />
+  </main>
 );
 
 /** Tells password managers which account the password on this page belongs to. */

@@ -4,7 +4,7 @@ import { CalendarDays, CreditCard, Dumbbell, LogOut, MessageSquare, QrCode, User
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
-import { ConfirmEmailNotice, endSession } from '@/components/account';
+import { ConfirmEmailNotice, endSession, LoadingAccount } from '@/components/account';
 import { actFor, api, OFFLINE, type Me, type MemberOf, type MyConversationState, type MyFamily } from '@/lib/api';
 import { useLoad, usePoll } from '@/lib/hooks';
 import { MemberContext } from '@/lib/session';
@@ -80,13 +80,7 @@ export default function MemberLayout({ children }: { children: ReactNode }) {
       </main>
     );
   }
-  if (!me) {
-    return (
-      <main className="p-8">
-        <Loading />
-      </main>
-    );
-  }
+  if (!me) return <LoadingAccount />;
   const gym = me.memberOf.find((m) => m.orgId === chosen) ?? me.memberOf[0];
   // Another page is about something else than the code, which would push it down the screen.
   const linkTo = (item: (typeof NAV)[number]) => {
