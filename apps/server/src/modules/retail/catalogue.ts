@@ -27,7 +27,9 @@ export async function listProducts(tx: Tx, withCost: boolean, where?: SQL) {
     .leftJoin(taxRates, eq(taxRates.id, productVariants.taxRateId))
     .where(and(inArray(productVariants.productId, rows.map((r) => r.product.id)), eq(productVariants.active, true)))
     .orderBy(asc(productVariants.position));
-  const stock = await stockOnHand(tx, variants.map((v) => v.variant.id));
+  // Asked for a few of them, by id: all of a large catalogue would be hundreds of parameters.
+  const stock = Map.groupBy(await stockOnHand(tx, where && variants.map((v) => v.variant.id)), (s) => s.variantId);
+  const byProduct = Map.groupBy(variants, (v) => v.variant.productId);
   const elsewhere = await keptElsewhere(tx);
   return rows.map(({ product: p, category }) => ({
     id: p.id,
@@ -40,22 +42,20 @@ export async function listProducts(tx: Tx, withCost: boolean, where?: SQL) {
     allowOversell: p.allowOversell,
     active: p.active,
     keptIn: elsewhere.get(p.id) ?? null,
-    variants: variants
-      .filter(({ variant }) => variant.productId === p.id)
-      .map(({ variant: v, tax }) => ({
-        id: v.id,
-        size: v.size,
-        color: v.color,
-        sku: v.sku,
-        barcode: v.barcode,
-        priceAmount: v.priceAmount,
-        taxRateId: v.taxRateId,
-        totalAmount: totalOf(v.priceAmount, tax),
-        lowStockThreshold: v.lowStockThreshold,
-        ...(withCost ? { costAmount: v.costAmount } : {}),
-        active: v.active,
-        stock: p.trackStock ? stock.filter((s) => s.variantId === v.id).map(({ locationId, onHand }) => ({ locationId, onHand })) : [],
-      })),
+    variants: (byProduct.get(p.id) ?? []).map(({ variant: v, tax }) => ({
+      id: v.id,
+      size: v.size,
+      color: v.color,
+      sku: v.sku,
+      barcode: v.barcode,
+      priceAmount: v.priceAmount,
+      taxRateId: v.taxRateId,
+      totalAmount: totalOf(v.priceAmount, tax),
+      lowStockThreshold: v.lowStockThreshold,
+      ...(withCost ? { costAmount: v.costAmount } : {}),
+      active: v.active,
+      stock: p.trackStock ? (stock.get(v.id) ?? []).map(({ locationId, onHand }) => ({ locationId, onHand })) : [],
+    })),
   }));
 }
 

@@ -30,13 +30,22 @@ export const itemName = (product: string, v: Pick<VariantRow, 'size' | 'color'>)
 /** One variant at one location, as a key. */
 export const placeKey = (variantId: string, locationId: string) => `${variantId} ${locationId}`;
 
-/** What is on hand of these variants (all of them when left out), per location that has ever had any. */
+/**
+ * What is on hand of these variants (all of them when left out), per location that has ever had any. Summed variant by
+ * variant, which keeps to the index on what is on hand; in one go over the ledger PostgreSQL reads all of the table.
+ */
 export function stockOnHand(tx: Tx, variantIds?: string[], locationId?: string) {
-  return tx
-    .select({ variantId: stockMovements.variantId, locationId: stockMovements.locationId, onHand: sql<number>`sum(${stockMovements.quantity})::int` })
+  const held = tx
+    .select({ locationId: stockMovements.locationId, onHand: sql<number>`sum(${stockMovements.quantity})::int`.as('on_hand') })
     .from(stockMovements)
-    .where(and(variantIds && inArray(stockMovements.variantId, variantIds), locationId ? eq(stockMovements.locationId, locationId) : undefined))
-    .groupBy(stockMovements.variantId, stockMovements.locationId);
+    .where(and(eq(stockMovements.variantId, productVariants.id), locationId ? eq(stockMovements.locationId, locationId) : undefined))
+    .groupBy(stockMovements.locationId)
+    .as('held');
+  return tx
+    .select({ variantId: productVariants.id, locationId: held.locationId, onHand: held.onHand })
+    .from(productVariants)
+    .crossJoinLateral(held)
+    .where(variantIds && inArray(productVariants.id, variantIds));
 }
 
 /** Lock variants against any other change of their stock until the transaction ends. Always in the same order, so that two sales cannot deadlock. */
