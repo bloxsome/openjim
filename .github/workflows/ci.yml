@@ -105,6 +105,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @openjim/e2e exec playwright install --with-deps chromium
       - run: pnpm e2e:cloudflare
+      # The tests start it with wrangler.jsonc. This is what gets deployed, from cloudflare.config.ts, up to the upload.
+      - run: pnpm --filter @openjim/cloudflare deploy:check
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

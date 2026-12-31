@@ -3,6 +3,7 @@ dist
 dist-cloudflare
 .open-next
 .wrangler
+.cloudflare
 .turbo
 .next
 .expo

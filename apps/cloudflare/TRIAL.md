@@ -1,6 +1,6 @@
 # Trial in real accounts
 
-What only a real Cloudflare account and a real database can answer. For a person or a coding agent, on a computer with a browser. No API keys: Wrangler signs in through the browser. Use made-up people only, connect no real payment account, and delete everything at the end.
+What only a real Cloudflare account and a real database can answer. For a person or a coding agent, on a computer with a browser. No API keys: `cf`, Cloudflare's command-line tool, signs in through the browser. It does not use an older login of Wrangler. Use made-up people only, connect no real payment account, and delete everything at the end.
 
 The database is PlanetScale Postgres, paid through Cloudflare: its smallest single server is $5 a month, for as long as it exists. Cloudflare does not host PostgreSQL itself.
 
@@ -22,13 +22,13 @@ pnpm install && pnpm build:cloudflare
 ```
 
 ```bash
-pnpm exec wrangler login
+pnpm exec cf auth login
 ```
 
 **1. Deploy without a database**, to learn the address. The app does not work yet.
 
 ```bash
-pnpm exec wrangler deploy --name openjim-trial
+pnpm exec cf deploy --mode trial
 ```
 
 ```bash
@@ -46,20 +46,18 @@ Do not go on before all three are.
 **3. Save the settings**, except for the database. They go straight to Cloudflare and are not kept here.
 
 ```bash
-node -e '
-  const { APP_URL } = process.env;
-  if (!APP_URL) throw new Error("APP_URL is missing");
-  const SECRETS_KEY = require("node:crypto").randomBytes(32).toString("base64");
-  console.log(JSON.stringify({ NODE_ENV: "production", SECRETS_KEY, WEB_ORIGINS: APP_URL, PUBLIC_API_URL: APP_URL, PUBLIC_WEB_URL: APP_URL }));
-' | pnpm exec wrangler secret bulk --name openjim-trial
+save() { pnpm exec cf workers secrets update "$1" --worker openjim-trial --type secret_text; }
+printf %s production | save NODE_ENV
+openssl rand -base64 32 | tr -d '\n' | save SECRETS_KEY
+for name in WEB_ORIGINS PUBLIC_API_URL PUBLIC_WEB_URL; do printf %s "${APP_URL:?}" | save $name; done
 ```
 
 **4. Create the database.** In the Cloudflare dashboard: Storage & databases, Postgres & MySQL (Hyperdrive), Create PlanetScale database. Choose Postgres, the smallest single node (PS-5, no replicas) and a region near you. Check the price before you confirm. Create a password for the default role under Connect.
 
-**5. Save its address.** Wrangler asks for it, so it ends up neither on the screen nor in the shell's history:
+**5. Save its address.** `cf` asks for it (choose `secret_text`), so it ends up neither on the screen nor in the shell's history:
 
 ```bash
-pnpm exec wrangler secret put DATABASE_URL --name openjim-trial
+pnpm exec cf workers secrets update DATABASE_URL --worker openjim-trial
 ```
 
 It has to look like this:
@@ -76,7 +74,7 @@ postgresql://USER:PASSWORD@HOST:5432/postgres?sslmode=verify-full
 **The connection.** Open `$APP_URL/v1/me` in the browser in which you passed the login. It has to say that you are not signed in to OpenJim, and not that something failed. The first answer takes longest, because it creates the tables. If it fails, this shows why while you ask again:
 
 ```bash
-pnpm exec wrangler tail openjim-trial
+pnpm exec cf observability tail --worker openjim-trial
 ```
 
 **Register** at `$APP_URL/register`.
@@ -84,7 +82,7 @@ pnpm exec wrangler tail openjim-trial
 **CPU time.** Record it while clicking through the app: sign out and in, add a member, a class type and a class, open reports. Then stop it with Ctrl+C.
 
 ```bash
-mkdir -p .wrangler && pnpm exec wrangler tail openjim-trial --format json > .wrangler/tail.json
+mkdir -p .wrangler && pnpm exec cf observability tail --worker openjim-trial > .wrangler/tail.json
 ```
 
 Look at `outcome` (`exceededCpu` means that the plan is too small), `cpuTime` in milliseconds and `exceptions`. Signing in costs the most, because of the password.
@@ -100,7 +98,7 @@ Write the answers into the pull request, without the address of the app or anyth
 This deletes the app and the database with all that is in it. Check the names first.
 
 ```bash
-pnpm exec wrangler delete openjim-trial
+pnpm exec cf workers delete openjim-trial
 ```
 
 Delete the database in PlanetScale's dashboard, and check in Cloudflare's that it is no longer billed. Then delete the Access application of the trial, and the recording:
