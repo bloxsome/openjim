@@ -64,6 +64,18 @@ describe('worker', () => {
     expect(await waiting()).toBe(0);
   }, 30_000);
 
+  it('puts events into the queue of every subscriber in the order they happened', async () => {
+    const subscribers = [collector([]), collector([]), collector([])];
+    const worker = await start({ subscribers });
+    const names = Array.from({ length: 30 }, (_, i) => `Name ${i}`);
+    for (const name of names) await rename(name);
+    expect(await worker.relayNow()).toBe(names.length);
+    for (const { name } of subscribers) {
+      const { rows } = await db.pool.query("select data -> 'payload' ->> 'name' as name from pgboss.job where name = $1 order by created_on", [`events.${name}`]);
+      expect(rows.map((r) => r.name)).toEqual(names);
+    }
+  }, 30_000);
+
   it('delivers again to a subscriber that failed, without holding up the others', async () => {
     const steady: string[] = [];
     const shaky: string[] = [];

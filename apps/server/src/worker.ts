@@ -80,9 +80,8 @@ export async function startWorker(opts: WorkerOptions): Promise<Worker> {
 
   const relayNow = () =>
     relayOutbox(opts.db.system, async (event) => {
-      for (const subscriber of opts.subscribers) {
-        if (wants(subscriber, event.type)) await boss.send(queueFor(subscriber), event);
-      }
+      // One event after the other, so that each queue holds them in order. The queues need not wait for each other.
+      await Promise.all(opts.subscribers.filter((s) => wants(s, event.type)).map((s) => boss.send(queueFor(s), event)));
     });
 
   const timers: NodeJS.Timeout[] = [];
