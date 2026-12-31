@@ -3,7 +3,8 @@
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { CopyDialog, programOptions, PublishDialog, usePrograms, WorkoutStatus } from '@/components/workouts';
+import { CopyDialog, PublishDialog, WorkoutStatus } from '@/components/workouts';
+import { programOptions, usePrograms } from '@/components/training-lists';
 import { api, type Program, type Workout } from '@/lib/api';
 import { addDays, formatCalendarDate, todayIn, weekStart, WEEKDAYS_SHORT } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';

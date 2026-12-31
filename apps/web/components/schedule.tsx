@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { Location } from '@/lib/api';
 import { Select } from '@/app/ui';
-import { programOptions, usePrograms } from './workouts';
+import { programOptions, usePrograms } from './training-lists';
 
 /** The program whose workout a class does. Left out until the programs are known, so that saving early cannot clear the choice. */
 export function ProgramSelect({ defaultValue }: { defaultValue?: string | null }) {

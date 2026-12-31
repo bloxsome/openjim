@@ -18,12 +18,10 @@ import { formatDateTime, fullName, text } from '@/lib/format';
 import { useDebounced, useLoad, useNewest, usePoll, useRequestId, useUnsavedWarning } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Checkbox, EmptyState, ErrorNote, Field, Form, LoadError, Loading, Modal, Notice, Select, Switch, Textarea } from '@/app/ui';
-import { AlreadyArrived, Bubble } from './conversation';
+import { AlreadyArrived, Bubble, inboxChannels } from './conversation';
 import { MessageStatus } from './messages';
 import { announce, useAnnounced, useInbox } from './inbox-count';
 import { isKeyOf } from './options';
-
-export const inboxChannels: Record<ReplyChannel['channel'], string> = { app: 'In the app', sms: 'Text', email: 'Email' };
 
 // List --------------------------------------------------------------------------------
 
@@ -693,24 +691,5 @@ function Reply({ conversation: c, onSent }: { conversation: Conversation; onSent
         </>
       )}
     </form>
-  );
-}
-
-/** From a profile to the conversation with that person. */
-export function ConversationButton({ personId }: { personId: string }) {
-  const { orgId } = useStaff();
-  const router = useRouter();
-  return (
-    <ActionButton
-      small={false}
-      onAction={async () => {
-        const result = await api.PUT('/v1/orgs/{orgId}/people/{personId}/conversation', { params: { path: { orgId, personId } } });
-        const problem = failure(result, 'Could not open the conversation');
-        if (problem) return problem;
-        router.push(`/inbox/${result.data!.id}`);
-      }}
-    >
-      Conversation
-    </ActionButton>
   );
 }

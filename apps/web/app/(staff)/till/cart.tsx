@@ -4,7 +4,7 @@ import { Minus, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 import { api, failure, type Body, type Location, type Quote, type SaleDetail, type Till, type TillCustomer, type TillItem } from '@/lib/api';
-import { methodLabel } from '@/components/billing';
+import { methodLabel } from '@/components/payment-method-label';
 import { DiscountForm, type Discount } from '@/components/retail';
 import { formatDate, formatMoney, fullName } from '@/lib/format';
 import { useLoad, usePoll, useRequestId } from '@/lib/hooks';

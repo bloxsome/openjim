@@ -3,22 +3,14 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { api, errorMessage, failure, newRequestId, type Audience, type AudienceFilter, type Broadcast, type MessageTemplate } from '@/lib/api';
+import { api, errorMessage, failure, newRequestId, type Audience, type AudienceFilter, type MessageTemplate } from '@/lib/api';
 import { useDebounced, useLoad, useUnsavedWarning } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Card, ErrorNote, Field, Form, LoadError, Loading, Modal, Notice, Select, type Tone } from '@/app/ui';
+import { Card, ErrorNote, Field, Form, LoadError, Loading, Modal, Notice, Select } from '@/app/ui';
 import { oneOf } from './choice';
 import { ConditionFields, conditionsBody, people, Reasons, type PeopleConditions } from './audience';
 import { LivePreview, sharedFields, type Channel } from './messages';
 import { MessageFields } from './template-editor';
-
-const statuses: Record<Broadcast['status'], [string, Tone]> = {
-  preparing: ['Preparing', 'info'],
-  sending: ['Sending', 'info'],
-  done: ['Done', 'good'],
-  canceled: ['Canceled', 'neutral'],
-};
-export const BroadcastStatus = ({ status }: { status: Broadcast['status'] }) => <Badge tone={statuses[status][1]}>{statuses[status][0]}</Badge>;
 
 const LEAVE = 'Leave without sending? This broadcast will be lost.';
 const DAYS_PROBLEM = 'The number of days is a whole number from 1 to 3650.';

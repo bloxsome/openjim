@@ -6,7 +6,7 @@ import { formatDateTime, fullName, text } from '@/lib/format';
 import { useLoad, type Loaded } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { Badge, Button, Card, Checkbox, EmptyState, ErrorNote, Field, Form, LinkButton, Loading, Modal, Select, Table, Td, Th } from '@/app/ui';
-import { guardiansFor } from './family';
+import { guardiansFor } from './family-data';
 
 export function WaiversTab({ person, family }: { person: Person; family: Loaded<Family | null> }) {
   const { orgId, can } = useStaff();

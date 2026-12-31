@@ -2,7 +2,7 @@
 
 import { LOAD_UNITS } from '@openjim/training';
 import { useState } from 'react';
-import { useTrainingSettings } from '@/components/workouts';
+import { useTrainingSettings } from '@/components/training-lists';
 import { api, failure, newRequestId, type TrainingSettings } from '@/lib/api';
 import { useStaff } from '@/lib/session';
 import { Button, Card, Checkbox, Field, Form, LoadError, Loading, Notice, PageHeader, Select } from '../../../ui';

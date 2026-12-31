@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 import { api, type ClassSession, type Invoice, type LeadSummary, type Location, type Person, type ReportOverview, type TimeOff } from '@/lib/api';
 import { CoachState, needsAttention } from '@/components/coaches';
-import { Definitions, PeriodNote } from '@/components/reports';
+import { Definitions, PeriodNote } from '@/components/report-notes';
 import { Marker, phaseOf } from '@/components/today';
 import { dayKey, formatCalendarDate, formatDate, formatDateRange, formatDayTime, formatTime, fullName, todayIn, zoneNote } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';

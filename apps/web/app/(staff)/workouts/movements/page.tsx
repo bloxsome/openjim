@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useMovements } from '@/components/workouts';
+import { useMovements } from '@/components/training-lists';
 import { api, failure, type Movement } from '@/lib/api';
 import { text } from '@/lib/format';
 import { useStaff } from '@/lib/session';

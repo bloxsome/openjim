@@ -8,7 +8,8 @@ import { api, failure, type ClassSession, type Location, type Person, type Roste
 import { CheckInButton } from '@/components/checkin';
 import { AskForCoverDialog, AssignCoachesDialog, CoachState } from '@/components/coaches';
 import { PartView } from '@/components/training';
-import { ResultGrid, useTrainingSettings, WorkoutStatus } from '@/components/workouts';
+import { ResultGrid, WorkoutStatus } from '@/components/workouts';
+import { useTrainingSettings } from '@/components/training-lists';
 import { formatCalendarDate, dayKey, formatTime, fullName, todayIn, zoneNote } from '@/lib/format';
 import { useDebounced, useLoad, type Loaded } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';

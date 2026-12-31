@@ -7,7 +7,7 @@ import { api, type ClassSeries, type ClassSession, type Location } from '@/lib/a
 import { ClassTypesCard } from '@/components/class-types';
 import { coachNames, CoachState, needsAttention } from '@/components/coaches';
 import { Marker, phaseOf } from '@/components/today';
-import { usePrograms } from '@/components/workouts';
+import { usePrograms } from '@/components/training-lists';
 import { addDays, dayKey, formatCalendarDate, formatLocalTime, formatTime, todayIn, weekStart, WEEKDAYS_SHORT, zoneNote } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';

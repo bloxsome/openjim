@@ -1,7 +1,7 @@
 'use client';
 
 import { useParams } from 'next/navigation';
-import { appointmentWhen, BookingStatus } from '@/components/appointments';
+import { appointmentWhen, BookingStatus } from '@/components/appointment-words';
 import { api, failure, type GuestAppointment } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';

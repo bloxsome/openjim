@@ -9,7 +9,8 @@ import { useStaff } from '@/lib/session';
 import { Button, ErrorNote, Skeleton } from '@/app/ui';
 import { subscriptionCredits, SubscriptionStatus } from './billing';
 import { CheckInButton } from './checkin';
-import { FamilyCard, guardiansFor } from './family';
+import { FamilyCard } from './family';
+import { guardiansFor } from './family-data';
 import { membershipOutlook } from './memberships';
 
 type Section = 'memberships' | 'invoices' | 'waivers' | 'checkins' | 'messages';

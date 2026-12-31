@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
-import { api, failure, newRequestId, type Lead, type OrgMember, type Trial, type TrialLinkIssued } from '@/lib/api';
+import { api, failure, newRequestId, type Lead, type Trial, type TrialLinkIssued } from '@/lib/api';
 import { addDays, formatCalendarDate, formatDateTime, formatDayTime, fullName, text, todayIn } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { Badge, Button, Checkbox, EmptyState, Field, Form, LinkButton, LoadError, Loading, Modal, Notice, Select, Textarea, type Tone } from '@/app/ui';
 import { oneOf } from './choice';
 import { InviteLink } from './invites';
+import { useStaffList } from './lead-owners';
 import { Composer } from './person-messages';
 
 export type Stage = NonNullable<Lead['stage']>;
@@ -324,14 +325,6 @@ function EditLead({ lead, onDone, onCancel }: FormProps) {
       <FollowUpField initial={lead.followUpOn ?? ''} />
     </Form>
   );
-}
-
-/** Who can own a lead: everyone the signed-in user may see, or at least themselves. */
-export function useStaffList(): Array<{ id: string; name: string }> {
-  const { orgId, me, can } = useStaff();
-  const allowed = can('member.read');
-  const members = useLoad<OrgMember[]>(allowed ? () => api.GET('/v1/orgs/{orgId}/members', { params: { path: { orgId } } }) : null, [orgId, allowed]);
-  return allowed ? (members.data ?? []).map((m) => ({ id: m.user.id, name: m.user.name })) : [{ id: me.user.id, name: me.user.name }];
 }
 
 function OwnerSelect({ staff, lead }: { staff: Array<{ id: string; name: string }>; lead: Lead }) {

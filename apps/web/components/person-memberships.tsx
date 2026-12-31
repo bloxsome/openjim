@@ -7,8 +7,9 @@ import { formatDate, formatMoney, fullName, planHint, text } from '@/lib/format'
 import { useLoad, useRequestId, type Loaded } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Card, EmptyState, ErrorNote, Field, Form, LinkButton, Loading, Modal, Select, Table, Td, Th } from '@/app/ui';
-import { AddPaymentMethod, CancelMembershipButton, methodLabel, subscriptionCredits, SubscriptionStatus } from './billing';
-import { useMethodChoices, type MethodChoice } from './family';
+import { AddPaymentMethod, CancelMembershipButton, subscriptionCredits, SubscriptionStatus } from './billing';
+import { methodLabel } from './payment-method-label';
+import { useMethodChoices, type MethodChoice } from './family-data';
 import { StaffHoldActions } from './membership-holds';
 import { PayBackNotice, SwitchPlanButton } from './membership-plan-change';
 import { changedBy, membershipOutlook, StartDay, useFirstCharge } from './memberships';
