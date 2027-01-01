@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api, failure, type Coach, type OrgMember } from '@/lib/api';
@@ -9,7 +8,7 @@ import { TimeOffCard } from '@/components/coach-time';
 import { formatCalendarDate, todayIn } from '@/lib/format';
 import { useLoad, useTab } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Avatar, Badge, Button, Card, EmptyState, ErrorNote, Form, LinkButton, Loading, Modal, PageHeader, Select, Table, Tabs, Td, Th } from '../../ui';
+import { Avatar, Badge, Button, Card, EmptyState, ErrorNote, Form, LinkButton, Loading, Modal, PageHeader, RowLink, Select, Table, Tabs, Td, Th } from '../../ui';
 
 const TABS = [
   { id: 'coaches', label: 'Coaches', permission: 'member.read' },
@@ -67,9 +66,9 @@ function CoachTable({ coaches }: { coaches: Coach[] }) {
               <Avatar name={c.name} size="sm" />
               <span>
                 {can('coach.manage') || can('payroll.read') ? (
-                  <Link href={`/coaches/${c.userId}`} className="font-medium text-brand-ink underline">
+                  <RowLink href={`/coaches/${c.userId}`} className="font-medium text-brand-ink underline">
                     {c.name}
-                  </Link>
+                  </RowLink>
                 ) : (
                   <span className="font-medium">{c.name}</span>
                 )}{' '}

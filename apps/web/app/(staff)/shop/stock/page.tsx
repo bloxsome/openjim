@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api, type Product, type StockMovement } from '@/lib/api';
 import { useCommerce } from '@/components/commerce';
@@ -9,7 +8,7 @@ import { formatDateTime } from '@/lib/format';
 import { useLoad, useNewest } from '@/lib/hooks';
 import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { Button, Card, ErrorNote, Loading, PageHeader, Select, Table, Td, Th } from '../../../ui';
+import { Button, Card, ErrorNote, Loading, PageHeader, RowLink, Select, Table, Td, Th } from '../../../ui';
 
 const KINDS: Record<StockMovement['kind'], string> = { received: 'Received', sold: 'Sold', returned: 'Returned', adjusted: 'Corrected', transferred: 'Moved' };
 
@@ -82,9 +81,9 @@ export default function StockHistoryPage() {
                 <Td>{m.variantName ? `${m.productName} (${m.variantName})` : m.productName}</Td>
                 <Td>
                   {m.saleId ? (
-                    <Link href={`/shop/sales/${m.saleId}`} className="text-brand-ink underline">
+                    <RowLink href={`/shop/sales/${m.saleId}`} className="text-brand-ink underline">
                       {KINDS[m.kind]}
-                    </Link>
+                    </RowLink>
                   ) : (
                     KINDS[m.kind]
                   )}

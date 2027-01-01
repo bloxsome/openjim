@@ -1,13 +1,12 @@
 'use client';
 
-import Link from 'next/link';
 import { useState } from 'react';
 import { PersonSearch } from '@/components/person-search';
 import { api, failure, type ApiResult, type Body, type Family, type FamilyPerson, type Person } from '@/lib/api';
 import { fullName, text } from '@/lib/format';
 import type { Loaded } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, ErrorNote, Field, Form, Loading, Modal, Select, type Tone } from '@/app/ui';
+import { ActionButton, Badge, Button, Card, ErrorNote, Field, Form, Loading, Modal, RowLink, Select, type Tone } from '@/app/ui';
 
 import { oneOf } from './choice';
 
@@ -74,9 +73,9 @@ export function FamilyCard({ person, family: loaded, onChanged }: { person: Pers
                   {p.personId === person.id ? (
                     <span className="font-medium">{fullName(p)}</span>
                   ) : (
-                    <Link href={`/people/${p.personId}`} className="font-medium text-brand-ink underline">
+                    <RowLink href={`/people/${p.personId}`} className="font-medium text-brand-ink underline">
                       {fullName(p)}
-                    </Link>
+                    </RowLink>
                   )}
                   <Badge tone={ROLES[p.role].tone}>{ROLES[p.role].label}</Badge>
                   {p.personId === family.payerId && <Badge tone="good">Pays for the family</Badge>}

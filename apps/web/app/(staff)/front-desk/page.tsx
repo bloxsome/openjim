@@ -1,7 +1,6 @@
 'use client';
 
 import { Camera, CameraOff } from 'lucide-react';
-import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckInButton, problemWords } from '@/components/checkin';
 import { CameraReader, useKeyboardReader } from '@/components/readers';
@@ -295,9 +294,9 @@ function PersonCheckin({ person, location, onClose, onChanged }: { person: Found
               <li key={o.sessionId ?? o.appointmentId} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                 <span>
                   {o.sessionId ? (
-                    <Link href={`/schedule/sessions/${o.sessionId}`} className="font-medium text-brand-ink underline">
+                    <RowLink href={`/schedule/sessions/${o.sessionId}`} className="font-medium text-brand-ink underline">
                       {o.name}
-                    </Link>
+                    </RowLink>
                   ) : (
                     <span className="font-medium">{o.name}</span>
                   )}{' '}

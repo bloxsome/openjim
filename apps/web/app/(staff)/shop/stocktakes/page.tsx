@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api, failure, type Stocktake } from '@/lib/api';
@@ -8,7 +7,7 @@ import { formatDateTime } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { Badge, Button, Card, ErrorNote, Form, Loading, Modal, PageHeader, Select, Table, Td, Th } from '../../../ui';
+import { Badge, Button, Card, ErrorNote, Form, Loading, Modal, PageHeader, RowLink, Select, Table, Td, Th } from '../../../ui';
 
 const STATUS = {
   open: <Badge tone="warn">Under way</Badge>,
@@ -46,9 +45,9 @@ export default function StocktakesPage() {
             {stocktakes.data.map((s) => (
               <tr key={s.id}>
                 <Td>
-                  <Link href={`/shop/stocktakes/${s.id}`} className="font-medium text-brand-ink underline">
+                  <RowLink href={`/shop/stocktakes/${s.id}`} className="font-medium text-brand-ink underline">
                     {formatDateTime(s.createdAt, timezone)}
-                  </Link>
+                  </RowLink>
                 </Td>
                 <Td>{s.location.name}</Td>
                 <Td>{s.startedBy ?? '—'}</Td>

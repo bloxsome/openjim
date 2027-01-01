@@ -1,13 +1,12 @@
 'use client';
 
 import { HOLD_REASON_KEYS, HOLD_REASONS, type HoldReason } from '@openjim/contracts/memberships';
-import Link from 'next/link';
 import { useState } from 'react';
 import { api, failure, type BillingSettings, type Hold, type HoldEntry, type HoldPreview, type Subscription } from '@/lib/api';
 import { dayKey, formatDate, formatDayTime, formatMoney, text, todayIn } from '@/lib/format';
 import { useLoad, useRequestId } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, Checkbox, ErrorNote, Field, Form, LoadError, Modal, Select, Table, Td, Textarea, Th } from '@/app/ui';
+import { ActionButton, Badge, Button, Card, Checkbox, ErrorNote, Field, Form, LoadError, Modal, RowLink, Select, Table, Td, Textarea, Th } from '@/app/ui';
 import { every, plusDays } from './memberships';
 import { isOneOf } from './options';
 
@@ -342,9 +341,9 @@ export function HoldsCard() {
               return (
                 <tr key={h.id}>
                   <Td>
-                    <Link href={`/people/${h.person.id}?tab=memberships`} className="font-medium text-brand-ink underline">
+                    <RowLink href={`/people/${h.person.id}?tab=memberships`} className="font-medium text-brand-ink underline">
                       {h.person.firstName} {h.person.lastName}
-                    </Link>
+                    </RowLink>
                   </Td>
                   <Td>{h.planName}</Td>
                   <Td>

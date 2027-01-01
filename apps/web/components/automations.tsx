@@ -1,11 +1,10 @@
 'use client';
 
-import Link from 'next/link';
 import { api, failure, type Automation, type AutomationRun, type MessageTemplate, type Plan } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { useLoad, useNewest } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Button, Card, EmptyState, LoadError, Loading, Switch, Table, Td, Th } from '@/app/ui';
+import { Badge, Button, Card, EmptyState, LoadError, Loading, RowLink, Switch, Table, Td, Th } from '@/app/ui';
 import { filterWords } from './audience';
 
 export type Trigger = Automation['trigger'];
@@ -133,9 +132,9 @@ export function AutomationRuns({ automation }: { automation: Automation }) {
             <tr key={run.id}>
               <Td>
                 {can('people.read') ? (
-                  <Link href={`/people/${run.personId}`} className="text-brand-ink underline">
+                  <RowLink href={`/people/${run.personId}`} className="text-brand-ink underline">
                     {run.personName}
-                  </Link>
+                  </RowLink>
                 ) : (
                   run.personName
                 )}
