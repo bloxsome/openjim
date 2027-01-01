@@ -112,6 +112,9 @@ export const isReportAllowed = (key: ReportKey, can: ReportContext['can']): bool
 
 // Dates in SQL ------------------------------------------------------------------
 
+/** The calendar day an instant falls on in one time zone. To group by, this is faster than `isoDay`, whose text has to be made for every row. */
+export const dayOf = (instant: SQL, zone: SQL | string): SQL => sql`(${instant} at time zone ${zone})::date`;
+
 export const isoDay = (instant: SQL, zone: SQL | string): SQL => sql`to_char(${instant} at time zone ${zone}, 'YYYY-MM-DD')`;
 
 /** An instant falls on one of the range's days in one time zone. */
