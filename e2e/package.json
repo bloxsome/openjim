@@ -13,7 +13,7 @@
     "@openjim/api-client": "workspace:*",
     "@openjim/checkin-code": "workspace:*",
     "@openjim/payments-square": "workspace:*",
-    "@playwright/test": "1.63.0",
+    "@playwright/test": "1.66.1",
     "@types/node": "^22.20.8"
   }
 }
