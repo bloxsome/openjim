@@ -24,8 +24,9 @@ jobs:
           POSTGRES_PASSWORD: openjim
           POSTGRES_DB: openjim_test
         ports: ["5432:5432"]
+        # In memory: nobody needs the data after the run.
         options: >-
-          --health-cmd "pg_isready -U openjim" --health-interval 3s --health-timeout 3s --health-retries 20
+          --tmpfs /var/lib/postgresql/data --health-cmd "pg_isready -U openjim" --health-interval 3s --health-timeout 3s --health-retries 20
     env:
       TEST_DATABASE_URL: postgres://openjim:openjim@localhost:5432/openjim_test
       NEXT_TELEMETRY_DISABLED: "1"
@@ -61,8 +62,9 @@ jobs:
           POSTGRES_PASSWORD: openjim
           POSTGRES_DB: openjim_e2e
         ports: ["5432:5432"]
+        # In memory: nobody needs the data after the run.
         options: >-
-          --health-cmd "pg_isready -U openjim" --health-interval 3s --health-timeout 3s --health-retries 20
+          --tmpfs /var/lib/postgresql/data --health-cmd "pg_isready -U openjim" --health-interval 3s --health-timeout 3s --health-retries 20
     env:
       E2E_DATABASE_URL: postgres://openjim:openjim@localhost:5432/openjim_e2e
       # As many as the machine has processors.
