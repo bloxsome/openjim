@@ -87,6 +87,7 @@ describe('worker', () => {
       const { rows } = await db.pool.query("select data -> 'payload' ->> 'name' as name from pgboss.job where name = $1 order by created_on", [`events.${name}`]);
       expect(rows.map((r) => r.name)).toEqual(names);
     }
+    expect(log.info.mock.calls.filter(([, msg]) => msg === 'domain event')).toHaveLength(names.length);
   }, 30_000);
 
   it('relays a batch again only once nothing of the failed one is still on its way', async () => {

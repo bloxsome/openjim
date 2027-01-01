@@ -97,6 +97,7 @@ export async function startWorker(opts: WorkerOptions): Promise<Worker> {
       const sent = await Promise.allSettled(wanting.map((s) => boss.send(queueFor(s), event)));
       const failed = sent.find((s) => s.status === 'rejected');
       if (failed) throw failed.reason;
+      opts.log.info({ eventId: event.id, type: event.type, orgId: event.orgId }, 'domain event');
       for (const s of wanting) woken.add(s);
     });
     for (const s of woken) boss.notifyWorker(workerIds.get(s)!);

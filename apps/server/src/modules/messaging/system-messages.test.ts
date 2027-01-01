@@ -27,7 +27,7 @@ type Gym = Awaited<ReturnType<typeof gym>>;
 /** Hand every event of a gym to the subscriber once more, as a queue that lost an acknowledgement would. */
 async function redeliver(orgId: string) {
   const config = loadConfig({ NODE_ENV: 'test', DATABASE_URL });
-  const subscriber = systemMessages({ db: h.db, config, messenger: h.messenger, log: { info: () => undefined, error: () => undefined } });
+  const subscriber = systemMessages({ db: h.db, config, messenger: h.messenger });
   for (const event of await domainEvents(h, orgId)) {
     if (wants(subscriber, event.type)) await subscriber.handle(event);
   }
