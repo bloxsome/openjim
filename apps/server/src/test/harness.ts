@@ -16,7 +16,7 @@ import {
 import type { DomainEvent } from '@openjim/contracts';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import type { PoolClient } from 'pg';
-import { afterAll, beforeAll, expect } from 'vitest';
+import { afterAll, beforeAll, expect, vi } from 'vitest';
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { createDatabase, type Database } from '../db/client.js';
@@ -91,7 +91,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   const app = await buildApp({ config, db, payments, commerce, messaging, messenger });
   await app.ready();
   const jobDeps: JobDeps = { db, payments, messenger, config, log };
-  const subscribers = builtInSubscribers({ db, config, messenger, log });
+  const subscribers = builtInSubscribers({ db, config, messenger });
   const handled = new Set<string>();
   const harness: Harness = {
     app,
@@ -162,6 +162,17 @@ export async function domainEvents(h: Pick<Harness, 'db'>, orgId: string, type?:
     [orgId, type ?? null],
   );
   return rows.map((r): DomainEvent => ({ id: r.id, type: r.type, orgId, occurredAt: r.occurred_at.toISOString(), payload: r.payload }));
+}
+
+/** How many transactions something takes at one gym, to see that a job leaves alone what it has dealt with. */
+export async function transactionsAt(h: Pick<Harness, 'db'>, orgId: string, run: () => Promise<unknown>): Promise<number> {
+  const spy = vi.spyOn(h.db, 'withOrg');
+  try {
+    await run();
+    return spy.mock.calls.filter(([id]) => id === orgId).length;
+  } finally {
+    spy.mockRestore();
+  }
 }
 
 let counter = 0;

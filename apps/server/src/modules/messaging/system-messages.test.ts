@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../../config.js';
 import { wants } from '../../events/subscribers.js';
 import { formatAmount } from '../../lib/format.js';
-import { addMemberWithAccount, registerOwner, harnessForFile, unique, caller, domainEvents } from '../../test/harness.js';
+import { addMemberWithAccount, registerOwner, harnessForFile, unique, caller, domainEvents, transactionsAt } from '../../test/harness.js';
 import { DATABASE_URL } from '../../test/databases.js';
 import { systemMessages } from './system-messages.js';
 
@@ -27,7 +27,7 @@ type Gym = Awaited<ReturnType<typeof gym>>;
 /** Hand every event of a gym to the subscriber once more, as a queue that lost an acknowledgement would. */
 async function redeliver(orgId: string) {
   const config = loadConfig({ NODE_ENV: 'test', DATABASE_URL });
-  const subscriber = systemMessages({ db: h.db, config, messenger: h.messenger, log: { info: () => undefined, error: () => undefined } });
+  const subscriber = systemMessages({ db: h.db, config, messenger: h.messenger });
   for (const event of await domainEvents(h, orgId)) {
     if (wants(subscriber, event.type)) await subscriber.handle(event);
   }
@@ -152,8 +152,9 @@ describe('billing messages', () => {
     const sent = (at: Gym) => announced(at, 'billing.renewal_reminder');
     await run(4);
     expect(await sent(g)).toEqual([]);
-    await run(3);
-    await run(2);
+    await Promise.all([run(3), run(3)]);
+    // Only the free membership, about which there is nothing to say, is looked at again.
+    expect(await transactionsAt(h, g.orgId, () => run(2))).toBe(1);
     const reminders = await sent(g);
     expect(reminders).toMatchObject([{ recipient: m.email, subject: 'Your Iron Works membership renews on Thursday, July 4' }]);
     expect(reminders[0].body_text).toContain('Your Unlimited membership renews on Thursday, July 4 for $99.00.');

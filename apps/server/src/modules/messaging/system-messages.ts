@@ -123,6 +123,10 @@ export function systemMessages({ db, config, messenger }: SubscriberDeps): Event
 
   const announcePlace = (templates: string[]) => (event: DomainEvent, p: EventPayload<'reservation.booked' | 'reservation.promoted'>) =>
     db.withOrg(event.orgId, async (tx) => {
+      // First, as people book all day and the confirmation is off until a gym switches it on.
+      let on = false;
+      for (const key of templates) on ||= await messenger.sends(tx, event.orgId, key);
+      if (!on) return;
       const found = await loadClass(tx, p.sessionId);
       if (found?.session.status !== 'scheduled') return;
       const [reservation] = await tx.select({ status: reservations.status }).from(reservations).where(eq(reservations.id, p.reservationId));

@@ -6,6 +6,8 @@ import { ZONE } from './support/time.ts';
 const ci = !!process.env.CI;
 const turbo = 'pnpm turbo run --output-logs=errors-only';
 const root = import.meta.dirname + '/..';
+/** What the builds read. The same for all three servers, so that the build of one is found again by the others. */
+const settings = { API_URL: API, EXPO_PUBLIC_API_URL: MOBILE, OPENJIM_APP_SCHEME: 'irontemple', NEXT_TELEMETRY_DISABLED: '1', CI: '1' };
 
 export default defineConfig({
   outputDir: 'test-results',
@@ -29,14 +31,16 @@ export default defineConfig({
     { name: 'mobile', testDir: 'mobile', use: { ...devices['Pixel 7'], baseURL: MOBILE } },
   ],
   // Each builds what it serves first (turbo skips what has not changed), so the tests never run against an old build.
+  // They start one after the other, so the first builds for all of them: side by side that takes half the time.
   webServer: [
     {
       name: 'api',
       cwd: root,
-      command: `${turbo} build --filter=@openjim/server && node --import ./e2e/support/square-server.ts apps/server/dist/main.js`,
+      command: `${turbo} build export:web --filter=@openjim/server --filter=@openjim/web --filter=@openjim/mobile && node --import ./e2e/support/square-server.ts apps/server/dist/main.js`,
       url: `${API}/health`,
-      timeout: 180_000,
+      timeout: 300_000,
       env: {
+        ...settings,
         NODE_ENV: 'development',
         DATABASE_URL,
         PORT: String(API_PORT),
@@ -57,7 +61,7 @@ export default defineConfig({
       command: `${turbo} build --filter=@openjim/web && cp -r apps/web/.next/static apps/web/.next/standalone/apps/web/.next/ && node apps/web/.next/standalone/apps/web/server.js`,
       url: `${WEB}/login`,
       timeout: 300_000,
-      env: { API_URL: API, OPENJIM_APP_SCHEME: 'irontemple', PORT: String(WEB_PORT), HOSTNAME: '0.0.0.0', NEXT_TELEMETRY_DISABLED: '1' },
+      env: { ...settings, PORT: String(WEB_PORT), HOSTNAME: '0.0.0.0' },
     },
     {
       name: 'mobile',
@@ -65,7 +69,7 @@ export default defineConfig({
       command: `${turbo} export:web --filter=@openjim/mobile && pnpm exec tsx e2e/support/mobile-server.ts`,
       url: MOBILE,
       timeout: 300_000,
-      env: { EXPO_PUBLIC_API_URL: MOBILE, CI: '1' },
+      env: settings,
     },
   ],
 });

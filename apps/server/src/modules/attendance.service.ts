@@ -213,16 +213,15 @@ export async function book(tx: Tx, session: SessionRow, personId: string, opts: 
  */
 export async function promoteWaitlist(tx: Tx, session: SessionRow, now: Date): Promise<number> {
   if (session.status !== 'scheduled' || session.startsAt.getTime() <= now.getTime()) return 0;
+  const inLine = and(eq(reservations.sessionId, session.id), eq(reservations.status, 'waitlisted'));
+  // Most classes have no waitlist. Nobody can join or leave it while the session is locked.
+  const [next] = await tx.select({ id: reservations.id }).from(reservations).where(inLine).limit(1);
+  if (!next) return 0;
   let free = session.capacity - (await bookedCount(tx, session.id));
   if (free <= 0) return 0;
   await lockMembershipsOf(tx, [session.id]);
 
-  const waiting = await tx
-    .select()
-    .from(reservations)
-    .where(and(eq(reservations.sessionId, session.id), eq(reservations.status, 'waitlisted')))
-    .orderBy(asc(reservations.createdAt), asc(reservations.id))
-    .for('update');
+  const waiting = await tx.select().from(reservations).where(inLine).orderBy(asc(reservations.createdAt), asc(reservations.id)).for('update');
   let promoted = 0;
   for (const reservation of waiting) {
     if (free <= 0) break;

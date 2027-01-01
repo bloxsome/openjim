@@ -1,6 +1,7 @@
 import type { PaymentEvent, PaymentProvider } from '@openjim/provider-kit';
 import { and, eq, isNotNull, isNull, lte, ne } from 'drizzle-orm';
 import { invoices, payments, refunds } from '../../db/schema.js';
+import { byGym } from '../../lib/gyms.js';
 import { applyPaymentOutcome, collect, RECONCILE_AFTER_MS, toAttempt } from './charging.js';
 import { account, findProvider, MANUAL_PROVIDER, type BillingDeps } from './provider.js';
 import { followReaderPayment } from './reader-payments.js';
@@ -22,7 +23,7 @@ export async function reconcile(deps: BillingDeps, now: Date, onError: (err: unk
     .where(
       and(eq(payments.status, 'pending'), isNull(payments.providerPaymentId), ne(payments.provider, MANUAL_PROVIDER), lte(payments.createdAt, before)),
     );
-  for (const stuck of stuckPayments) {
+  await byGym(stuckPayments, async (stuck) => {
     try {
       const attempt = await db.withOrg(stuck.orgId, async (tx) => {
         const [payment] = await tx
@@ -37,15 +38,15 @@ export async function reconcile(deps: BillingDeps, now: Date, onError: (err: unk
         const [invoice] = await tx.select().from(invoices).where(eq(invoices.id, payment.invoiceId));
         return toAttempt(payment, invoice!);
       });
-      if (!attempt) continue;
+      if (!attempt) return;
       if (attempt === 'never shown') {
         // Lost before any reader was asked for a card, so nobody can have paid it.
         await db.withOrg(stuck.orgId, (tx) => applyPaymentOutcome(tx, stuck.id, { status: 'failed', reason: 'canceled', retryable: false }, now, 'charge'));
-        continue;
+        return;
       }
       const result = await collect(deps, attempt, now);
       if (!result) throw new Error('Payment provider unreachable');
-      if (result.status === 'failed') continue;
+      if (result.status === 'failed') return;
       const [invoice] = await db.withOrg(stuck.orgId, (tx) =>
         tx.select({ status: invoices.status }).from(invoices).innerJoin(payments, eq(payments.invoiceId, invoices.id)).where(eq(payments.id, stuck.id)),
       );
@@ -53,19 +54,19 @@ export async function reconcile(deps: BillingDeps, now: Date, onError: (err: unk
     } catch (err) {
       onError(err, { paymentId: stuck.id });
     }
-  }
+  });
 
   const leftAtReader = await db.system
     .select({ id: payments.id, orgId: payments.orgId })
     .from(payments)
     .where(and(eq(payments.status, 'pending'), eq(payments.tender, 'reader'), isNotNull(payments.providerPaymentId), lte(payments.createdAt, before)));
-  for (const left of leftAtReader) {
+  await byGym(leftAtReader, async (left) => {
     try {
       await followReaderPayment(deps, left.orgId, left.id, 'cancel', now);
     } catch (err) {
       onError(err, { paymentId: left.id });
     }
-  }
+  });
 
   const stuckRefunds = await db.system
     .select()
@@ -73,13 +74,13 @@ export async function reconcile(deps: BillingDeps, now: Date, onError: (err: unk
     .where(
       and(eq(refunds.status, 'pending'), isNull(refunds.providerRefundId), ne(refunds.provider, MANUAL_PROVIDER), lte(refunds.createdAt, before)),
     );
-  for (const stuck of stuckRefunds) {
+  await byGym(stuckRefunds, async (stuck) => {
     try {
       const provider = findProvider(deps.payments, stuck.provider);
       const [payment] = await db.withOrg(stuck.orgId, (tx) =>
         tx.select({ providerPaymentId: payments.providerPaymentId }).from(payments).where(eq(payments.id, stuck.paymentId)),
       );
-      if (!provider || !payment?.providerPaymentId) continue;
+      if (!provider || !payment?.providerPaymentId) return;
       const result = await provider.refund(account(stuck.orgId), {
         idempotencyKey: stuck.idempotencyKey,
         firstSentAt: stuck.createdAt,
@@ -91,7 +92,7 @@ export async function reconcile(deps: BillingDeps, now: Date, onError: (err: unk
     } catch (err) {
       onError(err, { refundId: stuck.id });
     }
-  }
+  });
 }
 
 /** By when a webhook should have told how a payment or a refund ended, if it ended soon. Bank debits take days. */
@@ -120,7 +121,7 @@ export async function askAboutPending(deps: BillingDeps, now: Date, onError: (er
     .select({ id: payments.id, orgId: payments.orgId, provider: payments.provider, providerPaymentId: payments.providerPaymentId })
     .from(payments)
     .where(and(eq(payments.status, 'pending'), isNotNull(payments.providerPaymentId), isNull(payments.tender), lte(payments.createdAt, before)));
-  for (const row of pendingPayments) {
+  await byGym(pendingPayments, async (row) => {
     await ask(row, { paymentId: row.id }, async (provider) => {
       const providerPaymentId = row.providerPaymentId!;
       const state = await provider.chargeState(account(row.orgId), providerPaymentId);
@@ -128,19 +129,19 @@ export async function askAboutPending(deps: BillingDeps, now: Date, onError: (er
       if (state.status === 'failed') return { type: 'payment.failed', providerPaymentId, reason: state.reason, retryable: state.retryable, metadata: {} };
       return { type: 'payment.succeeded', providerPaymentId, amount: state.amount, metadata: {} };
     });
-  }
+  });
 
   const pendingRefunds = await db.system
-    .select({ refund: refunds, providerPaymentId: payments.providerPaymentId })
+    .select({ orgId: refunds.orgId, refund: refunds, providerPaymentId: payments.providerPaymentId })
     .from(refunds)
     .innerJoin(payments, eq(payments.id, refunds.paymentId))
     .where(and(eq(refunds.status, 'pending'), isNotNull(refunds.providerRefundId), lte(refunds.createdAt, before)));
-  for (const { refund, providerPaymentId } of pendingRefunds) {
+  await byGym(pendingRefunds, async ({ refund, providerPaymentId }) => {
     await ask(refund, { refundId: refund.id }, async (provider) => {
       const providerRefundId = refund.providerRefundId!;
       const { status } = await provider.refundState(account(refund.orgId), providerRefundId);
       if (status === 'pending') return undefined;
       return { type: 'refund.updated', providerRefundId, providerPaymentId: providerPaymentId!, status, amount: { amount: refund.amount, currency: refund.currency } };
     });
-  }
+  });
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, localDate, localTime } from '../lib/time.js';
-import { addMemberWithAccount, addStaff, registerOwner, harnessForFile, addLocation, addMemberWithCredits, creditsOf, eventsOf, type Actor } from '../test/harness.js';
+import { addDays, localDate, localTime, weekdayOf } from '../lib/time.js';
+import { addMemberWithAccount, addStaff, registerOwner, harnessForFile, addLocation, addMemberWithCredits, creditsOf, eventsOf, transactionsAt, type Actor } from '../test/harness.js';
 import { releaseCredits } from './eligibility.js';
 import { GENERATION_HORIZON_DAYS } from './schedule.service.js';
 
@@ -232,6 +232,20 @@ describe('schedule.generate job', () => {
     expect(await eventsOf(h, owner.orgId, 'class_session.created')).toHaveLength(GENERATION_HORIZON_DAYS + 8);
   });
 
+  it('leaves a series alone on days that bring no class of it, and misses none after them', async () => {
+    const owner = await registerOwner(h);
+    const locationId = await addLocation(h, owner, 'UTC');
+    const now = new Date();
+    const today = localDate(now, 'UTC');
+    const series = (await createSeries(owner, seriesBody(locationId, { startsOn: today, weekdays: [weekdayOf(today)] }))).json();
+    const made = (await sessionsOfSeries(series.id)).length;
+    const counts: number[] = [];
+    for (let day = 1; day <= 14; day++) counts.push(await transactionsAt(h, owner.orgId, () => h.runJob('schedule.generate', new Date(now.getTime() + day * DAY))));
+    expect(counts).toEqual([0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1]);
+    const dates = (await sessionsOfSeries(series.id)).map((s) => localDate(s.starts_at, 'UTC'));
+    expect(dates).toEqual(Array.from({ length: made + 2 }, (_, i) => addDays(today, 7 * i)));
+  });
+
   it('skips inactive series and respects the end date', async () => {
     const owner = await registerOwner(h);
     const locationId = await addLocation(h, owner, 'UTC');
@@ -268,6 +282,10 @@ describe('schedule.generate job across gyms', () => {
     expect(await sessionsOfSeries(fineSeries)).toHaveLength(before + 7);
     expect(await sessionsOfSeries(brokenSeries)).toHaveLength(before);
     expect(h.errors).toContainEqual({ obj: expect.objectContaining({ seriesId: brokenSeries }), msg: 'could not generate sessions for a class series' });
+
+    await h.db.pool.query("update locations set timezone = 'Nowhere/Land' where org_id = $1", [broken.orgId]);
+    await h.runJob('schedule.generate', new Date(nextWeek.getTime() + DAY));
+    expect(await sessionsOfSeries(fineSeries)).toHaveLength(before + 8);
   });
 });
 

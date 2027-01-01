@@ -208,9 +208,9 @@ async function enqueue(deps: SendingDeps, tx: Tx, orgId: string, m: Outgoing): P
   const [earlier] = await tx.select().from(messages).where(byKey(orgId, m.key));
   if (earlier) return earlier;
 
-  const org = await orgContext(tx, orgId);
   const wording = 'body' in m.template ? { content: m.template, builtIn: undefined } : await loadTemplate(tx, orgId, m.template);
   if (!wording) return undefined;
+  const org = await orgContext(tx, orgId);
   const { content, builtIn } = wording;
   const { channel, category } = content;
   if (channel === 'push') throw new Error('A notification goes out with its email, or by notify');

@@ -94,7 +94,7 @@ if (config.role !== 'api') {
   worker = await startWorker({
     databaseUrl: config.databaseUrl,
     db,
-    subscribers: builtInSubscribers({ db, config, messenger, log: app.log }),
+    subscribers: builtInSubscribers({ db, config, messenger }),
     jobs: scheduledJobs,
     jobDeps: { db, payments, messenger, config, log: app.log },
     deliverMessages: () => messenger.deliverDue(),

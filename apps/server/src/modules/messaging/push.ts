@@ -68,6 +68,9 @@ export const LOOK_AGAIN_MS = 60_000;
 
 const UNKNOWN = 'so it may or may not have arrived. Not repeated, to avoid showing it twice.';
 
+/** The key of the notifications beside an email, still without the account. An email's key begins with that of its template. */
+export const keyBeside = (email: string, emailKey: string) => `${email}_push${emailKey.slice(email.length)}`;
+
 type Person = typeof people.$inferSelect;
 interface Addressee {
   userId: string;
@@ -163,9 +166,6 @@ export function createPusher(deps: PusherDeps) {
       .onConflictDoNothing({ target: [messages.orgId, messages.idempotencyKey] });
     return !refused;
   }
-
-  /** The key of the notifications beside an email, still without the account. An email's key begins with that of its template. */
-  const keyBeside = (email: string, emailKey: string) => `${email}_push${emailKey.slice(email.length)}`;
 
   /**
    * The notification that goes along with an email. It comes on top: the email is what can be looked up later, and a phone
