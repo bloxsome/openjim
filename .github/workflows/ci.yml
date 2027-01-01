@@ -101,7 +101,7 @@ jobs:
           RESULT: ${{ needs.e2e-shard.result }}
         run: test "$RESULT" = success
 
-  # The way the README installs OpenJim. The Dockerfiles list the workspace packages by hand, so only this notices one that is missing.
+  # The way the README installs OpenJim. Only this runs what the Dockerfiles make; images.yml builds it and stops there.
   compose:
     runs-on: ubuntu-latest
     timeout-minutes: 30
