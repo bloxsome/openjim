@@ -10,11 +10,10 @@ import { useGym } from '@/lib/gym';
 import { changeablePlans } from '@/lib/plans';
 import { useSession } from '@/lib/session';
 import { makeStyles } from '@/lib/theme';
+import type { Act } from '@/lib/useAction';
 import { CardHead } from './CardHead';
 
 type Hold = NonNullable<Subscription['hold']>;
-/** Runs one action of the screen, shows the sentence it answers with, and loads the memberships again. */
-export type Act = (name: string, action: () => Promise<string>) => Promise<boolean>;
 /** The membership being canceled, and why. */
 export interface Canceling {
   id: string;

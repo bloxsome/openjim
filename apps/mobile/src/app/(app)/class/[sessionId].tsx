@@ -1,5 +1,4 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
 import { View } from 'react-native';
 import { ClassHeader } from '@/components/ClassHeader';
 import { availabilityLabel, myStateLabel } from '@/components/ClassState';
@@ -14,7 +13,7 @@ import { spotsLeft, withCoaches } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
 import { makeStyles } from '@/lib/theme';
-import { useAction } from '@/lib/useAction';
+import { useReportedAction, type Act } from '@/lib/useAction';
 import { useNow } from '@/lib/useNow';
 import { useQuery } from '@/lib/useQuery';
 
@@ -29,8 +28,6 @@ const REFUSAL_TITLES = {
 } as const;
 
 type Session = Ok<'/v1/my/orgs/{orgId}/class-sessions/{sessionId}', 'get'>;
-/** Runs one action of the screen, shows the sentence it answers with, and loads the class again. */
-type Act = (name: string, action: () => Promise<string>) => Promise<boolean>;
 
 export default function ClassScreen() {
   const styles = useStyles();
@@ -39,8 +36,6 @@ export default function ClassScreen() {
   const { orgId, recheckDocuments } = useGym();
   const router = useRouter();
   const now = useNow(15_000);
-  const { busy, error, run } = useAction();
-  const [done, setDone] = useState<string | null>(null);
 
   const query = useQuery(`class:${orgId}:${sessionId}`, async () => {
     const path = { orgId };
@@ -65,6 +60,8 @@ export default function ClassScreen() {
     return { workout: found.workout, today: training.today };
   });
 
+  const { busy, error, done, act } = useReportedAction(query.reload);
+
   if (query.loading) return <Loading />;
   const { session, rules, reservation } = query.data ?? {};
   if (!session || !rules) {
@@ -76,16 +73,6 @@ export default function ClassScreen() {
       </Screen>
     );
   }
-
-  const act: Act = (name, action) =>
-    run(name, async () => {
-      setDone(null);
-      try {
-        setDone(await action());
-      } finally {
-        await query.reload();
-      }
-    });
 
   // Every action reloads the class, so a refusal over membership is already shown below in place of the button.
   const shownBelow = error && ['no_membership', 'no_credits', 'past_due'].includes(error.code) && session.access.refusal && !reservation;

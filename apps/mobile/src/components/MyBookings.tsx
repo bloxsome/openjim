@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { myStateLabel } from '@/components/ClassState';
 import { Badge, Button, Card, Empty, ErrorNotice, Loading, Notice, Screen, SectionTitle, useTextStyles } from '@/components/ui';
@@ -14,7 +13,7 @@ import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
 import { spoken } from '@/lib/spoken';
 import { makeStyles } from '@/lib/theme';
-import { useAction } from '@/lib/useAction';
+import { useReportedAction } from '@/lib/useAction';
 import { useNow } from '@/lib/useNow';
 import { useQuery } from '@/lib/useQuery';
 
@@ -31,8 +30,6 @@ export function MyBookings({ onBrowse }: { onBrowse: () => void }) {
   const { orgId, child } = useGym();
   const router = useRouter();
   const now = useNow();
-  const { busy, error, run } = useAction();
-  const [done, setDone] = useState<string | null>(null);
   const actions = classActions(api, orgId);
 
   const query = useQuery(`bookings:${orgId}`, async () => {
@@ -57,18 +54,10 @@ export function MyBookings({ onBrowse }: { onBrowse: () => void }) {
     return { ...booked, ...visited, bookable: types.length > 0, rules };
   });
 
+  const { busy, error, done, act } = useReportedAction(query.reload);
+
   if (query.loading) return <Loading label="Loading your bookings…" />;
   const { reservations = [], appointments = [], bookable = false, checkins = [], names, rules } = query.data ?? {};
-
-  const act = (name: string, action: () => Promise<string>) =>
-    run(name, async () => {
-      setDone(null);
-      try {
-        setDone(await action());
-      } finally {
-        await query.reload();
-      }
-    });
 
   const cancel = async (r: MyReservation) => {
     const waitlisted = r.status === 'waitlisted';
