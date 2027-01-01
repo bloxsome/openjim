@@ -24,8 +24,9 @@ jobs:
           POSTGRES_PASSWORD: openjim
           POSTGRES_DB: openjim_test
         ports: ["5432:5432"]
+        # In memory: nobody needs the data after the run.
         options: >-
-          --health-cmd "pg_isready -U openjim" --health-interval 3s --health-timeout 3s --health-retries 20
+          --tmpfs /var/lib/postgresql/data --health-cmd "pg_isready -U openjim" --health-interval 3s --health-timeout 3s --health-retries 20
     env:
       TEST_DATABASE_URL: postgres://openjim:openjim@localhost:5432/openjim_test
       NEXT_TELEMETRY_DISABLED: "1"
@@ -40,14 +41,19 @@ jobs:
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm lint
-      # Runs every test, as `pnpm test` does.
-      - run: pnpm coverage
+      # Runs every test, as `pnpm test` does. Vitest would leave one of the machine's four processors to others.
+      - run: pnpm coverage --maxWorkers=4
       - name: Generated API client is up to date
         run: pnpm openapi && git diff --exit-code packages/api-client
 
-  e2e:
+  # Each shard builds everything and runs a quarter of the browser tests.
+  e2e-shard:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:16
@@ -56,10 +62,13 @@ jobs:
           POSTGRES_PASSWORD: openjim
           POSTGRES_DB: openjim_e2e
         ports: ["5432:5432"]
+        # In memory: nobody needs the data after the run.
         options: >-
-          --health-cmd "pg_isready -U openjim" --health-interval 3s --health-timeout 3s --health-retries 20
+          --tmpfs /var/lib/postgresql/data --health-cmd "pg_isready -U openjim" --health-interval 3s --health-timeout 3s --health-retries 20
     env:
       E2E_DATABASE_URL: postgres://openjim:openjim@localhost:5432/openjim_e2e
+      # As many as the machine has processors.
+      E2E_WORKERS: "4"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -69,16 +78,30 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @openjim/e2e exec playwright install --with-deps chromium
-      - run: pnpm e2e
+      # The runner has the libraries a browser needs, and the tests open no window.
+      - run: pnpm --filter @openjim/e2e exec playwright install --only-shell chromium
+      - run: pnpm e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: e2e-report
+          name: e2e-report-${{ matrix.shard }}
           path: e2e/playwright-report
           retention-days: 7
 
-  # The way the README installs OpenJim. The Dockerfiles list the workspace packages by hand, so only this notices one that is missing.
+  # One name for all shards, for a branch rule to require. It runs also when a shard fails: a skipped job counts as passed.
+  e2e:
+    if: always()
+    needs: e2e-shard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every shard passed
+        env:
+          RESULT: ${{ needs.e2e-shard.result }}
+        run: test "$RESULT" = success
+
+  # The way the README installs OpenJim. Only this runs what the Dockerfiles make; images.yml builds it and stops there.
   compose:
     runs-on: ubuntu-latest
     timeout-minutes: 30
