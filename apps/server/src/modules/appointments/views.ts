@@ -15,7 +15,7 @@ const select = (tx: Tx) =>
   tx
     .select({
       appointment: appointments,
-      type: appointmentTypes,
+      type: { id: appointmentTypes.id, name: appointmentTypes.name },
       coach: { userId: coachProfiles.userId, name: coachProfiles.name, photoUrl: coachProfiles.photoUrl },
       location: { id: locations.id, name: locations.name, timezone: locations.timezone },
     })
