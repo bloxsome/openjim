@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Segments } from '@/components/Segments';
-import { Button, Empty, ErrorNotice, Muted, SectionTitle } from '@/components/ui';
+import { Button, Empty, Muted, QueryError, SectionTitle } from '@/components/ui';
 import { unwrap, type AppointmentSlot, type AppointmentType } from '@/lib/api';
 import { calendarLong, calendarShort, dayIn, timeIn } from '@/lib/format';
 import { useGym } from '@/lib/gym';
@@ -64,7 +64,7 @@ export function SlotPicker({ type, moving, coachUserId, value, onChange, tick }:
         </>
       ) : null}
       <SectionTitle>When</SectionTitle>
-      <ErrorNotice error={query.error} action={query.error ? <Button label="Try again" variant="secondary" onPress={() => void query.reload()} /> : undefined} />
+      <QueryError query={query} />
       {query.loading ? <Muted>Looking for free times…</Muted> : null}
       {query.data && days.size === 0 ? <Empty title="Nothing is free in these days">{page < lastPage ? 'Look at later days.' : 'Try another coach, or ask at the front desk.'}</Empty> : null}
       {days.size > 0 ? <Segments label="Day" options={[...days.keys()].map((d) => ({ id: d, name: calendarShort(d) }))} value={chosenDay ?? null} onChange={start(setDay)} /> : null}

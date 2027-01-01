@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MessageBubble } from '@/components/MessageBubble';
 import { NotificationOffer } from '@/components/NotificationOffer';
-import { Button, Empty, ErrorNotice, Field, Loading, Muted, Notice } from '@/components/ui';
+import { Button, Empty, ErrorNotice, Field, Loading, Muted, Notice, QueryError } from '@/components/ui';
 import { toApiError, unwrap, type MyMessage } from '@/lib/api';
 import { dateIn, timeIn } from '@/lib/format';
 import { useGym } from '@/lib/gym';
@@ -79,7 +79,7 @@ export default function MessagesScreen() {
           if (atEnd.current) scroll.current?.scrollToEnd({ animated: false });
         }}
       >
-        <ErrorNotice error={query.error} action={<Button label="Try again" variant="secondary" onPress={() => void query.reload()} />} />
+        <QueryError query={query} />
         {child ? <Muted style={styles.about}>{`About ${child.firstName}`}</Muted> : null}
         {(earlier?.more ?? data?.more) ? <Button label="Earlier messages" variant="link" busy={busy === 'earlier'} onPress={loadEarlier} /> : null}
         {data && messages.length === 0 ? (

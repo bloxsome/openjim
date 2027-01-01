@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { Segments } from '@/components/Segments';
-import { Button, Empty, ErrorNotice, Loading, Muted, Screen } from '@/components/ui';
+import { Button, Empty, ErrorNotice, Loading, Muted, QueryError, Screen } from '@/components/ui';
 import { WorkoutParts } from '@/components/WorkoutParts';
 import { unwrap } from '@/lib/api';
 import { calendarLong, calendarShort, dayIn, shiftDay } from '@/lib/format';
@@ -35,7 +35,7 @@ export default function WorkoutsScreen() {
     if (query.loading) return <Loading label="Loading the workout…" />;
     return (
       <Screen refreshing={query.refreshing} onRefresh={() => void query.refresh()}>
-        <ErrorNotice error={query.error} action={<Button label="Try again" variant="secondary" onPress={() => void query.reload()} />} />
+        <QueryError query={query} />
       </Screen>
     );
   }
