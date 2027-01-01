@@ -7,7 +7,6 @@ import type { ReactNode } from 'react';
 import { api, type InvoiceDetail } from '@/lib/api';
 import { InvoiceBreakdown, InvoicePerson, InvoiceStatus, paidThrough, PaymentStatus } from '@/components/billing';
 import { InvoiceActions } from '@/components/invoice-actions';
-import { usePersonNames } from '@/components/people';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
@@ -20,7 +19,6 @@ export default function InvoicePage() {
     () => api.GET('/v1/orgs/{orgId}/invoices/{invoiceId}', { params: { path: { orgId, invoiceId } } }),
     [orgId, invoiceId],
   );
-  const names = usePersonNames(invoice.data ? [invoice.data.personId] : []);
 
   if (!invoice.data && invoice.error) {
     return (
@@ -56,8 +54,8 @@ export default function InvoicePage() {
         <Card title="Invoice">
           <Details
             items={[
-              ['Person', <InvoicePerson key="p" personId={i.personId} names={names} />],
-              ...(i.payer ? ([['Paid by', <InvoicePerson key="b" personId={i.payer.personId} names={new Map([[i.payer.personId, i.payer.name]])} />]] as Array<[string, ReactNode]>) : []),
+              ['Person', <InvoicePerson key="p" personId={i.personId} name={i.personName} />],
+              ...(i.payer ? ([['Paid by', <InvoicePerson key="b" personId={i.payer.personId} name={i.payer.name} />]] as Array<[string, ReactNode]>) : []),
               ...(i.saleId && can('retail.sell')
                 ? ([
                     [

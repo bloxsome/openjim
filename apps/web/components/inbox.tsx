@@ -10,7 +10,6 @@ import {
   OFFLINE,
   type Conversation,
   type ConversationSummary,
-  type Inbox,
   type Person,
   type ReplyChannel,
   type ThreadItem,
@@ -18,38 +17,11 @@ import {
 import { formatDateTime, fullName, text } from '@/lib/format';
 import { useDebounced, useLoad, useNewest, usePoll, useRequestId, useUnsavedWarning } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Checkbox, EmptyState, ErrorNote, Field, Form, LoadError, Loading, Modal, Notice, Select, Switch, Textarea } from '@/app/ui';
-import { AlreadyArrived, Bubble } from './conversation';
+import { ActionButton, Badge, Button, Checkbox, EmptyState, ErrorNote, Field, Form, LoadError, Loading, Modal, Notice, RowLink, Select, Switch, Textarea } from '@/app/ui';
+import { AlreadyArrived, Bubble, inboxChannels } from './conversation';
 import { MessageStatus } from './messages';
+import { announce, useAnnounced, useInbox } from './inbox-count';
 import { isKeyOf } from './options';
-
-export const inboxChannels: Record<ReplyChannel['channel'], string> = { app: 'In the app', sms: 'Text', email: 'Email' };
-
-/** Tells the count in the menu and the list that something was read, answered or closed here, so that they need not wait. */
-const CHANGED = 'openjim:inbox';
-const announce = () => window.dispatchEvent(new Event(CHANGED));
-function useAnnounced(reload: () => void) {
-  useEffect(() => {
-    window.addEventListener(CHANGED, reload);
-    return () => window.removeEventListener(CHANGED, reload);
-  }, [reload]);
-}
-
-const useInbox = () => {
-  const { orgId, can } = useStaff();
-  const allowed = can('inbox.read');
-  const inbox = useLoad<Inbox>(allowed ? () => api.GET('/v1/orgs/{orgId}/inbox', { params: { path: { orgId } } }) : null, [orgId, allowed]);
-  useAnnounced(inbox.reload);
-  return inbox;
-};
-
-/** How many conversations are unread, for the menu. Nothing to those who may not read them. */
-export function useUnreadConversations(): number | undefined {
-  const { can } = useStaff();
-  const inbox = useInbox();
-  usePoll(can('inbox.read'), inbox, 30_000);
-  return can('inbox.read') ? inbox.data?.unread : undefined;
-}
 
 // List --------------------------------------------------------------------------------
 
@@ -115,7 +87,7 @@ export function ConversationList() {
         <ul aria-label="Conversations" className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
           {list.rows.map((c) => (
             <li key={c.id}>
-              <Link
+              <RowLink
                 href={`/inbox/${c.id}`}
                 aria-current={c.id === conversationId ? 'page' : undefined}
                 className={`block px-4 py-3 text-sm -outline-offset-2 ${c.id === conversationId ? 'bg-brand-soft' : 'hover:bg-sunken/60'}`}
@@ -141,7 +113,7 @@ export function ConversationList() {
                   {c.lastMessageAt && formatDateTime(c.lastMessageAt, timezone)}
                   {c.assignedTo && ` · ${c.assignedTo.name}`}
                 </span>
-              </Link>
+              </RowLink>
             </li>
           ))}
         </ul>
@@ -719,24 +691,5 @@ function Reply({ conversation: c, onSent }: { conversation: Conversation; onSent
         </>
       )}
     </form>
-  );
-}
-
-/** From a profile to the conversation with that person. */
-export function ConversationButton({ personId }: { personId: string }) {
-  const { orgId } = useStaff();
-  const router = useRouter();
-  return (
-    <ActionButton
-      small={false}
-      onAction={async () => {
-        const result = await api.PUT('/v1/orgs/{orgId}/people/{personId}/conversation', { params: { path: { orgId, personId } } });
-        const problem = failure(result, 'Could not open the conversation');
-        if (problem) return problem;
-        router.push(`/inbox/${result.data!.id}`);
-      }}
-    >
-      Conversation
-    </ActionButton>
   );
 }

@@ -3,7 +3,7 @@
 import { SCORING_LABELS } from '@openjim/training';
 import { useState } from 'react';
 import { PartView } from '@/components/training';
-import { useBenchmarks } from '@/components/workouts';
+import { useBenchmarks } from '@/components/training-lists';
 import { api, failure, type Benchmark } from '@/lib/api';
 import { formatCalendarDate, text } from '@/lib/format';
 import { useStaff } from '@/lib/session';

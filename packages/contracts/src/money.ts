@@ -37,11 +37,16 @@ export function minorToDecimal(minor: number, currency: string): string {
   return `${minor < 0 ? '-' : ''}${digits ? `${text.slice(0, -digits)}.${text.slice(-digits)}` : text}`;
 }
 
+const formats = new Map<string, Intl.NumberFormat>();
+
 /** Minor units as an amount for people, such as "$49.00" or "¥4,900". Without a locale, as the device writes it. */
 export function formatMoney(minor: number, currency: string, locale?: string): string {
   const digits = currencyDigits(currency);
   try {
-    const format = new Intl.NumberFormat(locale, { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits });
+    // Made once: making one takes many times as long as using it.
+    const key = `${locale} ${currency}`;
+    let format = formats.get(key);
+    if (!format) formats.set(key, (format = new Intl.NumberFormat(locale, { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits })));
     return format.format(minor / 10 ** digits);
   } catch {
     // Plans made before currencies were checked can have any three characters.

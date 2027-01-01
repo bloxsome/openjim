@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, localDate, localTime } from '../lib/time.js';
 import { addMemberWithAccount, addStaff, registerOwner, harnessForFile, addLocation, addMemberWithCredits, creditsOf, eventsOf, type Actor } from '../test/harness.js';
+import { releaseCredits } from './eligibility.js';
 import { GENERATION_HORIZON_DAYS } from './schedule.service.js';
 
 const h = harnessForFile();
@@ -470,15 +471,17 @@ describe('class sessions', () => {
     const frontDesk = await addStaff(h, owner, 'Front desk');
     const locationId = await addLocation(h, owner, 'UTC');
     const startsAt = new Date(Date.now() + DAY);
-    const sessionId = await createSession(owner, locationId, startsAt, { capacity: 2 });
+    const sessionId = await createSession(owner, locationId, startsAt, { capacity: 3 });
 
     const pack = await addMemberWithCredits(h, owner.orgId, 4);
+    const lastCredit = await addMemberWithCredits(h, owner.orgId, 1);
     const unlimited = await addMemberWithCredits(h, owner.orgId, null);
     const waiting = await addMemberWithCredits(h, owner.orgId, 1);
     const bookings = [];
-    for (const m of [pack, unlimited, waiting]) bookings.push((await bookSelf(m, sessionId)).json());
-    expect(bookings.map((b) => b.status)).toEqual(['booked', 'booked', 'waitlisted']);
+    for (const m of [pack, lastCredit, unlimited, waiting]) bookings.push((await bookSelf(m, sessionId)).json());
+    expect(bookings.map((b) => b.status)).toEqual(['booked', 'booked', 'booked', 'waitlisted']);
     expect(await creditsOf(h, pack.subscriptionId)).toBe(3);
+    expect(await creditsOf(h, lastCredit.subscriptionId)).toBe(0);
 
     const cancelUrl = `/v1/orgs/${owner.orgId}/class-sessions/${sessionId}/cancel`;
     expect((await h.app.inject({ method: 'POST', url: cancelUrl, headers: frontDesk.headers })).statusCode).toBe(403);
@@ -487,10 +490,11 @@ describe('class sessions', () => {
     expect(res.json()).toMatchObject({ id: sessionId, status: 'canceled', bookedCount: 0, waitlistCount: 0 });
 
     expect(await creditsOf(h, pack.subscriptionId)).toBe(4);
+    expect(await creditsOf(h, lastCredit.subscriptionId)).toBe(1);
     expect(await creditsOf(h, unlimited.subscriptionId)).toBeNull();
     expect(await creditsOf(h, waiting.subscriptionId)).toBe(1);
     const rows = await h.db.pool.query('select status, credit_held, canceled_at from reservations where session_id = $1', [sessionId]);
-    expect(rows.rows).toHaveLength(3);
+    expect(rows.rows).toHaveLength(4);
     for (const r of rows.rows) {
       expect(r).toMatchObject({ status: 'canceled', credit_held: false });
       expect(r.canceled_at).toBeInstanceOf(Date);
@@ -503,8 +507,15 @@ describe('class sessions', () => {
     expect((await h.app.inject({ method: 'POST', url: cancelUrl, headers: owner.headers })).statusCode).toBe(200);
     expect(await creditsOf(h, pack.subscriptionId)).toBe(4);
     expect(await eventsOf(h, owner.orgId, 'class_session.canceled')).toHaveLength(1);
-    expect(await eventsOf(h, owner.orgId, 'reservation.canceled')).toHaveLength(3);
+    expect(await eventsOf(h, owner.orgId, 'reservation.canceled')).toHaveLength(4);
     expect((await h.app.inject({ url: `/v1/orgs/${owner.orgId}/class-sessions/${sessionId}/roster`, headers: owner.headers })).json()).toEqual([]);
+  });
+
+  it('gives a membership back one credit for each booking it paid for', async () => {
+    const owner = await registerOwner(h);
+    const [two, one, unlimited] = [await addMemberWithCredits(h, owner.orgId, 0), await addMemberWithCredits(h, owner.orgId, 5), await addMemberWithCredits(h, owner.orgId, null)];
+    await h.db.withOrg(owner.orgId, (tx) => releaseCredits(tx, [two, one, unlimited, two].map((m) => m.subscriptionId)));
+    expect(await Promise.all([two, one, unlimited].map((m) => creditsOf(h, m.subscriptionId)))).toEqual([2, 6, null]);
   });
 
   it('shows the roster: booked in booking order, then the waitlist, with check-in flags', async () => {

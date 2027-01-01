@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Counts, filterWords, people, Reasons, usePlans } from '@/components/audience';
-import { BroadcastStatus } from '@/components/broadcasts';
+import { BroadcastStatus } from '@/components/broadcast-status';
 import { channelLabels, LivePreview, MessageLog } from '@/components/messages';
 import { api, failure, type Broadcast } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';

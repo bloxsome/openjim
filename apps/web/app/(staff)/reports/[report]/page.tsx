@@ -3,7 +3,8 @@
 import { REPORT_KEYS, REPORT_PERIODS, REPORTS, type ReportKey } from '@openjim/contracts/reports';
 import { notFound, useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { EmptyState, Field, LoadError, Loading, PageHeader, Select } from '@/app/ui';
-import { FigureTile, PeriodNote, ReportSection, SummaryEmailButton } from '@/components/reports';
+import { FigureTile, ReportSection, SummaryEmailButton } from '@/components/reports';
+import { PeriodNote } from '@/components/report-notes';
 import { api, type Location, type Report } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';

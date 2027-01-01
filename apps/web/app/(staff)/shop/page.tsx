@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useState } from 'react';
 import { api, type Location, type Sale, type SalesSummary } from '@/lib/api';
 import { PAID_WITH, SaleStatus } from '@/components/retail';
@@ -8,7 +7,7 @@ import { LocationSelect, useDeskLocation } from '@/components/schedule';
 import { formatMoney, formatTime, todayIn } from '@/lib/format';
 import { useLoad, useNewest } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Button, Card, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, PageHeader, Table, Td, Th } from '../../ui';
+import { Button, Card, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, PageHeader, RowLink, Table, Td, Th } from '../../ui';
 
 export default function SalesPage() {
   const { orgId } = useStaff();
@@ -128,9 +127,9 @@ function Sales({ location, date }: { location: Location; date: string }) {
             <tr key={sale.id}>
               <Td className="whitespace-nowrap">{formatTime(sale.createdAt, location.timezone)}</Td>
               <Td>
-                <Link href={`/shop/sales/${sale.id}`} className="font-medium text-brand-ink underline">
+                <RowLink href={`/shop/sales/${sale.id}`} className="font-medium text-brand-ink underline">
                   {sale.description}
-                </Link>
+                </RowLink>
               </Td>
               <Td>{sale.person?.name ?? <span className="text-muted">Walk-in</span>}</Td>
               <Td>{sale.soldBy ?? '—'}</Td>

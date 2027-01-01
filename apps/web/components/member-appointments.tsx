@@ -3,10 +3,11 @@
 import { bookingKey } from '@openjim/api-client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { appointmentWhen, BookingStatus, paymentWords } from '@/components/appointments';
+import { appointmentWhen, BookingStatus, paymentWords } from '@/components/appointment-words';
 import { repeats } from '@/components/appointment-series';
 import { SlotPicker } from '@/components/appointment-slots';
-import { AddMyPaymentMethod, methodLabel, useTestLabels } from '@/components/billing';
+import { AddMyPaymentMethod } from '@/components/billing';
+import { methodLabel, useTestLabels } from '@/components/payment-method-label';
 import { Few } from '@/components/few';
 import { appointmentBooking, canCheckIn, MemberCheckInButton, opensAtLabel, opensToday } from '@/components/member-checkin';
 import { api, failure, type AppointmentSlot, type MyAppointment, type MyAppointmentType, type MyCheckinSettings, type PaymentMethod } from '@/lib/api';

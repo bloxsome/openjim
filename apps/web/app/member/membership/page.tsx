@@ -1,14 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { AddMyPaymentMethod, InvoiceStatus, methodLabel, useTestLabels } from '@/components/billing';
+import { AddMyPaymentMethod, InvoiceStatus } from '@/components/billing';
+import { methodLabel, useTestLabels } from '@/components/payment-method-label';
 import { Few } from '@/components/few';
 import { api, failure, type BillingSettings, type Invoice, type PaymentMethod, type Plan, type Subscription } from '@/lib/api';
 import { formatDate, formatMoney, planHint } from '@/lib/format';
 import { useHashScroll, useLoad, type Loaded } from '@/lib/hooks';
 import { useMembership } from '@/lib/session';
 import { ActionButton, Badge, Card, ErrorNote, Loading, Modal } from '../../ui';
-import { BuyForm, forWhom, isCurrent, MembershipRow, MyInvoice, usePaidFor } from '../billing';
+import { BuyForm, forWhom, MembershipRow, MyInvoice } from '../billing';
+import { isCurrent, usePaidFor } from '../current-memberships';
 
 /** What they hold, what they can buy, what they pay with and what they paid. */
 export default function MemberMembershipPage() {

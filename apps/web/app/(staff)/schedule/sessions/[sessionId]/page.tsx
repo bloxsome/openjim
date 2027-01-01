@@ -8,11 +8,12 @@ import { api, failure, type ClassSession, type Location, type Person, type Roste
 import { CheckInButton } from '@/components/checkin';
 import { AskForCoverDialog, AssignCoachesDialog, CoachState } from '@/components/coaches';
 import { PartView } from '@/components/training';
-import { ResultGrid, useTrainingSettings, WorkoutStatus } from '@/components/workouts';
+import { ResultGrid, WorkoutStatus } from '@/components/workouts';
+import { useTrainingSettings } from '@/components/training-lists';
 import { formatCalendarDate, dayKey, formatTime, fullName, todayIn, zoneNote } from '@/lib/format';
 import { useDebounced, useLoad, type Loaded } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Avatar, Badge, Button, Capacity, Card, Checkbox, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, Notice, PageHeader, Table, Td, Th } from '../../../../ui';
+import { ActionButton, Avatar, Badge, Button, Capacity, Card, Checkbox, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, Notice, PageHeader, RowLink, Table, Td, Th } from '../../../../ui';
 
 /** Choosing the coaches, or asking colleagues to cover for one of them. */
 type Dialog = 'assign' | { userId: string; name: string };
@@ -234,9 +235,9 @@ function Roster({ session: s, roster, onChanged }: { session: ClassSession; rost
                   <Avatar name={fullName(entry.person)} size="sm" />
                   <span className="min-w-0">
                     {can('people.read') ? (
-                      <Link href={`/people/${entry.person.id}`} className="font-medium text-brand-ink underline">
+                      <RowLink href={`/people/${entry.person.id}`} className="font-medium text-brand-ink underline">
                         {fullName(entry.person)}
-                      </Link>
+                      </RowLink>
                     ) : (
                       <span className="font-medium">{fullName(entry.person)}</span>
                     )}{' '}

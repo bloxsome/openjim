@@ -3,12 +3,13 @@
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { CopyDialog, programOptions, PublishDialog, usePrograms, WorkoutStatus } from '@/components/workouts';
+import { CopyDialog, PublishDialog, WorkoutStatus } from '@/components/workouts';
+import { programOptions, usePrograms } from '@/components/training-lists';
 import { api, type Program, type Workout } from '@/lib/api';
 import { addDays, formatCalendarDate, todayIn, weekStart, WEEKDAYS_SHORT } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Button, Card, LinkButton, LoadError, Loading, PageHeader, Segmented, Select } from '../../ui';
+import { Badge, Button, Card, LinkButton, LoadError, Loading, PageHeader, RowLink, Segmented, Select } from '../../ui';
 
 const PROGRAM_KEY = 'openjim.program';
 const VIEW_KEY = 'openjim.workoutView';
@@ -218,7 +219,7 @@ function Day({
         {date === today && <span className="font-semibold text-text">Today</span>}
       </p>
       {workout ? (
-        <Link href={`/workouts/${workout.id}`} className="block space-y-1 rounded text-sm focus-visible:outline-2 focus-visible:outline-brand-ink">
+        <RowLink href={`/workouts/${workout.id}`} className="block space-y-1 rounded text-sm focus-visible:outline-2 focus-visible:outline-brand-ink">
           <span className={`block font-medium break-words text-brand-ink underline ${compact ? 'md:truncate' : ''}`}>{workout.title}</span>
           {!compact && workout.parts.length > 0 && (
             <span className="block text-xs text-muted">
@@ -237,7 +238,7 @@ function Day({
               </Badge>
             </span>
           )}
-        </Link>
+        </RowLink>
       ) : (
         manage &&
         program.active && (

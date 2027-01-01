@@ -7,8 +7,8 @@ import { useState } from 'react';
 import { PersonAppointments } from '@/components/appointments';
 import { InvoiceStatus } from '@/components/billing';
 import { ClientNotes } from '@/components/client-notes';
-import { guardiansFor, useFamily } from '@/components/family';
-import { ConversationButton } from '@/components/inbox';
+import { guardiansFor, useFamily } from '@/components/family-data';
+import { ConversationButton } from '@/components/conversation-button';
 import { InviteLink } from '@/components/invites';
 import { InvoiceActions } from '@/components/invoice-actions';
 import { ActivityTab } from '@/components/lead-activity';
@@ -24,7 +24,7 @@ import { formatDate, formatDateTime, formatMoney, fullName, text } from '@/lib/f
 import { useLoad, useTab } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { isKeyOf } from '../../choice';
-import { ActionButton, Avatar, Badge, Button, Card, EmptyState, ErrorNote, Form, LinkButton, LoadError, Loading, Modal, PageHeader, Table, Tabs, Td, Th } from '../../../ui';
+import { ActionButton, Avatar, Badge, Button, Card, EmptyState, ErrorNote, Form, LinkButton, LoadError, Loading, Modal, PageHeader, RowLink, Table, Tabs, Td, Th } from '../../../ui';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -287,9 +287,9 @@ function InvoicesTab({ personId }: { personId: string }) {
             <tr key={invoice.id}>
               <Td className="whitespace-nowrap">{formatDate(invoice.createdAt, timezone)}</Td>
               <Td>
-                <Link href={`/billing/${invoice.id}`} className="text-brand-ink underline">
+                <RowLink href={`/billing/${invoice.id}`} className="text-brand-ink underline">
                   {invoice.description}
-                </Link>
+                </RowLink>
                 {invoice.personId !== personId && <span className="block text-xs text-muted">For {invoice.personName}</span>}
                 {invoice.payer && invoice.payer.personId !== personId && <span className="block text-xs text-muted">Paid by {invoice.payer.name}</span>}
               </Td>

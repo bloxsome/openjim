@@ -1,5 +1,5 @@
 import { api } from '@openjim/contracts';
-import { and, desc, eq, gt, or, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, or, type SQL } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppDeps } from '../../app.js';
@@ -56,7 +56,7 @@ const readingRoutes =
       async (req) => {
         const ctx = await auth.orgContext(req, req.params.orgId, 'billing.read');
         const { status, unexpectedMoney: onlyUnexpected, limit, offset } = req.query;
-        const where = and(status ? eq(invoices.status, status) : undefined, onlyUnexpected ? gt(unexpectedMoney, 0) : undefined);
+        const where = and(status ? eq(invoices.status, status) : undefined, onlyUnexpected ? and(inArray(invoices.status, ['void', 'uncollectible']), gt(unexpectedMoney, 0)) : undefined);
         return db.withOrg(ctx.orgId, async (tx) => toInvoices(tx, await selectInvoices(tx, where).limit(limit).offset(offset)));
       },
     );

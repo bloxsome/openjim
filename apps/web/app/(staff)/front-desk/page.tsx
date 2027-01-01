@@ -11,7 +11,7 @@ import { api, failure, type Checkin, type CheckinOption, type ClassSession, type
 import { dayKey, formatTime, fullName, todayIn } from '@/lib/format';
 import { useDebounced, useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Avatar, Badge, Button, Capacity, Card, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, Notice, PageHeader } from '../../ui';
+import { ActionButton, Avatar, Badge, Button, Capacity, Card, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, Notice, PageHeader, RowLink } from '../../ui';
 
 type Found = Pick<Person, 'id' | 'firstName' | 'lastName'>;
 
@@ -228,9 +228,9 @@ function TodayHere({ location, single, changes }: { location: Location; single: 
                 <span className={`tabular-nums w-18 shrink-0 ${phase === 'over' ? '' : 'font-semibold'}`}>{formatTime(s.startsAt, s.timezone)}</span>
                 <span className="min-w-0 flex-1 space-y-1">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${phase === 'over' ? '' : 'text-brand-ink'}`}>
+                    <RowLink href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${phase === 'over' ? '' : 'text-brand-ink'}`}>
                       {s.name}
-                    </Link>
+                    </RowLink>
                     {phase === 'now' ? <Marker>Now</Marker> : s === next && <Marker quiet>Next</Marker>}
                   </span>
                   <span className="block">

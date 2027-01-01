@@ -6,7 +6,7 @@ import { formatCalendarDate, formatDateTime, formatDayTime } from '@/lib/format'
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { Badge, Card, Details, EmptyState, LoadError, Loading } from '@/app/ui';
-import { inboxChannels } from './inbox';
+import { inboxChannels } from './conversation';
 import { LeadActions, StageBadge, stageName } from './leads';
 
 const channels = { ...inboxChannels, push: 'Notification in the app' };

@@ -5,7 +5,8 @@ import { api, failure, type Lead, type LeadSummary } from '@/lib/api';
 import { text } from '@/lib/format';
 import { useLoad, useNewest } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { LeadCard, stageLabels, useStaffList, type Stage } from '@/components/leads';
+import { LeadCard, stageLabels, type Stage } from '@/components/leads';
+import { useStaffList } from '@/components/lead-owners';
 import { Button, EmptyState, Field, Form, LoadError, Loading, Modal, Notice, PageHeader, Select, Tabs, Textarea } from '../../ui';
 import { oneOf } from '../choice';
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { publishRule, usePrograms } from '@/components/workouts';
+import { publishRule, usePrograms } from '@/components/training-lists';
 import { api, failure, type Location, type Program } from '@/lib/api';
 import { text, wholeNumber } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';

@@ -9,7 +9,7 @@ import { useUnsavedWarning } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { Button, Card, Field, Form, Modal, Notice, Select, Textarea } from '@/app/ui';
 import { newPart, PartEditor, toDraft, toInput, type PartDraft } from './workout-part';
-import { programOptions } from './workouts';
+import { programOptions } from './training-lists';
 
 export function WorkoutForm({
   workout,

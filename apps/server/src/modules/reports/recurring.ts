@@ -25,13 +25,28 @@ interface PriceChange {
  * for unused time not at all. The bill of a plan switch that was declined
  * never applied. A membership that ended before the days asked about is left
  * out: whatever it was billed at adds up to nothing by then.
+ *
+ * Of the bills from before those days only the last one counts, and it is found
+ * without reading the years before it. The search goes on past bills of zero:
+ * a currency that once brought in something is shown as zero, not left out.
  */
 const loadPrices = (ctx: ReportContext): Promise<Map<string, PriceChange[]>> =>
   ctx.shared('prices', async () => {
+    // Two days cover what any time zone can differ by.
+    const before = `${addDays(ctx.both.from, -2)}T00:00:00Z`;
+    const applied = sql`not exists (select 1 from plan_switches w where w.invoice_id = i.id and w.status <> 'applied')`;
     const rows = await query<PriceChange>(
       ctx.tx,
-      sql`select "subscriptionId", day, amount, "intervalUnit", "intervalCount" from (
-          select b.subscription_id as "subscriptionId", b.period_start, ${isoDay(sql`b.period_start`, ctx.zone)} as day, b.amount,
+      sql`with running as materialized (
+          select s.id, (
+              select i.period_start from invoices i
+              where i.subscription_id = s.id and i.period_start < ${before}::timestamptz and i.amount > 0 and ${applied}
+              order by i.period_start desc limit 1
+            ) as since
+          from subscriptions s where s.ended_at is null or s.ended_at >= ${before}::timestamptz
+        )
+        select "subscriptionId", ${isoDay(sql`period_start`, ctx.zone)} as day, amount, "intervalUnit", "intervalCount" from (
+          select b.subscription_id as "subscriptionId", b.period_start, b.amount,
             p.interval_unit as "intervalUnit", p.interval_count as "intervalCount",
             lag((b.amount, p.interval_unit, p.interval_count)) over (partition by b.subscription_id order by b.period_start) as earlier,
             (b.amount, p.interval_unit, p.interval_count) as terms
@@ -40,10 +55,9 @@ const loadPrices = (ctx: ReportContext): Promise<Map<string, PriceChange[]>> =>
               sum(case when l.whole_amount is null then l.amount - l.tax_amount
                 when l.tax_inclusive then l.whole_amount - round(l.whole_amount::numeric * l.tax_rate_ppm / (1000000 + l.tax_rate_ppm))
                 else l.whole_amount end)::int as amount
-            from subscriptions s join invoices i on i.subscription_id = s.id join invoice_lines l on l.invoice_id = i.id
-            where (s.ended_at is null or s.ended_at >= ${addDays(ctx.both.from, -2)}::date)
-              and i.period_start is not null and l.kind = 'plan' and l.unit_amount >= 0
-              and not exists (select 1 from plan_switches w where w.invoice_id = i.id and w.status <> 'applied')
+            from running s join invoices i on i.subscription_id = s.id and i.period_start >= coalesce(s.since, '-infinity')
+              join invoice_lines l on l.invoice_id = i.id
+            where l.kind = 'plan' and l.unit_amount >= 0 and ${applied}
             group by i.id
           ) b
           join plans p on p.id = b.plan_id and p.kind = 'recurring'

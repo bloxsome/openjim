@@ -4,11 +4,10 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { api, failure, type Document, type Signature } from '@/lib/api';
-import { usePersonNames } from '@/components/people';
 import { formatDateTime, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Card, Checkbox, EmptyState, ErrorNote, Field, Form, LinkButton, LoadError, Loading, Notice, PageHeader, Table, Td, Textarea, Th } from '../../../ui';
+import { Badge, Card, Checkbox, EmptyState, ErrorNote, Field, Form, LinkButton, LoadError, Loading, Notice, PageHeader, RowLink, Table, Td, Textarea, Th } from '../../../ui';
 
 export default function WaiverPage() {
   const { documentId } = useParams<{ documentId: string }>();
@@ -20,7 +19,6 @@ export default function WaiverPage() {
     manage ? () => api.GET('/v1/orgs/{orgId}/documents/{documentId}/signatures', { params: { path: { orgId, documentId } } }) : null,
     [orgId, documentId, manage],
   );
-  const names = usePersonNames((signatures.data ?? []).map((s) => s.personId));
 
   if (!documents.data && documents.error) return <ErrorNote>{documents.error}</ErrorNote>;
   if (!documents.data) return <Loading />;
@@ -88,9 +86,9 @@ export default function WaiverPage() {
                   <tr key={s.id}>
                     <Td>
                       {can('people.read') ? (
-                        <Link href={`/people/${s.personId}`} className="text-brand-ink underline">
-                          {names.get(s.personId) ?? 'View person'}
-                        </Link>
+                        <RowLink href={`/people/${s.personId}`} className="text-brand-ink underline">
+                          {s.personName}
+                        </RowLink>
                       ) : (
                         <span className="text-muted">Hidden</span>
                       )}

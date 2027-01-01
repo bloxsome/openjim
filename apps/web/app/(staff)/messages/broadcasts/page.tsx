@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { countWords, filterWords, usePlans } from '@/components/audience';
-import { BroadcastStatus } from '@/components/broadcasts';
+import { BroadcastStatus } from '@/components/broadcast-status';
 import { channelLabels } from '@/components/messages';
 import { api, type Broadcast } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';

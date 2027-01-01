@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
   type ButtonHTMLAttributes,
+  type ComponentProps,
   type Dispatch,
   type FormEvent,
   type ReactNode,
@@ -51,6 +52,12 @@ export function LinkButton({ href, children, variant = 'secondary', small = fals
     </Link>
   );
 }
+
+/**
+ * A link to the page of one of many things in a list. Not fetched ahead: the page of one thing is asked for on the click either
+ * way, so each row in sight would only cost a request more.
+ */
+export const RowLink = (props: ComponentProps<typeof Link>) => <Link {...props} prefetch={false} />;
 
 export function Card({ title, actions, children, id }: { title?: string; actions?: ReactNode; children: ReactNode; id?: string }) {
   return (

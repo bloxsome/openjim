@@ -1,17 +1,16 @@
 'use client';
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type ClassSeries, type ClassSession, type Location } from '@/lib/api';
 import { ClassTypesCard } from '@/components/class-types';
 import { coachNames, CoachState, needsAttention } from '@/components/coaches';
 import { Marker, phaseOf } from '@/components/today';
-import { usePrograms } from '@/components/workouts';
+import { usePrograms } from '@/components/training-lists';
 import { addDays, dayKey, formatCalendarDate, formatLocalTime, formatTime, todayIn, weekStart, WEEKDAYS_SHORT, zoneNote } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Button, Capacity, Card, Checkbox, EmptyState, ErrorNote, LinkButton, Loading, Modal, Notice, PageHeader, Select, Table, Tabs, Td, Th } from '../../ui';
+import { Badge, Button, Capacity, Card, Checkbox, EmptyState, ErrorNote, LinkButton, Loading, Modal, Notice, PageHeader, RowLink, Select, Table, Tabs, Td, Th } from '../../ui';
 import { SeriesEditForm, SeriesForm, SessionForm } from './forms';
 
 const TABS = [
@@ -304,9 +303,9 @@ function DayClasses({ day, sessions, today, now, next, places }: { day: string; 
                   <span className="text-xs text-muted">{zoneNote(s.startsAt, zone)}</span>
                 </Td>
                 <Td>
-                  <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${canceled ? 'line-through' : phase === 'over' ? '' : 'text-brand-ink'}`}>
+                  <RowLink href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${canceled ? 'line-through' : phase === 'over' ? '' : 'text-brand-ink'}`}>
                     {s.name}
-                  </Link>{' '}
+                  </RowLink>{' '}
                   {canceled && <Badge tone="bad">Canceled</Badge>}
                   {!s.seriesId && !canceled && <Badge>One-off</Badge>} {!canceled && phase === 'now' && <Marker>Now</Marker>}
                   {s === next && <Marker quiet>Next</Marker>}

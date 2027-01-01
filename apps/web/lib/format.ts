@@ -1,6 +1,6 @@
 import { currencyDigits, formatMoney, minorToDecimal } from '@openjim/contracts/money';
 import { creditWords, planLimits, taxLabel } from '@openjim/contracts/plans';
-import { knownZone, zoneName, zoneNote } from '@openjim/contracts/zones';
+import { dateFormat, knownZone, zoneName, zoneNote } from '@openjim/contracts/zones';
 
 export { currencyDigits, formatMoney, minorToDecimal as minorToInput, planLimits, taxLabel, zoneName as zoneAbbreviation, zoneNote };
 
@@ -27,7 +27,7 @@ export function moneyHint(currency: string): string {
 export const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 const fmt = (iso: string | Date, options: Intl.DateTimeFormatOptions, timeZone?: string): string =>
-  new Intl.DateTimeFormat(undefined, { ...options, timeZone: knownZone(timeZone) }).format(new Date(iso));
+  dateFormat(undefined, { ...options, timeZone: knownZone(timeZone) }).format(new Date(iso));
 
 // People read the clock and calendar of the gym, wherever they are, so each of these asks for a zone: that of the class's or
 // appointment's location, or the gym's own for everything else. Undefined, the browser's, is for while neither is loaded.
@@ -53,7 +53,7 @@ export const formatDayTimeRange = (at: { startsAt: string; endsAt: string }, tim
   `${fmt(at.startsAt, DAY_TIME, timeZone)} to ${formatTime(at.endsAt, timeZone)}${zoneNote(at.startsAt, timeZone)}`;
 
 function zonedParts(date: Date, timeZone: string | undefined) {
-  const parts = new Intl.DateTimeFormat('en-US', {
+  const parts = dateFormat('en-US', {
     timeZone: knownZone(timeZone),
     hourCycle: 'h23',
     year: 'numeric',

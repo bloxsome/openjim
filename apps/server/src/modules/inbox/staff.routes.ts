@@ -18,7 +18,7 @@ import { COMMON_FIELDS } from '../messaging/catalogue.js';
 import { renderText } from '../messaging/render.js';
 import { checkContent } from '../messaging/templates.routes.js';
 import { addEntry, addSent, holdStaff, lockConversation, lockNumber, lockPerson, markRead, mergeInto, openConversation, splitNumber, tidy, type ConversationRow, type EntryRow } from './conversations.js';
-import { countUnread, emailSubject, inboxStaff, listConversations, quietUntil, readConversation, readThread, replyChannels } from './thread.js';
+import { countUnread, emailSubject, inboxStaff, listConversations, personOf, quietUntil, readConversation, readThread, replyChannels } from './thread.js';
 
 const OrgParams = z.object({ orgId: z.uuid() });
 const ConversationParams = OrgParams.extend({ conversationId: z.uuid() });
@@ -34,10 +34,11 @@ export const inboxRoutes =
       return found;
     };
     const view = async (ctx: OrgContext, id: string) => {
-      const found = await db.withOrg(ctx.orgId, async (tx) => ({
-        conversation: await readConversation(tx, messenger, await find(tx, id), { withLog: ctx.permissions.has('message.read') }),
-        org: await messenger.orgContext(tx, ctx.orgId),
-      }));
+      const found = await db.withOrg(ctx.orgId, async (tx) => {
+        const c = await find(tx, id);
+        const org = await messenger.orgContext(tx, ctx.orgId);
+        return { org, conversation: await readConversation(tx, messenger, org, c, { withLog: ctx.permissions.has('message.read') }) };
+      });
       // Blocks on the server's shared sender, which a gym's own transaction cannot see.
       for (const c of found.conversation.channels) {
         if (c.channel === 'app' || c.reason || !c.address) continue;
@@ -165,10 +166,10 @@ export const inboxRoutes =
         return earlier;
       }
       await assertSeen(tx, c, seen, ctx.user.id);
-      const way = (await replyChannels(tx, messenger, c)).find((w) => w.channel === channel)!;
-      if (way.reason) throw conflict(`This cannot be sent: ${way.reason}`);
       const org = await messenger.orgContext(tx, ctx.orgId);
-      const [person] = c.personId ? await tx.select().from(people).where(eq(people.id, c.personId)) : [];
+      const person = await personOf(tx, c);
+      const way = (await replyChannels(tx, messenger, org, c, person)).find((w) => w.channel === channel)!;
+      if (way.reason) throw conflict(`This cannot be sent: ${way.reason}`);
 
       let entry: EntryRow | undefined;
       if (channel === 'app') {
@@ -184,9 +185,9 @@ export const inboxRoutes =
           requestHash: hash,
         });
       } else {
-        const subject = channel === 'email' ? (tidy(body.subject ?? '', 250) || (await emailSubject(tx, c, org.name))) : null;
+        const subject = channel === 'email' ? (tidy(body.subject ?? '', 250) || (await emailSubject(tx, c, org.name, person))) : null;
         checkContent(channel, subject, text, COMMON_FIELDS);
-        const quiet = channel === 'sms' ? await quietUntil(tx, messenger, ctx.orgId) : null;
+        const quiet = channel === 'sms' ? quietUntil(org) : null;
         if (quiet && !quietHours) throw new HttpError(409, 'quiet_hours', 'It is late at the gym, and texts wait until the quiet hours end. Choose whether this one goes out now.');
         const message = await messenger.enqueue(tx, ctx.orgId, {
           template: { channel, category: 'transactional', subject, body: text },

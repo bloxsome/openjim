@@ -185,7 +185,11 @@ export async function timeline(tx: Tx, personId: string, opts: { withMessages: b
     .limit(TIMELINE_LIMIT);
   const sent = opts.withMessages
     ? await tx
-        .select({ message: messages, by: users.name })
+        // Not whole rows: an email carries its text and HTML.
+        .select({
+          message: { id: messages.id, createdAt: messages.createdAt, channel: messages.channel, subject: messages.subject, status: messages.status },
+          by: users.name,
+        })
         .from(messages)
         .leftJoin(users, eq(users.id, messages.sentByUserId))
         .where(eq(messages.personId, personId))

@@ -9,7 +9,12 @@ import { outboxEvents } from '../db/schema.js';
  * commits, the relay will deliver it at least once.
  */
 export async function emit<T extends EventType>(tx: Tx | Db, orgId: string, type: T, payload: EventPayload<T>): Promise<void> {
-  await tx.insert(outboxEvents).values({ orgId, type, payload: parseEventPayload(type, payload) });
+  await emitAll(tx, orgId, type, [payload]);
+}
+
+/** Record the same thing happening to several, such as everyone booked into a class that is canceled. */
+export async function emitAll<T extends EventType>(tx: Tx | Db, orgId: string, type: T, payloads: Array<EventPayload<T>>): Promise<void> {
+  if (payloads.length) await tx.insert(outboxEvents).values(payloads.map((payload) => ({ orgId, type, payload: parseEventPayload(type, payload) })));
 }
 
 export type EventSink = (event: DomainEvent) => Promise<void>;

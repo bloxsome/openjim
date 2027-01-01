@@ -37,20 +37,24 @@ export function MyBookings({ onBrowse }: { onBrowse: () => void }) {
 
   const query = useQuery(`bookings:${orgId}`, async () => {
     const path = { orgId };
-    const until = Date.now() + DAY_MS;
-    const [booked, types, checkins, rules, pastSessions] = await Promise.all([
+    const checkinsWithNames = async () => {
+      const checkins = (await unwrap(api.GET('/v1/my/orgs/{orgId}/checkins', { params: { path } }))).slice(0, RECENT_CHECKINS);
+      // A check-in only carries the class's id. Each class is asked for by itself: a gym's schedule over the same time can be a megabyte.
+      const since = Date.now() - HISTORY_DAYS * DAY_MS;
+      const ids = new Set(checkins.flatMap((c) => (c.sessionId && Date.parse(c.checkedInAt) > since ? [c.sessionId] : [])));
+      const sessions = await Promise.all(
+        // The list says "Class" for one that cannot be read.
+        [...ids].map((sessionId) => unwrap(api.GET('/v1/my/orgs/{orgId}/class-sessions/{sessionId}', { params: { path: { orgId, sessionId } } })).catch(() => undefined)),
+      );
+      return { checkins, names: new Map(sessions.flatMap((s) => (s ? [[s.id, s.name]] : []))) };
+    };
+    const [booked, types, visited, rules] = await Promise.all([
       actions.visits(),
       unwrap(api.GET('/v1/my/orgs/{orgId}/appointment-types', { params: { path } })),
-      unwrap(api.GET('/v1/my/orgs/{orgId}/checkins', { params: { path } })),
+      checkinsWithNames(),
       actions.checkinRules(),
-      // A check-in only carries the class's id; the schedule supplies its name.
-      unwrap(
-        api.GET('/v1/my/orgs/{orgId}/class-sessions', {
-          params: { path, query: { from: new Date(until - HISTORY_DAYS * DAY_MS).toISOString(), to: new Date(until).toISOString() } },
-        }),
-      ),
     ]);
-    return { ...booked, bookable: types.length > 0, rules, checkins: checkins.slice(0, RECENT_CHECKINS), names: new Map(pastSessions.map((s) => [s.id, s.name])) };
+    return { ...booked, ...visited, bookable: types.length > 0, rules };
   });
 
   if (query.loading) return <Loading label="Loading your bookings…" />;

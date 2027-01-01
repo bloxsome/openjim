@@ -1,12 +1,11 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, failure, type Message, type MessageDetail, type MessagePreview, type MessageTemplate, type PersonMessaging } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { useDebounced, useLoad, useNewest, usePoll } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Details, EmptyState, ErrorNote, LoadError, Loading, Modal, Notice, Select, Table, Td, Th, type Tone } from '@/app/ui';
+import { ActionButton, Badge, Button, Details, EmptyState, ErrorNote, LoadError, Loading, Modal, Notice, RowLink, Select, Table, Td, Th, type Tone } from '@/app/ui';
 import { isKeyOf } from './options';
 
 export type AnyChannel = Message['channel'];
@@ -296,9 +295,9 @@ export function MessageLog({
               <Td>
                 {!personId &&
                   (m.personId && can('people.read') ? (
-                    <Link href={`/people/${m.personId}`} className="text-brand-ink underline">
+                    <RowLink href={`/people/${m.personId}`} className="text-brand-ink underline">
                       {m.recipientName ?? 'View person'}
-                    </Link>
+                    </RowLink>
                   ) : (
                     m.recipientName
                   ))}

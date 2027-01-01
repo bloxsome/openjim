@@ -10,7 +10,7 @@ import { useLoad } from '@/lib/hooks';
 import { useMembership } from '@/lib/session';
 import { Card, ErrorNote, LinkButton, Loading } from '../ui';
 import { BookByDay, UpcomingClasses } from './classes';
-import { isCurrent, usePaidFor } from './billing';
+import { isCurrent, usePaidFor } from './current-memberships';
 import { WaiversToBook } from './waivers';
 
 /**

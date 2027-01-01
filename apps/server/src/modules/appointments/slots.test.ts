@@ -56,6 +56,16 @@ describe('bookable times', () => {
     }
   });
 
+  it('keep their buffers clear of what a coach does just before and after the working hours', () => {
+    const at = (time: string) => zonedTimeToUtc('2027-05-04', time, 'UTC').getTime();
+    const hours = { from: at('09:00'), to: at('12:00') };
+    const around = [{ from: at('08:00'), to: at('09:00') }, { from: at('12:00'), to: at('13:00') }];
+    const starts = (extra: Partial<typeof type>) => startsIn([hours], around, { ...type, ...extra }, hours, 'UTC').map((ms) => localTime(new Date(ms), 'UTC'));
+    expect(starts({})).toEqual(['09:00', '10:00', '11:00']);
+    expect(starts({ bufferBeforeMinutes: 15 })).toEqual(['10:00', '11:00']);
+    expect(starts({ bufferAfterMinutes: 15 })).toEqual(['09:00', '10:00']);
+  });
+
   it('skip the hour the clocks skip', () => {
     expect(readings('2027-03-14', '00:00', '05:00', NEW_YORK)).toEqual(['00:00', '01:00', '03:00', '04:00']);
   });

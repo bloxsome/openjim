@@ -1,12 +1,11 @@
 'use client';
 
-import Link from 'next/link';
 import { Fragment, useState } from 'react';
 import { api, type Checkin, type Location, type OrgMember, type Person } from '@/lib/api';
 import { formatDateTime, fullName } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Card, EmptyState, ErrorNote, Loading, Table, Td, Th } from '@/app/ui';
+import { Badge, Card, EmptyState, ErrorNote, Loading, RowLink, Table, Td, Th } from '@/app/ui';
 import { CheckInButton, problemWords } from './checkin';
 import { CredentialsCard } from './credentials';
 import { LocationSelect } from './schedule';
@@ -68,9 +67,9 @@ export function CheckinsTab({ person }: { person: Person }) {
                     <Td>{place?.name ?? '—'}</Td>
                     <Td>
                       {c.sessionId ? (
-                        <Link href={`/schedule/sessions/${c.sessionId}`} className="text-brand-ink underline">
+                        <RowLink href={`/schedule/sessions/${c.sessionId}`} className="text-brand-ink underline">
                           Class
-                        </Link>
+                        </RowLink>
                       ) : c.appointmentId ? (
                         'Appointment'
                       ) : (

@@ -312,6 +312,10 @@ describe('ending a membership while a payment is on its way', () => {
     ]);
     const listed = async () => (await call(owner, 'GET', `${org}/invoices?unexpectedMoney=true`)).json() as Json[];
     expect(await listed()).toMatchObject([{ id: invoiceId, status: 'void', unexpectedAmount: 15000 }]);
+    // Money for an invoice that was written off is just as unexpected.
+    await rows("update invoices set status = 'uncollectible' where id = $1", [invoiceId]);
+    expect(await listed()).toMatchObject([{ id: invoiceId, status: 'uncollectible', unexpectedAmount: 15000 }]);
+    await rows("update invoices set status = 'void' where id = $1", [invoiceId]);
     // Nothing in this test's provider has settled the debit, so the refund is recorded as if it had been made there.
     const refunded = (amount: number, id: string): PaymentEvent => ({
       type: 'refund.updated', providerRefundId: `re_${id}_${payment.id}`, providerPaymentId: payment.provider_payment_id, status: 'succeeded', amount: { amount, currency: 'USD' },

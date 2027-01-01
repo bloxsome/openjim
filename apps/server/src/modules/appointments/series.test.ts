@@ -287,6 +287,24 @@ describe('paying with a plan', () => {
     expect((await paymentsNow(person.personId))[5]).toEqual([null, false, null]);
   });
 
+  it('is judged for each client by their own plan when a calendar shows several', async () => {
+    const g = await w.gym({ priceAmount: null });
+    const [packed, unlimited, none] = [await g.member(), await g.member(), await g.member()];
+    await g.sell(packed.personId, 1);
+    await g.sell(unlimited.personId, null);
+    for (const [person, time] of [[packed, '09:00'], [unlimited, '11:00'], [none, '13:00']] as const) {
+      const s = series(g, person.personId, plan);
+      const found = await s.see({ dates: weekly(3, 6, time) });
+      await s.made(found.map((f: any) => ({ date: f.date, time: f.time, accept: f.problems.map((p: any) => p.message) })));
+    }
+    const last = await w.ok(g.owner, 'GET', `/appointments?from=${w.at(38, '00:00')}&to=${w.at(39, '00:00')}`);
+    expect(last.map((a: any) => [a.clients[0].person.id, a.clients[0].payment])).toEqual([
+      [packed.personId, expect.objectContaining({ kind: 'uncovered', problem: expect.stringMatching(/^1 sessions? has no credits left/) })],
+      [unlimited.personId, expect.objectContaining({ kind: 'planned', planName: 'Coached' })],
+      [none.personId, expect.objectContaining({ kind: 'uncovered', problem: expect.stringMatching(/^No active membership/) })],
+    ]);
+  });
+
   it('that ends is shown on the dates it no longer reaches, and the client is told a week before', async () => {
     const g = await w.gym({ priceAmount: null });
     const person = await g.member();
