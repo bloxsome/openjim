@@ -10,6 +10,7 @@ import { Marker, phaseOf } from '@/components/today';
 import { api, failure, type Checkin, type CheckinOption, type ClassSession, type Location, type Person } from '@/lib/api';
 import { dayKey, formatTime, fullName, todayIn } from '@/lib/format';
 import { useDebounced, useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Avatar, Badge, Button, Capacity, Card, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, Notice, PageHeader, RowLink } from '../../ui';
 
@@ -21,7 +22,7 @@ const SCANNER_MIN_LENGTH = 6;
 
 export default function FrontDeskPage() {
   const { orgId, can } = useStaff();
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path: { orgId } } }), [orgId]);
+  const locations = useLocations();
   const [location, chooseLocation] = useDeskLocation(locations.data);
   const [person, setPerson] = useState<Found>();
   const [q, setQ] = useState('');

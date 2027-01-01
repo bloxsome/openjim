@@ -6,12 +6,12 @@ import { PAID_WITH, SaleStatus } from '@/components/retail';
 import { LocationSelect, useDeskLocation } from '@/components/schedule';
 import { formatMoney, formatTime, todayIn } from '@/lib/format';
 import { useLoad, useNewest } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { Button, Card, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, PageHeader, RowLink, Table, Td, Th } from '../../ui';
 
 export default function SalesPage() {
-  const { orgId } = useStaff();
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path: { orgId } } }), [orgId]);
+  const locations = useLocations();
   const [location, choose] = useDeskLocation(locations.data);
   const [chosen, setDate] = useState<string>();
   if (!locations.data) return locations.error ? <LoadError error={locations.error} onRetry={locations.reload} /> : <Loading />;

@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { api, type Location, type Product, type StockMovement } from '@/lib/api';
+import { api, type Product, type StockMovement } from '@/lib/api';
 import { useCommerce } from '@/components/commerce';
 import { variantLabel } from '@/components/retail';
 import { formatDateTime } from '@/lib/format';
 import { useLoad, useNewest } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { Button, Card, ErrorNote, Loading, PageHeader, Select, Table, Td, Th } from '../../../ui';
 
@@ -17,7 +18,7 @@ export default function StockHistoryPage() {
   const { nameOf } = useCommerce();
   const path = { orgId };
   const products = useLoad<Product[]>(() => api.GET('/v1/orgs/{orgId}/products', { params: { path } }), [orgId]);
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path } }), [orgId]);
+  const locations = useLocations();
   const [variantId, setVariantId] = useState('');
   const [locationId, setLocationId] = useState('');
   const [productId, setProductId] = useState<string | null>();

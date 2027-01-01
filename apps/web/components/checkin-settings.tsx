@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { api, failure, type CheckinSettings, type Kiosk, type KioskWithCode, type Location } from '@/lib/api';
 import { formatDateTime, formatTime, text, wholeNumber } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Card, Checkbox, Field, Form, LinkButton, LoadError, Loading, Modal, Select, type Tone } from '@/app/ui';
 import { oneOf } from './choice';
@@ -13,7 +14,7 @@ export function CheckinCards() {
   const { orgId, can } = useStaff();
   const manage = can('checkin.manage');
   const settings = useLoad<CheckinSettings>(manage ? () => api.GET('/v1/orgs/{orgId}/checkin-settings', { params: { path: { orgId } } }) : null, [orgId, manage]);
-  const locations = useLoad<Location[]>(manage ? () => api.GET('/v1/orgs/{orgId}/locations', { params: { path: { orgId } } }) : null, [orgId, manage]);
+  const locations = useLocations(manage);
   if (!manage) return null;
   return (
     <>

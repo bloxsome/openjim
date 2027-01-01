@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { api, failure, type Location, type Stocktake } from '@/lib/api';
+import { api, failure, type Stocktake } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { Badge, Button, Card, ErrorNote, Form, Loading, Modal, PageHeader, Select, Table, Td, Th } from '../../../ui';
 
@@ -20,7 +21,7 @@ export default function StocktakesPage() {
   const router = useRouter();
   const path = { orgId };
   const stocktakes = useLoad<Stocktake[]>(() => api.GET('/v1/orgs/{orgId}/stocktakes', { params: { path } }), [orgId]);
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path } }), [orgId]);
+  const locations = useLocations();
   const [starting, setStarting] = useState(false);
   return (
     <>

@@ -6,6 +6,7 @@ import { useCommerce } from '@/components/commerce';
 import { variantName } from '@/components/retail';
 import { formatMoney, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Card, EmptyState, ErrorNote, Field, Form, LinkButton, Loading, Modal, PageHeader, Select, Table, Td, Th } from '../../../ui';
 import { oneOf } from '../../choice';
@@ -22,7 +23,7 @@ export default function ProductsPage() {
   const path = { orgId };
   const products = useLoad<Product[]>(() => api.GET('/v1/orgs/{orgId}/products', { params: { path } }), [orgId]);
   const categories = useLoad<ProductCategory[]>(() => api.GET('/v1/orgs/{orgId}/product-categories', { params: { path } }), [orgId]);
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path } }), [orgId]);
+  const locations = useLocations();
   const taxRates = useLoad<TaxRate[]>(() => api.GET('/v1/orgs/{orgId}/tax-rates', { params: { path } }), [orgId]);
   const [q, setQ] = useState('');
   const [category, setCategory] = useState('');

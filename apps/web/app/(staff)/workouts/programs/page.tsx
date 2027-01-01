@@ -4,15 +4,15 @@ import { useState } from 'react';
 import { publishRule, usePrograms } from '@/components/training-lists';
 import { api, failure, type Location, type Program } from '@/lib/api';
 import { text, wholeNumber } from '@/lib/format';
-import { useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { Badge, Button, Card, Checkbox, Field, Form, LoadError, Loading, Modal, PageHeader, Select, Table, Td, Textarea, Th } from '../../../ui';
 
 export default function ProgramsPage() {
-  const { orgId, can } = useStaff();
+  const { can } = useStaff();
   const manage = can('workout.manage');
   const programs = usePrograms();
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path: { orgId } } }), [orgId]);
+  const locations = useLocations();
   const [editing, setEditing] = useState<Program | 'new'>();
   return (
     <>

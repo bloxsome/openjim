@@ -9,6 +9,7 @@ import { Marker, phaseOf } from '@/components/today';
 import { usePrograms } from '@/components/training-lists';
 import { addDays, dayKey, formatCalendarDate, formatLocalTime, formatTime, todayIn, weekStart, WEEKDAYS_SHORT, zoneNote } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { Badge, Button, Capacity, Card, Checkbox, EmptyState, ErrorNote, LinkButton, Loading, Modal, Notice, PageHeader, RowLink, Select, Table, Tabs, Td, Th } from '../../ui';
 import { SeriesEditForm, SeriesForm, SessionForm } from './forms';
@@ -21,7 +22,7 @@ const TABS = [
 type TabId = (typeof TABS)[number]['id'];
 
 export default function SchedulePage() {
-  const { orgId, can } = useStaff();
+  const { can } = useStaff();
   const manage = can('schedule.manage');
   const [tab, setTab] = useState<TabId>('week');
   // Read once: from then on the state leads and the address follows. The week stays in the address beside it.
@@ -36,7 +37,7 @@ export default function SchedulePage() {
   };
   const [dialog, setDialog] = useState<'series' | 'session'>();
   const [version, setVersion] = useState(0);
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path: { orgId } } }), [orgId]);
+  const locations = useLocations();
 
   if (locations.error) return <ErrorNote>{locations.error}</ErrorNote>;
   if (!locations.data) return <Loading />;

@@ -6,10 +6,10 @@ import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { CheckInButton } from '@/components/checkin';
 import { AskForCoverDialog, coachNames } from '@/components/coaches';
-import { useLocations } from '@/components/coach-time';
 import { api, failure, type MyCoachingClassDetail } from '@/lib/api';
 import { dayKey, formatCalendarDate, formatDayTime, formatTimeRange, fullName } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Capacity, Card, EmptyState, ErrorNote, LinkButton, LoadError, Loading, Notice, PageHeader } from '../../../../ui';
 

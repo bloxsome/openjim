@@ -6,14 +6,14 @@ import { byCode, ScanBar, type Discount } from '@/components/retail';
 import { LocationSelect, useDeskLocation } from '@/components/schedule';
 import { formatMoney, fullName } from '@/lib/format';
 import { useDebounced, useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { Avatar, Button, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading } from '../../ui';
 import { Cart, type Line } from './cart';
 import { Outcome } from './outcome';
 
 export default function TillPage() {
-  const { orgId } = useStaff();
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path: { orgId } } }), [orgId]);
+  const locations = useLocations();
   const [location, choose] = useDeskLocation(locations.data);
   if (!locations.data) return locations.error ? <LoadError error={locations.error} onRetry={locations.reload} /> : <Loading />;
   if (!location) {
