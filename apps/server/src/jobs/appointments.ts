@@ -1,5 +1,6 @@
 import { and, asc, eq, gt, inArray, isNotNull, lte, not, or, sql, type SQL } from 'drizzle-orm';
 import { appointmentBookings, appointments, appointmentTypes } from '../db/schema.js';
+import { byGym } from '../lib/gyms.js';
 import { payWhenDue } from '../modules/appointments/booking.js';
 import { appointmentData } from '../modules/appointments/messages.js';
 import { moveMoney, paymentsOf, refund, settleCharge } from '../modules/appointments/payment.js';
@@ -22,24 +23,24 @@ const settle: ScheduledJob = {
       .from(appointmentBookings)
       // Younger ones still have someone waiting for the answer.
       .where(and(eq(appointmentBookings.awaitingPayment, true), lte(appointmentBookings.createdAt, new Date(now.getTime() - RECONCILE_AFTER_MS))));
-    for (const { id, orgId } of waiting) {
+    await byGym(waiting, async ({ id, orgId }) => {
       try {
         await db.withOrg(orgId, (tx) => settleCharge(tx, id, { now, waiting: false }));
       } catch (err) {
         log.error({ err, job: 'appointments.settle', id }, 'could not settle the payment of an appointment');
       }
-    }
+    });
     const owed = await db.system
       .select({ id: appointmentBookings.id, orgId: appointmentBookings.orgId })
       .from(appointmentBookings)
       .where(eq(appointmentBookings.refundDue, true));
-    for (const { id, orgId } of owed) {
+    await byGym(owed, async ({ id, orgId }) => {
       try {
         await refund(deps, orgId, id);
       } catch (err) {
         log.error({ err, job: 'appointments.settle', id }, 'could not return the payment of an appointment');
       }
-    }
+    });
   },
 };
 
@@ -94,7 +95,7 @@ const pay: ScheduledJob = {
         ),
       )
       .orderBy(asc(appointments.startsAt));
-    for (const { id, orgId } of waiting) {
+    await byGym(waiting, async ({ id, orgId }) => {
       try {
         const after = await db.withOrg(orgId, async (tx) => {
           const { booking, appointment, ...rest } = await payWhenDue(tx, id, now);
@@ -117,7 +118,7 @@ const pay: ScheduledJob = {
       } catch (err) {
         log.error({ err, job: 'appointments.pay', id }, 'could not pay for an appointment of a series');
       }
-    }
+    });
   },
 };
 

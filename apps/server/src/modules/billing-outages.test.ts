@@ -602,3 +602,39 @@ describe('members and their payment methods', () => {
     expect((await losingTheAnswerOf(h.fake, 'detachMethod', () => call(mia, 'DELETE', `${my}/payment-methods/${old.id}`), false)).statusCode).toBe(204);
   });
 });
+
+describe('a provider that takes long to answer one gym', () => {
+  it('does not hold up the renewals of others, and is asked one thing after the other', async () => {
+    const [slow, other] = [await membership(), await membership()];
+    // A second membership at the slow gym.
+    const sam = await addMemberWithAccount(h, slow.owner.orgId);
+    const card = await saveMethod(sam, FAKE_METHODS.ok);
+    const bought = await call(sam, 'POST', `${slow.my}/subscriptions`, { requestId: randomUUID(), planId: slow.plan.id, payment: { type: 'method', paymentMethodId: card.id } });
+    const second = bought.json().subscription.id as string;
+    const open = async (id: string) => (await invoicesOf(id)).slice(1).map((i) => i.status);
+
+    const charge = h.fake.charge.bind(h.fake);
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    let asked = 0;
+    const spy = vi.spyOn(h.fake, 'charge').mockImplementation(async (account, input) => {
+      if (account.orgId === slow.owner.orgId) {
+        asked++;
+        await answered;
+      }
+      return charge(account, input);
+    });
+    try {
+      const run = h.runJob('billing.renewals', later(32 * DAY));
+      await expect.poll(() => open(other.subscriptionId)).toEqual(['paid']);
+      await expect.poll(() => asked).toBe(1);
+      answer();
+      await run;
+    } finally {
+      spy.mockRestore();
+    }
+    expect([await open(slow.subscriptionId), await open(second)]).toEqual([['paid'], ['paid']]);
+    expect(asked).toBe(2);
+    expect(h.errors).toEqual([]);
+  });
+});

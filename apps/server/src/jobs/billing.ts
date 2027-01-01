@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, lte, ne } from 'drizzle-orm';
 import { invoices, membershipHolds, plans, subscriptions } from '../db/schema.js';
+import { byGym } from '../lib/gyms.js';
 import { collect, isSettling, methodToCharge, startAttempt, type Attempt } from '../modules/billing/charging.js';
 import { cancelHeldBookings, holdsDue, passHold } from '../modules/billing/holds.service.js';
 import type { BillingDeps } from '../modules/billing/provider.js';
@@ -16,15 +17,14 @@ import type { JobDeps, ScheduledJob } from './index.js';
  * same instant) finds nothing left to do, and one failing item does not stop
  * the others.
  */
-async function forEachDue<T extends { id: string }>(deps: JobDeps, job: string, due: T[], handle: (item: T) => Promise<void>): Promise<void> {
-  for (const item of due) {
+const forEachDue = <T extends { id: string; orgId: string }>(deps: JobDeps, job: string, due: T[], handle: (item: T) => Promise<void>): Promise<void> =>
+  byGym(due, async (item) => {
     try {
       await handle(item);
     } catch (err) {
       deps.log.error({ err, job, id: item.id }, 'billing job item failed');
     }
-  }
-}
+  });
 
 async function retry(deps: BillingDeps, orgId: string, invoiceId: string, now: Date): Promise<void> {
   const attempt = await deps.db.withOrg(orgId, async (tx): Promise<Attempt | undefined> => {
