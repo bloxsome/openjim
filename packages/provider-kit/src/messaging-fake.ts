@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import {
   isE164,
   type DeliveryEvent,
@@ -15,6 +15,7 @@ import {
   type SmsProvider,
 } from './messaging.js';
 import { WebhookVerificationError } from './payments.js';
+import { headerOf, sameSignature } from './webhooks.js';
 
 export interface FakeSent<T> {
   account: MessagingAccountRef;
@@ -71,9 +72,7 @@ class FakeTransport<T extends { messageId: string }> {
   }
 
   parse<E>(request: MessagingWebhookRequest): E[] {
-    const given = Buffer.from(String(request.headers['x-fake-signature'] ?? ''));
-    const expected = Buffer.from(this.signature(request.rawBody));
-    if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw new WebhookVerificationError();
+    if (!sameSignature(headerOf(request.headers, 'x-fake-signature') ?? '', this.signature(request.rawBody))) throw new WebhookVerificationError();
     return (JSON.parse(request.rawBody.toString('utf8')) as { events: E[] }).events;
   }
 }
