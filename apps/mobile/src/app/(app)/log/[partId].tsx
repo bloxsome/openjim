@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { ResultForm } from '@/components/ResultForm';
-import { Button, Empty, ErrorNotice, Loading, Screen } from '@/components/ui';
+import { Empty, Loading, QueryError, Screen } from '@/components/ui';
 import { unwrap } from '@/lib/api';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
@@ -23,7 +23,7 @@ export default function LogScreen() {
   if (!query.data?.part) {
     return (
       <Screen>
-        <ErrorNotice error={query.error} action={<Button label="Try again" variant="secondary" onPress={() => void query.reload()} />} />
+        <QueryError query={query} />
         {query.error ? null : <Empty title="This workout is no longer available">Your gym may have changed or hidden it.</Empty>}
       </Screen>
     );

@@ -5,7 +5,7 @@ import { Text, View } from 'react-native';
 import { ProgressChart } from '@/components/ProgressChart';
 import { RecordHero } from '@/components/RecordHero';
 import { Segments } from '@/components/Segments';
-import { Button, Card, Empty, ErrorNotice, Field, Loading, Muted, Row, Screen, SectionTitle } from '@/components/ui';
+import { Button, Card, Empty, ErrorNotice, Field, Loading, Muted, QueryError, Row, Screen, SectionTitle } from '@/components/ui';
 import { unwrap } from '@/lib/api';
 import { confirm } from '@/lib/confirm';
 import { calendarDate } from '@/lib/format';
@@ -41,7 +41,7 @@ export default function MovementScreen() {
 
   return (
     <Screen refreshing={query.refreshing} onRefresh={() => void query.refresh()}>
-      <ErrorNotice error={query.error} action={<Button label="Try again" variant="secondary" onPress={() => void query.reload()} />} />
+      <QueryError query={query} />
       {data && !max ? <Empty title={`No ${data.movement.name} logged`}>Log a weight in a workout, or add a lift from My records, and it shows up here.</Empty> : null}
       {data && max ? (
         <>

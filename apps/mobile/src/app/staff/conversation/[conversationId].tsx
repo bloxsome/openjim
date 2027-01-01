@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Platform, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MessageBubble } from '@/components/MessageBubble';
 import { Segments } from '@/components/Segments';
-import { Button, ErrorNotice, Field, Loading, Muted, Notice, Screen, SectionTitle } from '@/components/ui';
+import { Button, ErrorNotice, Field, Loading, Muted, Notice, QueryError, Screen, SectionTitle } from '@/components/ui';
 import { toApiError, unwrap } from '@/lib/api';
 import { dateIn, timeIn } from '@/lib/format';
 import { useSession } from '@/lib/session';
@@ -49,7 +49,7 @@ export default function ConversationScreen() {
   if (!data) {
     return (
       <Screen>
-        <ErrorNotice error={query.error} action={<Button label="Try again" variant="secondary" onPress={() => void query.reload()} />} />
+        <QueryError query={query} />
       </Screen>
     );
   }

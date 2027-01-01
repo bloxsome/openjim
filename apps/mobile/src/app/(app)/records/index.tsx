@@ -1,7 +1,7 @@
 import { formatOneRepMax, formatScore } from '@openjim/training';
 import { useRouter } from 'expo-router';
 import { RecordRow } from '@/components/RecordRow';
-import { Button, Empty, ErrorNotice, Loading, Screen, SectionTitle } from '@/components/ui';
+import { Button, Empty, Loading, QueryError, Screen, SectionTitle } from '@/components/ui';
 import { unwrap } from '@/lib/api';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
@@ -16,7 +16,7 @@ export default function RecordsScreen() {
   const { data } = query;
   return (
     <Screen refreshing={query.refreshing} onRefresh={() => void query.refresh()}>
-      <ErrorNotice error={query.error} action={<Button label="Try again" variant="secondary" onPress={() => void query.reload()} />} />
+      <QueryError query={query} />
       {data ? (
         <>
           <SectionTitle>Lifts</SectionTitle>

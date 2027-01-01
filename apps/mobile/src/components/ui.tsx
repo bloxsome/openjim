@@ -18,6 +18,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { spoken } from '@/lib/spoken';
 import { makeStyles, useTheme } from '@/lib/theme';
+import type { Query } from '@/lib/useQuery';
 
 type Tone = 'neutral' | 'brand' | 'success' | 'danger' | 'warning';
 /** A tone as text or an outline, and as the wash behind it. */
@@ -113,6 +114,11 @@ export function ErrorNotice({ error, action }: { error: { message: string } | nu
       {error.message}
     </Notice>
   );
+}
+
+/** Why what a query loads is missing or out of date, with the button that asks again. Renders nothing when there is no error. */
+export function QueryError({ query }: { query: Pick<Query<unknown>, 'error' | 'reload'> }) {
+  return <ErrorNotice error={query.error} action={<Button label="Try again" variant="secondary" onPress={() => void query.reload()} />} />;
 }
 
 export function Loading({ label = 'Loading…' }: { label?: string }) {
