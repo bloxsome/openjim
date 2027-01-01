@@ -51,7 +51,7 @@ export default function CheckInPage() {
             <Button onClick={() => void load()}>Try again</Button>
           </>
         )}
-        {!me && !error && <Loading />}
+        {!me && !error && <Loading askAhead="/v1/me" />}
         {me?.memberOf.length === 0 && <EmptyState title="You are not a member of a gym yet">Ask your gym for its join link and sign up there.</EmptyState>}
         {me?.memberOf.map((gym) => (
           <GymBookings key={gym.orgId} gym={gym} gymCode={code} />

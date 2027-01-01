@@ -284,3 +284,17 @@ test('whoever uses the web app can get its source code', async ({ owner, gym, op
     await expect(await opened).toHaveURL(/\/health$/);
   }
 });
+
+test('a public page asks once for what it shows, before its scripts run', async ({ page, gym }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/v1/')) asked.push(new URL(r.url()).pathname);
+  });
+  await page.route('**/*.js', async (route) => {
+    await expect.poll(() => asked).toHaveLength(1);
+    await route.continue();
+  });
+  await page.goto(`/join/${gym.slug}`);
+  await expect(page.getByRole('heading', { name: `Join ${gym.name}` })).toBeVisible();
+  expect(asked).toEqual([`/v1/public/orgs/${gym.slug}`]);
+});
