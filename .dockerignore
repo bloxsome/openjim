@@ -8,3 +8,5 @@ docs
 apps/mobile
 **/.env
 **/.env.*
+e2e
+**/*.test.ts

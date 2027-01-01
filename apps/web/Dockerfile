@@ -1,16 +1,19 @@
 # Build from the repository root:  docker build -f apps/web/Dockerfile .
+# What the packages depend on, without their code, so that a change to the code does not install them again.
+FROM node:26-slim AS manifests
+WORKDIR /repo
+COPY . .
+RUN find . -type f ! -name package.json ! -name 'pnpm-*.yaml' -delete && find . -type d -empty -delete
+
 FROM node:26-slim AS build
 # Node.js no longer brings corepack, which installs the pnpm that package.json names.
 RUN npm install --global corepack && corepack enable
 WORKDIR /repo
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
-COPY packages/api-client packages/api-client
-COPY packages/checkin-code packages/checkin-code
-COPY packages/contracts packages/contracts
-COPY packages/training packages/training
-COPY packages/ui packages/ui
-COPY apps/web apps/web
+COPY --from=manifests /repo ./
 RUN pnpm install --frozen-lockfile --filter "@openjim/web..."
+COPY tsconfig.base.json ./
+COPY packages packages
+COPY apps/web apps/web
 # The API address is compiled into the proxy rule and the app's scheme into its links, so they are build arguments.
 ARG API_URL=http://server:4000
 ARG OPENJIM_APP_SCHEME=openjim
