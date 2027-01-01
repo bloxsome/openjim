@@ -15,21 +15,18 @@ import { systemMessages } from '../modules/messaging/system-messages.js';
 export interface EventSubscriber {
   /** Stable name; becomes the job queue name, so renaming orphans queued jobs. */
   name: string;
-  /** Event types to receive, or '*' for all. */
-  events: EventType[] | '*';
+  /** Event types to receive. */
+  events: EventType[];
   /** Must be idempotent on event.id: delivery is at-least-once. */
   handle(event: DomainEvent): Promise<void>;
 }
 
-export function wants(subscriber: EventSubscriber, type: EventType): boolean {
-  return subscriber.events === '*' || subscriber.events.includes(type);
-}
+export const wants = (subscriber: EventSubscriber, type: EventType): boolean => subscriber.events.includes(type);
 
 export interface SubscriberDeps {
   db: Database;
   config: Config;
   messenger: Messenger;
-  log: { info(obj: object, msg: string): void; error(obj: object, msg: string): void };
 }
 
 /**
@@ -37,17 +34,9 @@ export interface SubscriberDeps {
  * outbound webhooks, reporting read models, real-time channels.
  */
 export function builtInSubscribers(deps: SubscriberDeps): EventSubscriber[] {
-  const { log } = deps;
   return [
     broadcastSubscriber(deps),
     automationSubscriber(deps),
-    {
-      name: 'event-log',
-      events: '*',
-      async handle(event) {
-        log.info({ eventId: event.id, type: event.type, orgId: event.orgId }, 'domain event');
-      },
-    },
     systemMessages(deps),
     coachMessages(deps),
     enquiryMessages(deps),

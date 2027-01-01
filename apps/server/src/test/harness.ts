@@ -91,7 +91,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   const app = await buildApp({ config, db, payments, commerce, messaging, messenger });
   await app.ready();
   const jobDeps: JobDeps = { db, payments, messenger, config, log };
-  const subscribers = builtInSubscribers({ db, config, messenger, log });
+  const subscribers = builtInSubscribers({ db, config, messenger });
   const handled = new Set<string>();
   const harness: Harness = {
     app,

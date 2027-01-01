@@ -104,7 +104,7 @@ describe('booking a free trial through the link', () => {
     // The event comes again after the trial has been spent on another class.
     const event = (await domainEvents(h, g.orgId, 'class_session.canceled'))[0]!;
     const config = loadConfig({ NODE_ENV: 'test', DATABASE_URL });
-    await systemMessages({ db: h.db, config, messenger: h.messenger, log: { info: () => undefined, error: () => undefined } }).handle(event);
+    await systemMessages({ db: h.db, config, messenger: h.messenger }).handle(event);
     expect(await messagesOf(g, 'booking.class_canceled')).toHaveLength(2);
   });
 

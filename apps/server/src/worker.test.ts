@@ -66,6 +66,17 @@ describe('worker', () => {
     expect(await waiting()).toBe(0);
   }, 30_000);
 
+  it('hands over what it relays at once, and more than one batch of it without waiting', async () => {
+    const received: string[] = [];
+    const worker = await start({ subscribers: [collector(received)] });
+    // By now its queue has been found empty, and is not looked at by itself for seconds.
+    await pause(500);
+    const names = Array.from({ length: 120 }, (_, i) => `Name ${i}`);
+    for (const name of names) await rename(name);
+    while ((await worker.relayNow()) > 0);
+    await expect.poll(() => received.length, { timeout: 2500 }).toBe(names.length);
+  }, 30_000);
+
   it('puts events into the queue of every subscriber in the order they happened', async () => {
     const subscribers = [collector([]), collector([]), collector([])];
     const worker = await start({ subscribers });
@@ -76,6 +87,7 @@ describe('worker', () => {
       const { rows } = await db.pool.query("select data -> 'payload' ->> 'name' as name from pgboss.job where name = $1 order by created_on", [`events.${name}`]);
       expect(rows.map((r) => r.name)).toEqual(names);
     }
+    expect(log.info.mock.calls.filter(([, msg]) => msg === 'domain event')).toHaveLength(names.length);
   }, 30_000);
 
   it('relays a batch again only once nothing of the failed one is still on its way', async () => {
