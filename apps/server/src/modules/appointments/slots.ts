@@ -98,13 +98,14 @@ export async function openSlots(tx: Tx, type: TypeRow, query: SlotQuery, opts: {
 
   const active = await tx.select({ userId: coachProfiles.userId }).from(coachProfiles).where(eq(coachProfiles.active, true));
   const userIds = active.map((c) => c.userId).filter((id) => (!type.coachUserIds || type.coachUserIds.includes(id)) && (!query.coachUserId || query.coachUserId === id));
-  const places = (await tx.select().from(locations)).filter((l) => (!type.locationIds || type.locationIds.includes(l.id)) && (!query.locationId || query.locationId === l.id));
+  const everywhere = await tx.select().from(locations);
+  const places = everywhere.filter((l) => (!type.locationIds || type.locationIds.includes(l.id)) && (!query.locationId || query.locationId === l.id));
   if (!userIds.length || !places.length) return [];
 
   const slots: Slot[] = [];
   const clocks = new Map(places.map((l) => [l.id, clockOf(l.timezone)]));
   const reach = (type.durationMinutes + type.bufferBeforeMinutes + type.bufferAfterMinutes) * MINUTE;
-  const calendars = await coachCalendars(tx, { userIds, from: new Date(window.from - reach), to: new Date(window.to + reach) });
+  const calendars = await coachCalendars(tx, { userIds, places: everywhere, from: new Date(window.from - reach), to: new Date(window.to + reach) });
   for (const { userId, hasHours, hours, leave, busy } of calendars.values()) {
     if (!hasHours) continue;
     const taken = busy.filter((b) => b.id !== opts.moving);

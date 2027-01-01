@@ -4,7 +4,7 @@ import { appointmentBookings, appointments } from '../../db/schema.js';
 import { conflict, HttpError, notFound } from '../../lib/errors.js';
 import { formatClock } from '../../lib/format.js';
 import { isExclusionViolation } from '../../lib/pg.js';
-import { coachCalendars, overlaps } from '../coaching/availability.js';
+import { overlaps } from '../coaching/availability.js';
 import { lockCoaches } from '../coaching/assignments.js';
 import { coachJudge } from '../coaching/issues.js';
 import { assertLocation } from '../schedule.service.js';
@@ -102,11 +102,10 @@ export async function judgeTimes(
     from: new Date(Math.min(...times.map((t) => t.blockedFrom.getTime()))),
     to: new Date(Math.max(...times.map((t) => t.blockedTo.getTime()))),
   };
-  const { profiles, issues } = await coachJudge(tx, span);
+  const { profiles, calendars, issues } = await coachJudge(tx, span);
   const [coach] = profiles;
   if (!coach?.active) throw conflict('Choose a coach who is active');
-  const [calendar] = (await coachCalendars(tx, span)).values();
-  const commitments = calendar!.busy.filter((b) => !leaving.has(b.id));
+  const commitments = calendars.get(coachUserId)!.busy.filter((b) => !leaving.has(b.id));
   return wanted.map(({ type, startsAt }, i) => {
     const { blockedFrom, blockedTo } = times[i]!;
     const clash = commitments.find((b) => overlaps(b, { from: blockedFrom.getTime(), to: blockedTo.getTime() }));
