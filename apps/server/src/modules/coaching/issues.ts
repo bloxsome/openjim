@@ -1,5 +1,5 @@
 import type { api } from '@openjim/contracts';
-import { asc, inArray } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
 import { classTypes, coachClassTypes, coachProfiles, coachQualifications, locations } from '../../db/schema.js';
@@ -28,13 +28,18 @@ const intervalOf = (s: Slot): Interval => ({ from: s.startsAt.getTime(), to: s.e
  * qualified and free. Assistants may be learning, so for them only their time counts.
  */
 export async function coachJudge(tx: Tx, query: CalendarQuery) {
-  const calendars = await coachCalendars(tx, query);
-  const userIds = [...calendars.keys()];
-  const profiles = userIds.length ? await tx.select().from(coachProfiles).where(inArray(coachProfiles.userId, userIds)).orderBy(asc(coachProfiles.name)) : [];
+  const profiles = await tx
+    .select()
+    .from(coachProfiles)
+    .where(query.userIds ? inArray(coachProfiles.userId, query.userIds) : eq(coachProfiles.active, true))
+    .orderBy(asc(coachProfiles.name));
+  const userIds = query.userIds ?? profiles.map((p) => p.userId);
+  const everywhere = await tx.select().from(locations);
+  const calendars = await coachCalendars(tx, { ...query, userIds, places: everywhere });
   const leads = userIds.length ? await tx.select().from(coachClassTypes).where(inArray(coachClassTypes.userId, userIds)) : [];
   const held = userIds.length ? await tx.select().from(coachQualifications).where(inArray(coachQualifications.userId, userIds)) : [];
   const typeNames = new Map((await tx.select({ id: classTypes.id, name: classTypes.name }).from(classTypes)).map((t) => [t.id, t.name]));
-  const places = new Map((await tx.select().from(locations)).map((l) => [l.id, l]));
+  const places = new Map(everywhere.map((l) => [l.id, l]));
   const byId = new Map(profiles.map((p) => [p.userId, p]));
 
   function issues(userId: string, slot: Slot, role: CoachRole): CoachIssue[] {
@@ -69,7 +74,7 @@ export async function coachJudge(tx: Tx, query: CalendarQuery) {
     }
     return found;
   }
-  return { profiles, issues };
+  return { profiles, calendars, issues };
 }
 
 /** The same problem on several classes is told once, with how many it affects. */

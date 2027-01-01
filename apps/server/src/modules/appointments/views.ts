@@ -15,7 +15,7 @@ const select = (tx: Tx) =>
   tx
     .select({
       appointment: appointments,
-      type: appointmentTypes,
+      type: { id: appointmentTypes.id, name: appointmentTypes.name },
       coach: { userId: coachProfiles.userId, name: coachProfiles.name, photoUrl: coachProfiles.photoUrl },
       location: { id: locations.id, name: locations.name, timezone: locations.timezone },
     })
@@ -106,6 +106,13 @@ export async function getAppointment(tx: Tx, appointmentId: string, now: Date) {
   const [view] = await withClients(tx, await select(tx).where(eq(appointments.id, appointmentId)), now);
   if (!view) throw notFound('Appointment not found');
   return view;
+}
+
+/** Whose appointment it is, to decide who may change it. */
+export async function coachOf(tx: Tx, appointmentId: string): Promise<string> {
+  const [row] = await tx.select({ coachUserId: appointments.coachUserId }).from(appointments).where(eq(appointments.id, appointmentId));
+  if (!row) throw notFound('Appointment not found');
+  return row.coachUserId;
 }
 
 /** The appointment a booking is in, for the answer to a change of that booking. */

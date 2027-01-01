@@ -90,6 +90,8 @@ export interface CalendarQuery {
   to: Date;
   /** Default: every active coach. */
   userIds?: string[];
+  /** All the locations of the gym, where the caller has read them for itself. */
+  places?: Array<Pick<typeof locations.$inferSelect, 'id' | 'timezone'>>;
 }
 
 /**
@@ -184,7 +186,7 @@ export async function coachCalendars(tx: Tx, query: CalendarQuery): Promise<Map<
   // A day either side covers every time zone.
   const firstDate = addDays(from.toISOString().slice(0, 10), -1);
   const lastDate = addDays(to.toISOString().slice(0, 10), 1);
-  const places = await tx.select({ id: locations.id, timezone: locations.timezone }).from(locations);
+  const places = query.places ?? (await tx.select({ id: locations.id, timezone: locations.timezone }).from(locations));
   const weekly = await tx.select().from(coachWeeklyHours).where(inArray(coachWeeklyHours.userId, userIds));
   const dated = await tx
     .select()

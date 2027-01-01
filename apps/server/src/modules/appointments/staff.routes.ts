@@ -15,7 +15,7 @@ import { moveMoney, takePayment, type AfterCommit } from './payment.js';
 import { bookSeries, cancelSeries, moveSeries, payWhatIsDue, previewSeries, previewSeriesMove, type Asking } from './series.js';
 import { openSlots, toSlot } from './slots.js';
 import { createType, getType, listTypes, updateType } from './types.js';
-import { appointmentOf, getAppointment, getSeries, listAppointments, personAppointments } from './views.js';
+import { appointmentOf, coachOf, getAppointment, getSeries, listAppointments, personAppointments } from './views.js';
 
 const OrgParams = z.object({ orgId: z.uuid() });
 const TypeParams = OrgParams.extend({ typeId: z.uuid() });
@@ -195,7 +195,7 @@ function wholeAppointmentRoutes(app: App, deps: AppDeps): void {
       const ctx = await auth.orgContext(req, req.params.orgId);
       const now = new Date();
       return db.withOrg(ctx.orgId, async (tx) => {
-        assertCoachOr(ctx, (await getAppointment(tx, req.params.appointmentId, now)).coach.userId);
+        assertCoachOr(ctx, await coachOf(tx, req.params.appointmentId));
         assertCoachOr(ctx, req.body.coachUserId);
         await moveAppointment(tx, req.params.appointmentId, placeOf(req.body), { byUserId: ctx.user.id, override: req.body.override }, now);
         return getAppointment(tx, req.params.appointmentId, now);
@@ -218,7 +218,7 @@ function wholeAppointmentRoutes(app: App, deps: AppDeps): void {
       const ctx = await auth.orgContext(req, req.params.orgId);
       const now = new Date();
       const after = await db.withOrg(ctx.orgId, async (tx) => {
-        assertCoachOr(ctx, (await getAppointment(tx, req.params.appointmentId, now)).coach.userId);
+        assertCoachOr(ctx, await coachOf(tx, req.params.appointmentId));
         return cancelAppointment(tx, req.params.appointmentId, ctx.user.id, now);
       });
       await moveMoney(deps, ctx.orgId, after, now);
