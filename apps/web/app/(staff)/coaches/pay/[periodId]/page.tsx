@@ -8,7 +8,7 @@ import { api, errorMessage, failure, newRequestId, type Coach, type PayReport } 
 import { formatDateRange, formatDayTime, formatHours, formatMoney, moneyHint, parseMoney, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, Checkbox, EmptyState, ErrorNote, Field, Form, Loading, Modal, Notice, PageHeader, Select, Table, Td, Th } from '../../../../ui';
+import { ActionButton, Badge, Button, Card, Checkbox, EmptyState, ErrorNote, Field, Form, Loading, Modal, Notice, PageHeader, RowLink, Select, Table, Td, Th } from '../../../../ui';
 
 export default function PayPeriodPage() {
   const { periodId } = useParams<{ periodId: string }>();
@@ -104,9 +104,9 @@ function Warnings({ report: { period, totals, uncoached } }: { report: PayReport
           <ul className="mt-1 max-h-40 overflow-y-auto">
             {uncoached.map((u) => (
               <li key={u.sessionId}>
-                <Link href={`/schedule/sessions/${u.sessionId}`} className="underline">
+                <RowLink href={`/schedule/sessions/${u.sessionId}`} className="underline">
                   {u.className}
-                </Link>
+                </RowLink>
                 , {formatDayTime(u.startsAt, u.timezone)}
               </li>
             ))}
@@ -217,9 +217,9 @@ function OneByOne({ report: { period, totals, lines, corrections } }: { report: 
         {shown.map((l) => (
           <tr key={l.sessionId + l.userId}>
             <Td>
-              <Link href={l.role === 'appointment' ? `/appointments?open=${l.sessionId}` : `/schedule/sessions/${l.sessionId}`} className="font-medium text-brand-ink underline">
+              <RowLink href={l.role === 'appointment' ? `/appointments?open=${l.sessionId}` : `/schedule/sessions/${l.sessionId}`} className="font-medium text-brand-ink underline">
                 {l.className}
-              </Link>
+              </RowLink>
               <span className="block text-xs text-muted">
                 {formatDayTime(l.startsAt, l.timezone)}, {l.location}
               </span>

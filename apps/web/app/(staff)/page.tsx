@@ -4,12 +4,13 @@ import { REPORT_PERIODS, REPORTS, type ReportPeriod } from '@openjim/contracts/r
 import { CalendarClock, CircleAlert, ScanLine, ShoppingBasket, UserPlus, UserRoundX, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
-import { api, type ClassSession, type Invoice, type LeadSummary, type Location, type Person, type ReportOverview, type TimeOff } from '@/lib/api';
+import { api, type ClassSession, type Invoice, type LeadSummary, type Person, type ReportOverview, type TimeOff } from '@/lib/api';
 import { CoachState, needsAttention } from '@/components/coaches';
 import { Definitions, PeriodNote } from '@/components/report-notes';
 import { Marker, phaseOf } from '@/components/today';
 import { dayKey, formatCalendarDate, formatDate, formatDateRange, formatDayTime, formatTime, fullName, todayIn, zoneNote } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { changeOf, formatValue, NO_CHANGE } from '@/lib/report';
 import { useStaff } from '@/lib/session';
 import { Avatar, Badge, Capacity, Card, EmptyState, ErrorNote, LinkButton, LoadError, Loading, PageHeader, RowLink, Select, Stat, Table, Td, Th } from '../ui';
@@ -23,7 +24,7 @@ export default function DashboardPage() {
   const { org, orgId, can, timezone } = useStaff();
   const path = { orgId };
 
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path } }), [orgId]);
+  const locations = useLocations();
 
   // A day and a half either side of now covers "today" in every time zone.
   const range = useMemo(() => {

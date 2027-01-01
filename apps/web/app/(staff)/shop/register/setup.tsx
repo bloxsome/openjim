@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { api, failure, type CommerceConnection, type CommercePreview, type CommerceStatus, type Location, type OutsideLocation } from '@/lib/api';
 import { text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { CopyLine, Field, Form, LoadError, Loading, Select } from '../../../ui';
 
@@ -53,7 +54,7 @@ export function Keys({ till, onCancel, onDone }: { till: Till; onCancel?: () => 
 export function Settings({ till, connection, onCancel, onDone }: { till: Till; connection?: CommerceConnection; onCancel?: () => void; onDone: (status: CommerceStatus) => void }) {
   const { orgId } = useStaff();
   const path = { orgId };
-  const own = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path } }), [orgId]);
+  const own = useLocations();
   const outside = useLoad<OutsideLocation[]>(
     () => api.GET('/v1/orgs/{orgId}/commerce/{provider}/locations', { params: { path: { orgId, provider: till.provider } } }),
     [orgId, till.provider],

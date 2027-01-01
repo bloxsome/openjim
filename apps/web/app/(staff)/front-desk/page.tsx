@@ -1,7 +1,6 @@
 'use client';
 
 import { Camera, CameraOff } from 'lucide-react';
-import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckInButton, problemWords } from '@/components/checkin';
 import { CameraReader, useKeyboardReader } from '@/components/readers';
@@ -10,6 +9,7 @@ import { Marker, phaseOf } from '@/components/today';
 import { api, failure, type Checkin, type CheckinOption, type ClassSession, type Location, type Person } from '@/lib/api';
 import { dayKey, formatTime, fullName, todayIn } from '@/lib/format';
 import { useDebounced, useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Avatar, Badge, Button, Capacity, Card, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, Notice, PageHeader, RowLink } from '../../ui';
 
@@ -21,7 +21,7 @@ const SCANNER_MIN_LENGTH = 6;
 
 export default function FrontDeskPage() {
   const { orgId, can } = useStaff();
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path: { orgId } } }), [orgId]);
+  const locations = useLocations();
   const [location, chooseLocation] = useDeskLocation(locations.data);
   const [person, setPerson] = useState<Found>();
   const [q, setQ] = useState('');
@@ -294,9 +294,9 @@ function PersonCheckin({ person, location, onClose, onChanged }: { person: Found
               <li key={o.sessionId ?? o.appointmentId} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                 <span>
                   {o.sessionId ? (
-                    <Link href={`/schedule/sessions/${o.sessionId}`} className="font-medium text-brand-ink underline">
+                    <RowLink href={`/schedule/sessions/${o.sessionId}`} className="font-medium text-brand-ink underline">
                       {o.name}
-                    </Link>
+                    </RowLink>
                   ) : (
                     <span className="font-medium">{o.name}</span>
                   )}{' '}

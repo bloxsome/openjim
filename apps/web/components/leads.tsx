@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { api, failure, newRequestId, type Lead, type Trial, type TrialLinkIssued } from '@/lib/api';
 import { addDays, formatCalendarDate, formatDateTime, formatDayTime, fullName, text, todayIn } from '@/lib/format';
@@ -393,9 +392,9 @@ export function LeadCard({ lead, today, onChanged, showStage = true }: { lead: L
           {lead.samePhone.map((p, i) => (
             <span key={p.id}>
               {i > 0 && ', '}
-              <Link href={`/people/${p.id}?tab=activity`} className="underline">
+              <RowLink href={`/people/${p.id}?tab=activity`} className="underline">
                 {p.name}
-              </Link>
+              </RowLink>
             </span>
           ))}
         </p>

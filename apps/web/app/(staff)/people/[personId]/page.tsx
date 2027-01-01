@@ -3,28 +3,18 @@
 import { ChevronLeft, Mail, Phone } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useState } from 'react';
-import { PersonAppointments } from '@/components/appointments';
-import { InvoiceStatus } from '@/components/billing';
-import { ClientNotes } from '@/components/client-notes';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { guardiansFor, useFamily } from '@/components/family-data';
 import { ConversationButton } from '@/components/conversation-button';
 import { InviteLink } from '@/components/invites';
-import { InvoiceActions } from '@/components/invoice-actions';
-import { ActivityTab } from '@/components/lead-activity';
 import { PersonFields, statusLabels, statusTones } from '@/components/people';
-import { CheckinsTab } from '@/components/person-checkins';
-import { MembershipsTab } from '@/components/person-memberships';
-import { MessagesTab } from '@/components/person-messages';
 import { PersonOverview } from '@/components/person-overview';
-import { WaiversTab } from '@/components/person-waivers';
-import { RecordsView, type RecordsSource } from '@/components/records';
-import { api, failure, type Invoice, type Person, type PersonInvite } from '@/lib/api';
-import { formatDate, formatDateTime, formatMoney, fullName, text } from '@/lib/format';
+import { api, failure, type Person, type PersonInvite } from '@/lib/api';
+import { formatDate, formatDateTime, fullName, text } from '@/lib/format';
 import { useLoad, useTab } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { isKeyOf } from '../../choice';
-import { ActionButton, Avatar, Badge, Button, Card, EmptyState, ErrorNote, Form, LinkButton, LoadError, Loading, Modal, PageHeader, RowLink, Table, Tabs, Td, Th } from '../../../ui';
+import { ActionButton, Avatar, Badge, Button, ErrorNote, Form, LinkButton, LoadError, Loading, Modal, PageHeader, Tabs } from '../../../ui';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -38,6 +28,28 @@ const TABS = [
   { id: 'messages', label: 'Messages' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
+
+// The code of the sections behind the first is several times that of the page, so it follows once the page is there.
+const load = {
+  activity: () => import('@/components/lead-activity').then((m) => ({ default: m.ActivityTab })),
+  appointments: () => import('@/components/appointments').then((m) => ({ default: m.PersonAppointments })),
+  clientNotes: () => import('@/components/client-notes').then((m) => ({ default: m.ClientNotes })),
+  memberships: () => import('@/components/person-memberships').then((m) => ({ default: m.MembershipsTab })),
+  invoices: () => import('@/components/person-invoices').then((m) => ({ default: m.InvoicesTab })),
+  waivers: () => import('@/components/person-waivers').then((m) => ({ default: m.WaiversTab })),
+  checkins: () => import('@/components/person-checkins').then((m) => ({ default: m.CheckinsTab })),
+  workouts: () => import('@/components/person-workouts').then((m) => ({ default: m.WorkoutsTab })),
+  messages: () => import('@/components/person-messages').then((m) => ({ default: m.MessagesTab })),
+};
+const ActivityTab = lazy(load.activity);
+const PersonAppointments = lazy(load.appointments);
+const ClientNotes = lazy(load.clientNotes);
+const MembershipsTab = lazy(load.memberships);
+const InvoicesTab = lazy(load.invoices);
+const WaiversTab = lazy(load.waivers);
+const CheckinsTab = lazy(load.checkins);
+const WorkoutsTab = lazy(load.workouts);
+const MessagesTab = lazy(load.messages);
 
 export default function PersonPage() {
   const { personId } = useParams<{ personId: string }>();
@@ -62,6 +74,12 @@ export default function PersonPage() {
   const messaging = can('message.read') || can('message.send');
   const allowed: Partial<Record<TabId, boolean>> = { memberships: billing, invoices: billing, messages: messaging, workouts: can('result.manage') };
   const tabs = TABS.filter((t) => allowed[t.id] ?? true);
+
+  const shown = person.data !== undefined;
+  useEffect(() => {
+    // One that fails is asked for again when its section is opened.
+    if (shown) for (const section of Object.values(load)) void section().catch(() => undefined);
+  }, [shown]);
 
   if (!person.data && person.error) {
     return (
@@ -167,19 +185,21 @@ export default function PersonPage() {
           onMessage={() => open('messages', 'message')}
         />
       )}
-      {tab === 'activity' && <ActivityTab personId={p.id} onChanged={person.reload} />}
-      {tab === 'appointments' && (
-        <div className="space-y-6">
-          <PersonAppointments person={p} />
-          {membership.coach && <ClientNotes personId={p.id} />}
-        </div>
-      )}
-      {tab === 'memberships' && billing && <MembershipsTab person={p} family={family.data} onChanged={person.reload} startSelling={opening === 'sell'} />}
-      {tab === 'invoices' && billing && <InvoicesTab personId={p.id} />}
-      {tab === 'waivers' && <WaiversTab person={p} family={family} />}
-      {tab === 'checkins' && <CheckinsTab person={p} />}
-      {tab === 'workouts' && allowed.workouts && <WorkoutsTab personId={p.id} />}
-      {tab === 'messages' && messaging && <MessagesTab person={p} startComposing={opening === 'message'} />}
+      <Suspense fallback={<Loading />}>
+        {tab === 'activity' && <ActivityTab personId={p.id} onChanged={person.reload} />}
+        {tab === 'appointments' && (
+          <div className="space-y-6">
+            <PersonAppointments person={p} />
+            {membership.coach && <ClientNotes personId={p.id} />}
+          </div>
+        )}
+        {tab === 'memberships' && billing && <MembershipsTab person={p} family={family.data} onChanged={person.reload} startSelling={opening === 'sell'} />}
+        {tab === 'invoices' && billing && <InvoicesTab personId={p.id} />}
+        {tab === 'waivers' && <WaiversTab person={p} family={family} />}
+        {tab === 'checkins' && <CheckinsTab person={p} />}
+        {tab === 'workouts' && allowed.workouts && <WorkoutsTab personId={p.id} />}
+        {tab === 'messages' && messaging && <MessagesTab person={p} startComposing={opening === 'message'} />}
+      </Suspense>
 
       {invite && (
         <Modal title="Sign-up invite" onClose={() => setInvite(undefined)}>
@@ -255,67 +275,4 @@ function EditDetails({ person, onSaved, onCancel }: { person: Person; onSaved: (
       <PersonFields person={person} />
     </Form>
   );
-}
-
-// Invoices ----------------------------------------------------------------------
-
-function InvoicesTab({ personId }: { personId: string }) {
-  const { orgId, can, timezone } = useStaff();
-  const invoices = useLoad<Invoice[]>(
-    () => api.GET('/v1/orgs/{orgId}/people/{personId}/invoices', { params: { path: { orgId, personId } } }),
-    [orgId, personId],
-  );
-  return (
-    <Card title="Invoices">
-      <ErrorNote>{invoices.error}</ErrorNote>
-      {!invoices.data && !invoices.error && <Loading />}
-      {invoices.data?.length === 0 && <EmptyState title="No invoices yet">An invoice is created whenever a plan is sold or a membership renews.</EmptyState>}
-      {invoices.data && invoices.data.length > 0 && (
-        <Table
-          caption="Invoices"
-          head={
-            <>
-              <Th>Date</Th>
-              <Th>For</Th>
-              <Th>Amount</Th>
-              <Th>Status</Th>
-              <Th>Actions</Th>
-            </>
-          }
-        >
-          {invoices.data.map((invoice) => (
-            <tr key={invoice.id}>
-              <Td className="whitespace-nowrap">{formatDate(invoice.createdAt, timezone)}</Td>
-              <Td>
-                <RowLink href={`/billing/${invoice.id}`} className="text-brand-ink underline">
-                  {invoice.description}
-                </RowLink>
-                {invoice.personId !== personId && <span className="block text-xs text-muted">For {invoice.personName}</span>}
-                {invoice.payer && invoice.payer.personId !== personId && <span className="block text-xs text-muted">Paid by {invoice.payer.name}</span>}
-              </Td>
-              <Td>{formatMoney(invoice.amount, invoice.currency)}</Td>
-              <Td>
-                <InvoiceStatus invoice={invoice} />
-              </Td>
-              <Td>
-                <InvoiceActions orgId={orgId} invoice={invoice} canManage={can('billing.manage')} onChanged={invoices.reload} />
-              </Td>
-            </tr>
-          ))}
-        </Table>
-      )}
-    </Card>
-  );
-}
-
-function WorkoutsTab({ personId }: { personId: string }) {
-  const { orgId } = useStaff();
-  const path = { orgId, personId };
-  const source: RecordsSource = {
-    records: () => api.GET('/v1/orgs/{orgId}/people/{personId}/records', { params: { path } }),
-    movement: (movementId) => api.GET('/v1/orgs/{orgId}/people/{personId}/records/movements/{movementId}', { params: { path: { ...path, movementId } } }),
-    benchmark: (benchmarkId) => api.GET('/v1/orgs/{orgId}/people/{personId}/records/benchmarks/{benchmarkId}', { params: { path: { ...path, benchmarkId } } }),
-    results: (limit, offset) => api.GET('/v1/orgs/{orgId}/people/{personId}/results', { params: { path, query: { limit, offset } } }),
-  };
-  return <RecordsView of={personId} source={source} />;
 }

@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { countWords, filterWords, usePlans } from '@/components/audience';
 import { BroadcastStatus } from '@/components/broadcast-status';
 import { channelLabels } from '@/components/messages';
@@ -8,7 +7,7 @@ import { api, type Broadcast } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { useNewest, usePoll } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Button, Card, EmptyState, LinkButton, LoadError, Loading, Table, Td, Th } from '../../../ui';
+import { Button, Card, EmptyState, LinkButton, LoadError, Loading, RowLink, Table, Td, Th } from '../../../ui';
 
 export default function BroadcastsPage() {
   const { orgId, can, timezone } = useStaff();
@@ -49,9 +48,9 @@ export default function BroadcastsPage() {
           {list.rows.map((b) => (
             <tr key={b.id}>
               <Td className="max-w-xs">
-                <Link href={`/messages/broadcasts/${b.id}`} className="font-medium break-words text-brand-ink underline">
+                <RowLink href={`/messages/broadcasts/${b.id}`} className="font-medium break-words text-brand-ink underline">
                   {b.name}
-                </Link>
+                </RowLink>
                 <span className="block text-xs text-muted">{channelLabels[b.channel]}</span>
               </Td>
               <Td className="max-w-xs">{filterWords(b.filter, plans.data)}</Td>

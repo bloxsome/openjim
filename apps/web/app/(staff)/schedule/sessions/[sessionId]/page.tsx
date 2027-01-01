@@ -12,6 +12,7 @@ import { ResultGrid, WorkoutStatus } from '@/components/workouts';
 import { useTrainingSettings } from '@/components/training-lists';
 import { formatCalendarDate, dayKey, formatTime, fullName, todayIn, zoneNote } from '@/lib/format';
 import { useDebounced, useLoad, type Loaded } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Avatar, Badge, Button, Capacity, Card, Checkbox, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, Notice, PageHeader, RowLink, Table, Td, Th } from '../../../../ui';
 
@@ -28,7 +29,7 @@ export default function SessionPage() {
 
   const session = useLoad<ClassSession>(() => api.GET('/v1/orgs/{orgId}/class-sessions/{sessionId}', { params: { path } }), [orgId, sessionId]);
   const roster = useLoad<RosterEntry[]>(seesRoster ? () => api.GET('/v1/orgs/{orgId}/class-sessions/{sessionId}/roster', { params: { path } }) : null, [orgId, sessionId, seesRoster]);
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path: { orgId } } }), [orgId]);
+  const locations = useLocations();
 
   const reload = () => {
     session.reload();

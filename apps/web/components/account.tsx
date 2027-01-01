@@ -29,11 +29,10 @@ export const TextLink = ({ href, children }: { href: string; children: ReactNode
   </Link>
 );
 
-/** What stands in for the pages until it is known who is signed in. The page's HTML has the browser ask for that already, while it still loads the scripts. */
+/** What stands in for the pages until it is known who is signed in. */
 export const LoadingAccount = () => (
   <main className="p-8">
-    <link rel="preload" as="fetch" href="/v1/me" crossOrigin="use-credentials" />
-    <Loading />
+    <Loading askAhead="/v1/me" />
   </main>
 );
 

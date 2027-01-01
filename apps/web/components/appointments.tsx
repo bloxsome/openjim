@@ -10,6 +10,7 @@ import { appointmentWhen, BookingStatus, paymentWords } from '@/components/appoi
 import { CheckInButton } from '@/components/checkin';
 import { dayKey, fullName, timeKey, zonedToInstant } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Card, Checkbox, EmptyState, ErrorNote, Form, Loading, Modal, Notice } from '@/app/ui';
 
@@ -422,7 +423,7 @@ export function useAppointmentSetup() {
   const { orgId, me, can } = useStaff();
   const path = { orgId };
   const types = useLoad<AppointmentType[]>(() => api.GET('/v1/orgs/{orgId}/appointment-types', { params: { path } }), [orgId]);
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path } }), [orgId]);
+  const locations = useLocations();
   const coaches = useLoad<Coach[]>(() => api.GET('/v1/orgs/{orgId}/coaches', { params: { path } }), [orgId]);
   const manage = can('appointment.manage');
   return {

@@ -3,12 +3,13 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { AppointmentDialog, useAppointmentSetup } from '@/components/appointments';
 import { MyProfileCard } from '@/components/coach-profile';
-import { HoursCard, TimeOffCard, useLocations } from '@/components/coach-time';
+import { HoursCard, TimeOffCard } from '@/components/coach-time';
 import { coachNames } from '@/components/coaches';
 import { Marker, phaseOf } from '@/components/today';
 import { api, errorCode, errorMessage, failure, type CalendarFeed, type Coach, type Appointment, type CoverRequest, type Location, type MyCoachingClass } from '@/lib/api';
 import { dayKey, formatCalendarDate, formatDate, formatDayTime, formatDayTimeRange, formatTime, fullName, todayIn, zoneNote } from '@/lib/format';
 import { useLoad, useTab } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Capacity, Card, CopyLine, EmptyState, ErrorNote, Loading, Notice, PageHeader, RowLink, Tabs } from '../../ui';
 

@@ -1,13 +1,12 @@
 'use client';
 
-import Link from 'next/link';
 import { useState } from 'react';
 import { api, errorMessage, failure, type CoachPrivate, type PayPeriod } from '@/lib/api';
 import { addDays, formatCalendarDate, formatDateRange, formatMoney, moneyHint, parseMoney, text, todayIn } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { oneOf } from './choice';
-import { ActionButton, Badge, Button, Card, EmptyState, ErrorNote, Field, Form, Loading, Modal, Notice, Select, Table, Td, Textarea, Th } from '@/app/ui';
+import { ActionButton, Badge, Button, Card, EmptyState, ErrorNote, Field, Form, Loading, Modal, Notice, RowLink, Select, Table, Td, Textarea, Th } from '@/app/ui';
 
 export const BASIS = { class: 'per class', hour: 'per hour', head: 'per person who came' } as const;
 const ROLE = { lead: 'Leading', assistant: 'Assisting', appointment: 'Appointments' } as const;
@@ -211,9 +210,9 @@ export function PayPeriods() {
         <ul aria-label="Pay periods" className="divide-y divide-border text-sm">
           {periods.data.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-              <Link href={`/coaches/pay/${p.id}`} className="font-medium text-brand-ink underline">
+              <RowLink href={`/coaches/pay/${p.id}`} className="font-medium text-brand-ink underline">
                 {formatDateRange(p.startsOn, p.endsOn)}
-              </Link>
+              </RowLink>
               {p.closedAt ? <Badge tone="good">Closed</Badge> : <Badge tone="info">Open</Badge>}
             </li>
           ))}

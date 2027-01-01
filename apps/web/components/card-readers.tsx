@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { api, failure, type CardReaders, type Location } from '@/lib/api';
+import { api, failure, type CardReaders } from '@/lib/api';
 import { text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Card, ErrorNote, Field, Form, Modal, Notice, Select } from '@/app/ui';
 
@@ -78,7 +79,7 @@ export function CardReadersCard() {
 
 function ConnectForm({ available, onCancel, onDone }: { available: CardReaders['available']; onCancel: () => void; onDone: (readers: CardReaders) => void }) {
   const { org, orgId } = useStaff();
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path: { orgId } } }), [orgId]);
+  const locations = useLocations();
   const [known, setKnown] = useState('');
   return (
     <Form

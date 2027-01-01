@@ -126,9 +126,14 @@ export function EmptyState({ title, children, action }: { title: string; childre
   );
 }
 
-export function Loading({ label = 'Loading…' }: { label?: string }) {
+/**
+ * Where a page waits for its first read of the API, `askAhead` is the address of that read: the HTML then has the browser ask
+ * while it still loads the scripts, and the read takes over the answer.
+ */
+export function Loading({ label = 'Loading…', askAhead }: { label?: string; askAhead?: string }) {
   return (
     <div role="status" className="space-y-3 py-4">
+      {askAhead && <link rel="preload" as="fetch" href={askAhead} crossOrigin="use-credentials" />}
       <span className="sr-only">{label}</span>
       <div aria-hidden className="oj-skeleton h-4 w-2/5" />
       <div aria-hidden className="oj-skeleton h-4 w-4/5" />

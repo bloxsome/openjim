@@ -33,7 +33,7 @@ export default function PublicBookingPage() {
             <p className="text-sm text-muted">Check the link with your gym.</p>
           </div>
         ) : (
-          <Loading />
+          <Loading askAhead={`/v1/public/orgs/${slug}/appointment-types`} />
         )}
       </AuthFrame>
     );

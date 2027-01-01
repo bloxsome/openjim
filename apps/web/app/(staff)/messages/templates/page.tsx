@@ -1,11 +1,10 @@
 'use client';
 
-import Link from 'next/link';
 import { channelLabels, templateRef } from '@/components/messages';
 import { api, failure, type MessageTemplate } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Card, EmptyState, ErrorNote, LinkButton, Loading, Switch } from '../../../ui';
+import { Badge, Card, EmptyState, ErrorNote, LinkButton, Loading, RowLink, Switch } from '../../../ui';
 
 /** Built-in templates by the first part of their key; one this page does not know yet lands under "Other". */
 const GROUPS = [
@@ -120,7 +119,7 @@ export default function TemplatesPage() {
 }
 
 const TemplateLink = ({ template }: { template: MessageTemplate }) => (
-  <Link href={`/messages/templates/${encodeURIComponent(templateRef(template))}`} className="font-medium text-brand-ink underline">
+  <RowLink href={`/messages/templates/${encodeURIComponent(templateRef(template))}`} className="font-medium text-brand-ink underline">
     {template.name}
-  </Link>
+  </RowLink>
 );

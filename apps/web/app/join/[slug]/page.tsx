@@ -41,7 +41,7 @@ export default function JoinPage() {
   if (!org.data) {
     return (
       <AuthFrame title="Join your gym">
-        <Loading />
+        <Loading askAhead={`/v1/public/orgs/${slug}`} />
       </AuthFrame>
     );
   }

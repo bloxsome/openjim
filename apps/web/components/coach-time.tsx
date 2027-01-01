@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { api, errorMessage, failure, newRequestId, type Coach, type CoachHours, type Location, type TimeOff } from '@/lib/api';
 import { addDays, formatCalendarDate, formatDateRange, formatDayTime, formatLocalTime, text, todayIn, WEEKDAYS } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { ActionButton, Badge, Button, Card, Checkbox, EmptyState, ErrorNote, Field, Form, Loading, Modal, Notice, Select, Textarea, type Tone } from '@/app/ui';
 
@@ -13,11 +14,6 @@ const clock = (time: string) => (time === '24:00' ? 'midnight' : formatLocalTime
 const rangeText = (ranges: Range[]) => ranges.map((r) => `${clock(r.startTime)} to ${clock(r.endTime)}`).join(', ');
 /** A time field cannot show 24:00, so the end of the day is typed as 00:00. */
 const typedEnd = (time: string) => (time === '00:00' ? '24:00' : time);
-
-export function useLocations() {
-  const { orgId } = useStaff();
-  return useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path: { orgId } } }), [orgId]);
-}
 
 // Hours ----------------------------------------------------------------------------
 

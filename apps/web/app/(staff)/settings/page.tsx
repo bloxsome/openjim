@@ -15,6 +15,7 @@ import { ProviderForm } from '@/components/provider-form';
 import { TaxRatesCard } from '@/components/tax-rates';
 import { browserZone, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { Button, Card, ErrorNote, Field, Form, Loading, Modal, Notice, PageHeader } from '../../ui';
 import { RolesCard } from './roles';
@@ -151,7 +152,7 @@ function LocationsCard() {
   const { orgId, can, reloadMe } = useStaff();
   const manage = can('location.manage');
   const [editing, setEditing] = useState<Location>();
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path: { orgId } } }), [orgId]);
+  const locations = useLocations();
   const saved = () => {
     locations.reload();
     // The first location's zone is the gym's.

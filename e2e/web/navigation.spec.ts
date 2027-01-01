@@ -1,4 +1,5 @@
-import { expect, test } from '../support/test.ts';
+import { ok } from '../support/gym.ts';
+import { apiPath, expect, test } from '../support/test.ts';
 import { dialog, nav } from '../support/web.ts';
 
 const group = (page: Parameters<typeof nav>[0], name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('list', { name });
@@ -52,4 +53,23 @@ test('the areas are grouped, and search offers nobody more than their navigation
   await coach.keyboard.type('billing');
   await expect(dialog(coach)).toContainText('Nothing matches “billing”');
   await expect(dialog(coach).getByRole('option')).toHaveCount(0);
+});
+
+test('a page opens with the locations an earlier one read, and follows when they have changed', async ({ owner, gym }) => {
+  await gym.addLocation('Downtown');
+  const { id: locationId } = await gym.addLocation('Harbor');
+  await owner.goto('/schedule');
+  await expect(owner.getByLabel('Location').getByRole('option')).toHaveText(['All locations', 'Downtown', 'Harbor']);
+
+  await ok(gym.owner.api.PATCH('/v1/orgs/{orgId}/locations/{locationId}', { params: { path: { orgId: gym.id, locationId } }, body: { name: 'Harbor East' } }));
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await owner.route(apiPath('/orgs/*/locations'), async (route) => {
+    await answered;
+    await route.continue();
+  });
+  await nav(owner, 'Front desk').click();
+  await expect(owner.getByLabel('Location').getByRole('option')).toHaveText(['Downtown', 'Harbor']);
+  answer();
+  await expect(owner.getByLabel('Location').getByRole('option')).toHaveText(['Downtown', 'Harbor East']);
 });

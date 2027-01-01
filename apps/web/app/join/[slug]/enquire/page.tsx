@@ -42,8 +42,9 @@ export default function EnquirePage() {
         <p className="text-sm text-muted">Please contact the gym directly.</p>
       </div>
     );
-  } else if (!data) body = <Loading />;
-  else if (sent) {
+  } else if (!data) {
+    body = <Loading askAhead={`/v1/public/orgs/${slug}/enquiry-form`} />;
+  } else if (sent) {
     body = (
       <div role="status">
         <Notice tone="success">

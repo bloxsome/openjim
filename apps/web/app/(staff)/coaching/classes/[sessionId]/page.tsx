@@ -6,12 +6,12 @@ import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { CheckInButton } from '@/components/checkin';
 import { AskForCoverDialog, coachNames } from '@/components/coaches';
-import { useLocations } from '@/components/coach-time';
 import { api, failure, type MyCoachingClassDetail } from '@/lib/api';
 import { dayKey, formatCalendarDate, formatDayTime, formatTimeRange, fullName } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Capacity, Card, EmptyState, ErrorNote, LinkButton, LoadError, Loading, Notice, PageHeader } from '../../../../ui';
+import { ActionButton, Badge, Button, Capacity, Card, EmptyState, ErrorNote, LinkButton, LoadError, Loading, Notice, PageHeader, RowLink } from '../../../../ui';
 
 const count = (n: number, one: string, many: string) => (n === 0 ? undefined : n === 1 ? `1 ${one}` : `${n} ${many}`);
 
@@ -141,9 +141,9 @@ function Roster({ session: c, onChanged }: { session: MyCoachingClassDetail; onC
             <div className="min-w-0">
               <p className="font-medium break-words">
                 {can('people.read') ? (
-                  <Link href={`/people/${r.personId}`} className="underline decoration-border-strong hover:decoration-current">
+                  <RowLink href={`/people/${r.personId}`} className="underline decoration-border-strong hover:decoration-current">
                     {fullName(r.person)}
-                  </Link>
+                  </RowLink>
                 ) : (
                   fullName(r.person)
                 )}{' '}
