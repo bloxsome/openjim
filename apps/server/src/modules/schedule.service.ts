@@ -222,25 +222,31 @@ export function occurrences(series: Recurrence, from: string, to: string, timezo
 }
 
 /**
- * Create the sessions of one series that are due as of `now`: every matching
- * local date from the day after `generated_through` up to the horizon or the
- * series' end. Safe to repeat; (series_id, starts_at) is unique and conflicts
- * are skipped. The caller must hold a lock on the series row.
+ * What is due of one series as of `now`: every matching local date from the day after
+ * `generated_through` up to the horizon or the series' end. Undefined when that leaves no day.
  *
  * Dates before today are never generated: a series may be created with a start
  * date far in the past, and nobody can book a class that is over.
  */
-export async function generateSessions(tx: Tx, series: SeriesRow, timezone: string, now: Date): Promise<number> {
-  if (!series.active) return 0;
+export function dueOf(series: SeriesRow, timezone: string, now: Date) {
+  if (!series.active) return undefined;
   const today = localDate(now, timezone);
   const horizon = addDays(today, GENERATION_HORIZON_DAYS);
   // ISO dates compare correctly as strings.
   let from = series.startsOn > today ? series.startsOn : today;
   if (series.generatedThrough && addDays(series.generatedThrough, 1) > from) from = addDays(series.generatedThrough, 1);
   const to = series.endsOn && series.endsOn < horizon ? series.endsOn : horizon;
-  if (from > to) return 0;
+  return from > to ? undefined : { through: to, times: occurrences(series, from, to, timezone) };
+}
 
-  const rows: Array<typeof classSessions.$inferInsert> = occurrences(series, from, to, timezone).map(({ startsAt, endsAt }) => ({
+/**
+ * Create the sessions of one series that are due as of `now`. Safe to repeat; (series_id, starts_at) is unique
+ * and conflicts are skipped. The caller must hold a lock on the series row.
+ */
+export async function generateSessions(tx: Tx, series: SeriesRow, timezone: string, now: Date): Promise<number> {
+  const due = dueOf(series, timezone, now);
+  if (!due) return 0;
+  const rows: Array<typeof classSessions.$inferInsert> = due.times.map(({ startsAt, endsAt }) => ({
     orgId: series.orgId,
     locationId: series.locationId,
     seriesId: series.id,
@@ -268,7 +274,7 @@ export async function generateSessions(tx: Tx, series: SeriesRow, timezone: stri
     await addSessionAssistants(tx, series.orgId, inserted.map((s) => s.id), await seriesAssistants(tx, series.id));
     created = inserted.length;
   }
-  await tx.update(classSeries).set({ generatedThrough: to }).where(eq(classSeries.id, series.id));
+  await tx.update(classSeries).set({ generatedThrough: due.through }).where(eq(classSeries.id, series.id));
   return created;
 }
 

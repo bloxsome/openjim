@@ -3,7 +3,7 @@ import { FAKE_METHODS } from '@openjim/provider-kit';
 import { describe, expect, it } from 'vitest';
 import { addDays, localDate, localTime, zonedTimeToUtc } from '../../lib/time.js';
 import { backUp } from '../../test/backup.js';
-import { addMemberWithAccount, addStaff, harnessForFile, type Actor } from '../../test/harness.js';
+import { addMemberWithAccount, addStaff, harnessForFile, transactionsAt, type Actor } from '../../test/harness.js';
 import { appointmentWorld } from '../../test/appointments.js';
 
 const h = harnessForFile();
@@ -318,6 +318,56 @@ describe('paying with a plan', () => {
     expect(await told()).toHaveLength(0);
     for (let i = 0; i < 2; i++) await h.runJob('appointments.pay', later(33));
     expect(await told()).toEqual([expect.stringContaining('Not covered yet: Personal training')]);
+  });
+
+  it('is looked for again only once it may cover a date, and the client is told once for each time', async () => {
+    const g = await w.gym({ priceAmount: null });
+    const { orgId } = g.owner;
+    const person = await g.member();
+    const s = series(g, person.personId, plan);
+    const accepting = async (dates: When[]) => (await s.see({ dates })).map((f: any) => ({ date: f.date, time: f.time, accept: f.problems.map((p: any) => p.message) }));
+    const made = await s.made(await accepting(weekly(10, 2)));
+    const told = async () => (await rows("select 1 from messages where org_id = $1 and template_key = 'appointment.uncovered'", [orgId])).length;
+    const run = (days: number) => transactionsAt(h, orgId, () => h.runJob('appointments.pay', later(days)));
+    expect(await run(2)).toBe(0);
+    await Promise.all([run(4), run(4)]);
+    expect(await told()).toBe(1);
+    expect(await run(4)).toBe(0);
+
+    // At another time it is news again.
+    await w.ok(g.owner, 'POST', `/appointment-bookings/${made.appointments[0].id}/reschedule`, { coachUserId: g.coach.userId, locationId: g.locationId, startsAt: w.at(10, '14:00') });
+    expect(await run(4)).toBe(1);
+    expect(await told()).toBe(2);
+    // One that is over and was never paid for does not come up for good, and a pack bought since still pays for it.
+    expect(await run(30)).toBe(0);
+    const pack = await g.sell(person.personId, 2);
+    expect(await run(4)).toBe(2);
+    expect(await w.credits(pack)).toBe(0);
+    expect(await told()).toBe(2);
+  });
+
+  it('is not asked about while it is to renew before the date, and is once it no longer does or the days on hold reach that far', async () => {
+    const g = await w.gym({ priceAmount: null });
+    const { orgId } = g.owner;
+    const told = async () => (await rows("select 1 from messages where org_id = $1 and template_key = 'appointment.uncovered'", [orgId])).length;
+    const run = (days: number) => transactionsAt(h, orgId, () => h.runJob('appointments.pay', later(days)));
+    const person = await g.member();
+    const sub = await g.sell(person.personId, null);
+    await series(g, person.personId, plan).made(weekly(34, 1));
+    expect(await run(28)).toBe(0);
+    await w.ok(g.owner, 'POST', `/subscriptions/${sub}/holds`, { requestId: randomUUID(), startsOn: day(10), endsOn: day(20), reason: 'travel', bookings: 'keep' });
+    expect(await run(20)).toBe(0);
+    expect(await run(28)).toBe(1);
+    expect((await paymentsNow(person.personId))[0]![0]).toBeNull();
+    expect(await told()).toBe(0);
+
+    const other = await g.member();
+    const ending = await g.sell(other.personId, null);
+    await series(g, other.personId, plan).made(weekly(34, 1, '12:00'));
+    expect(await run(28)).toBe(0);
+    await w.ok(g.owner, 'POST', `/subscriptions/${ending}/cancel`, { when: 'period_end' });
+    expect(await run(28)).toBe(1);
+    expect(await told()).toBe(1);
   });
 
   it('when none does, leaves the price owed by whoever came or canceled too late, and nothing by who canceled in time', async () => {
