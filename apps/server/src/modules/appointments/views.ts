@@ -108,6 +108,13 @@ export async function getAppointment(tx: Tx, appointmentId: string, now: Date) {
   return view;
 }
 
+/** Whose appointment it is, to decide who may change it. */
+export async function coachOf(tx: Tx, appointmentId: string): Promise<string> {
+  const [row] = await tx.select({ coachUserId: appointments.coachUserId }).from(appointments).where(eq(appointments.id, appointmentId));
+  if (!row) throw notFound('Appointment not found');
+  return row.coachUserId;
+}
+
 /** The appointment a booking is in, for the answer to a change of that booking. */
 export async function appointmentOf(tx: Tx, bookingId: string): Promise<{ id: string; coachUserId: string }> {
   const [row] = await tx
