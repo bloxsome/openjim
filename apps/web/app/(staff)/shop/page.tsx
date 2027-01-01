@@ -8,7 +8,7 @@ import { formatMoney, formatTime, todayIn } from '@/lib/format';
 import { useLoad, useNewest } from '@/lib/hooks';
 import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { Button, Card, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, PageHeader, RowLink, Table, Td, Th } from '../../ui';
+import { Button, Card, EmptyState, Field, LinkButton, LoadError, LoadState, Loading, PageHeader, RowLink, Table, Td, Th } from '../../ui';
 
 export default function SalesPage() {
   const locations = useLocations();
@@ -106,8 +106,7 @@ function Sales({ location, date }: { location: Location; date: string }) {
   );
   return (
     <Card title="Sales">
-      <ErrorNote>{sales.error}</ErrorNote>
-      {!sales.data && !sales.error && <Loading />}
+      <LoadState of={sales} />
       {sales.data?.length === 0 && <p className="text-sm text-muted">Nothing was sold here on this day.</p>}
       {sales.rows.length > 0 && (
         <Table

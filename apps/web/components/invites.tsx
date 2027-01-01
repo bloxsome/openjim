@@ -5,7 +5,7 @@ import { api, failure, type PersonInvite, type Role, type StaffInvite, type Staf
 import { formatDate, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, CopyLine, Field, Form, LoadError, Loading, Modal, Notice, Select } from '@/app/ui';
+import { ActionButton, Badge, Button, CopyLine, Field, Form, LoadState, Modal, Notice, Select } from '@/app/ui';
 
 /** Whether an invite was emailed, and its link to pass on by hand. The link cannot be shown again later. */
 export function InviteLink({ emailed, url, email, name }: { emailed: PersonInvite['emailed']; url: string; email: string; name: string }) {
@@ -72,8 +72,7 @@ export function StaffInvites({ roles }: { roles: Role[] }) {
         </Form>
       </div>
 
-      <LoadError error={invites.error} onRetry={invites.reload} />
-      {!invites.data && !invites.error && <Loading />}
+      <LoadState of={invites} retry />
       {invites.data && invites.data.length > 0 && (
         <div>
           <h3 className="text-sm font-semibold">Not accepted yet</h3>

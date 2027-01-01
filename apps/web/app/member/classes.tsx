@@ -10,7 +10,7 @@ import { api, failure, type ClassCoach, type MyCheckinSettings, type MyClassSess
 import { addDays, dayKey, formatDayTime, formatTime, todayIn, zoneNote } from '@/lib/format';
 import { useLoad, useNow, type Loaded } from '@/lib/hooks';
 import { useMembership } from '@/lib/session';
-import { ActionButton, Badge, Capacity, Card, ErrorNote, Loading, Modal } from '../ui';
+import { ActionButton, Badge, Capacity, Card, LoadState, Modal } from '../ui';
 
 const DAYS = 14;
 
@@ -22,8 +22,7 @@ export function UpcomingClasses({ reservations, coaches, onChanged }: { reservat
   const now = useNow();
   return (
     <Card title={child ? `${child.firstName}’s upcoming classes` : 'Upcoming classes'}>
-      <ErrorNote>{reservations.error}</ErrorNote>
-      {!reservations.data && !reservations.error && <Loading />}
+      <LoadState of={reservations} />
       {reservations.data?.length === 0 && (
         <p className="text-sm text-muted">{child ? `${child.firstName} is not booked into a class yet.` : 'You have not booked a class yet.'} Pick a day and a class to book.</p>
       )}
@@ -118,8 +117,7 @@ export function BookByDay({
 
   return (
     <Card title={child ? `Book a class for ${child.firstName}` : 'Book a class'} actions={actions}>
-      <ErrorNote>{sessions.error}</ErrorNote>
-      {!sessions.data && !sessions.error && <Loading />}
+      <LoadState of={sessions} />
       {sessions.data && byDay.size === 0 && <p className="text-sm text-muted">No classes are scheduled in the next two weeks.</p>}
       {byDay.size > 0 && (
         <>

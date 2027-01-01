@@ -7,7 +7,7 @@ import { api, type Broadcast } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { useNewest, usePoll } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Button, Card, EmptyState, LinkButton, LoadError, Loading, RowLink, Table, Td, Th } from '../../../ui';
+import { Button, Card, EmptyState, LinkButton, LoadState, RowLink, Table, Td, Th } from '../../../ui';
 
 export default function BroadcastsPage() {
   const { orgId, can, timezone } = useStaff();
@@ -25,8 +25,7 @@ export default function BroadcastsPage() {
 
   return (
     <Card title="Broadcasts" actions={list.rows.length > 0 && create}>
-      <LoadError error={list.error} onRetry={list.reload} />
-      {!list.data && !list.error && <Loading />}
+      <LoadState of={list} retry />
       {list.data?.length === 0 && (
         <EmptyState title="No broadcasts yet" action={create}>
           A broadcast is one email or text to many people at once. It goes only to people who agreed to get news and offers.

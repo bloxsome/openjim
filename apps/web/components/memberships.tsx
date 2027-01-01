@@ -6,7 +6,7 @@ import { api, failure, type BillingSettings, type FirstCharge, type Hold, type P
 import { formatDate, formatMoney, todayIn, wholeNumber } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Card, ErrorNote, Field, Form, Loading, LoadError, Select } from '@/app/ui';
+import { Card, ErrorNote, Field, Form, LoadState, Select } from '@/app/ui';
 import { isOneOf } from './options';
 
 export const plusDays = (day: string, n: number): string => new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
@@ -79,8 +79,7 @@ export function BillingSettingsCard() {
   if (!manage) return null;
   return (
     <Card title="Memberships">
-      <LoadError error={settings.error} onRetry={settings.reload} />
-      {!settings.data && !settings.error && <Loading />}
+      <LoadState of={settings} retry />
       {settings.data && <BillingSettingsForm settings={settings.data} onSaved={settings.set} />}
     </Card>
   );

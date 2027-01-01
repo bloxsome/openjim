@@ -7,7 +7,7 @@ import { fullName, text } from '@/lib/format';
 import { useDebounced, useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { PersonFields, statusLabels, statusTones } from '@/components/people';
-import { Avatar, Badge, Button, Card, EmptyState, ErrorNote, Field, Form, Loading, Modal, PageHeader, RowLink, Segmented, Table, Td, Th } from '../../ui';
+import { Avatar, Badge, Button, Card, EmptyState, Field, Form, LoadState, Modal, PageHeader, RowLink, Segmented, Table, Td, Th } from '../../ui';
 import { isKeyOf } from '../choice';
 import { Pager } from '../pager';
 
@@ -83,8 +83,7 @@ export default function PeoplePage() {
             }}
           />
         </div>
-        <ErrorNote>{people.error}</ErrorNote>
-        {!people.data && !people.error && <Loading />}
+        <LoadState of={people} />
         {people.data && rows.length === 0 && offset === 0 && (
           <EmptyState
             title={filtered ? 'Nobody matches' : 'No people yet'}

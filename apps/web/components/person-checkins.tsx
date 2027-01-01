@@ -6,7 +6,7 @@ import { formatDateTime, fullName } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { Badge, Card, EmptyState, ErrorNote, Loading, RowLink, Table, Td, Th } from '@/app/ui';
+import { Badge, Card, EmptyState, LoadState, RowLink, Table, Td, Th } from '@/app/ui';
 import { CheckInButton, problemWords } from './checkin';
 import { CredentialsCard } from './credentials';
 import { LocationSelect } from './schedule';
@@ -42,8 +42,7 @@ export function CheckinsTab({ person }: { person: Person }) {
       )}
       {can('attendance.manage') && <CredentialsCard person={person} />}
       <Card title="Check-in history">
-        <ErrorNote>{checkins.error}</ErrorNote>
-        {!checkins.data && !checkins.error && <Loading />}
+        <LoadState of={checkins} />
         {checkins.data?.length === 0 && (
           <EmptyState title="No check-ins yet">Check-ins appear here when {person.firstName} is checked in to a class or an open-gym visit.</EmptyState>
         )}

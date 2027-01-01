@@ -6,7 +6,7 @@ import { addDays, formatCalendarDate, formatDateRange, formatDayTime, formatLoca
 import { useLoad } from '@/lib/hooks';
 import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, Checkbox, EmptyState, ErrorNote, Field, Form, Loading, Modal, Notice, Select, Textarea, type Tone } from '@/app/ui';
+import { ActionButton, Badge, Button, Card, Checkbox, EmptyState, ErrorNote, Field, Form, LoadState, Loading, Modal, Notice, Select, Textarea, type Tone } from '@/app/ui';
 
 type Range = { startTime: string; endTime: string };
 
@@ -251,8 +251,7 @@ export function TimeOffCard({ coaches }: { coaches?: Coach[] }) {
         </Button>
       }
     >
-      <ErrorNote>{list.error}</ErrorNote>
-      {!list.data && !list.error && <Loading />}
+      <LoadState of={list} />
       {list.data?.length === 0 && (
         <EmptyState title="No time off">{manage ? 'Requests from coaches appear here for you to answer.' : 'Ask for days off here. A manager answers, and you get an email.'}</EmptyState>
       )}

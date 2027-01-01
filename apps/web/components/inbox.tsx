@@ -17,7 +17,7 @@ import {
 import { formatDateTime, fullName, text } from '@/lib/format';
 import { useDebounced, useLoad, useNewest, usePoll, useRequestId, useUnsavedWarning } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Checkbox, EmptyState, ErrorNote, Field, Form, LoadError, Loading, Modal, Notice, RowLink, Select, Switch, Textarea } from '@/app/ui';
+import { ActionButton, Badge, Button, Checkbox, EmptyState, ErrorNote, Field, Form, LoadError, LoadState, Loading, Modal, Notice, RowLink, Select, Switch, Textarea } from '@/app/ui';
 import { AlreadyArrived, Bubble, inboxChannels } from './conversation';
 import { MessageStatus } from './messages';
 import { announce, useAnnounced, useInbox } from './inbox-count';
@@ -76,8 +76,7 @@ export function ConversationList() {
         </div>
         <Checkbox label="Unread only" checked={unread} onChange={(event) => setUnread(event.target.checked)} />
       </div>
-      <LoadError error={list.error} onRetry={list.reload} />
-      {!list.data && !list.error && <Loading />}
+      <LoadState of={list} retry />
       {list.data?.length === 0 && (
         <EmptyState title={filtered ? 'No conversations match' : 'Nothing to answer'}>
           {filtered ? 'Change the filters or the search.' : 'Texts, answers to your emails and messages from members appear here.'}

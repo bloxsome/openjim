@@ -5,7 +5,7 @@ import { api, failure, type AppointmentType, type Coach, type Location, type Tax
 import { formatMoney, minorToInput, moneyHint, parseMoney, taxLabel, text, wholeNumber } from '@/lib/format';
 import { useLoad, type Loaded } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, Checkbox, CopyLine, EmptyState, ErrorNote, Field, Form, Loading, Modal, Select, Textarea } from '@/app/ui';
+import { ActionButton, Badge, Button, Card, Checkbox, CopyLine, EmptyState, ErrorNote, Field, Form, LoadState, Loading, Modal, Select, Textarea } from '@/app/ui';
 import { oneOf } from './choice';
 
 const price = (type: AppointmentType) =>
@@ -26,8 +26,7 @@ export function AppointmentTypesCard({ types, coaches, locations }: { types: Loa
   return (
     <div className="space-y-6">
       <Card title="Appointment types" actions={manage && <Button small onClick={() => setDialog('new')}>New type</Button>}>
-        <ErrorNote>{types.error}</ErrorNote>
-        {!types.data && !types.error && <Loading />}
+        <LoadState of={types} />
         {types.data?.length === 0 && (
           <EmptyState title="No appointment types yet">A type says how long a session is, what it costs and who gives it, such as “Personal training, 60 minutes”.</EmptyState>
         )}

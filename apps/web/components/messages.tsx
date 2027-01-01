@@ -5,7 +5,7 @@ import { api, failure, type Message, type MessageDetail, type MessagePreview, ty
 import { formatDateTime } from '@/lib/format';
 import { useDebounced, useLoad, useNewest, usePoll } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Details, EmptyState, ErrorNote, LoadError, Loading, Modal, Notice, RowLink, Select, Table, Td, Th, type Tone } from '@/app/ui';
+import { ActionButton, Badge, Button, Details, EmptyState, ErrorNote, LoadError, LoadState, Loading, Modal, Notice, RowLink, Select, Table, Td, Th, type Tone } from '@/app/ui';
 import { isKeyOf } from './options';
 
 export type AnyChannel = Message['channel'];
@@ -366,8 +366,7 @@ function MessageDialog({ message, onClose, onChanged }: { message: Message; onCl
             ['Kind', `${message.category === 'marketing' ? 'Marketing' : 'Service'} ${nouns[message.channel]}`],
           ]}
         />
-        <ErrorNote>{detail.error}</ErrorNote>
-        {!detail.data && !detail.error && <Loading />}
+        <LoadState of={detail} />
         {detail.data &&
           (detail.data.bodyText === null ? (
             <Notice>This message contained a personal sign-in link, so its text is not shown.</Notice>

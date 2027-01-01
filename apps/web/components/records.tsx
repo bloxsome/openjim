@@ -15,7 +15,7 @@ import {
 } from '@/lib/api';
 import { formatCalendarDate, text } from '@/lib/format';
 import { useLoad, useNewest } from '@/lib/hooks';
-import { ActionButton, Badge, Button, Card, EmptyState, Field, Form, LoadError, Loading, Modal, Select, Table, Td, Th } from '@/app/ui';
+import { ActionButton, Badge, Button, Card, EmptyState, Field, Form, LoadError, LoadState, Loading, Modal, Select, Table, Td, Th } from '@/app/ui';
 import { isOneOf } from './options';
 import { ProgressChart } from './progress-chart';
 import { RecordNotice } from './training';
@@ -282,8 +282,7 @@ function ResultLog({ of, source }: { of: string; source: RecordsSource }) {
   );
   return (
     <Card title="All results">
-      <LoadError error={log.error} onRetry={log.reload} />
-      {!log.data && !log.error && <Loading />}
+      <LoadState of={log} retry />
       {log.data?.length === 0 && <EmptyState title="No results yet" />}
       {log.rows.length > 0 && (
         <Table

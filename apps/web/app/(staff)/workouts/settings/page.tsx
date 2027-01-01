@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useTrainingSettings } from '@/components/training-lists';
 import { api, failure, newRequestId, type TrainingSettings } from '@/lib/api';
 import { useStaff } from '@/lib/session';
-import { Button, Card, Checkbox, Field, Form, LoadError, Loading, Notice, PageHeader, Select } from '../../../ui';
+import { Button, Card, Checkbox, Field, Form, LoadState, Notice, PageHeader, Select } from '../../../ui';
 
 export default function TrainingSettingsPage() {
   const { can } = useStaff();
@@ -13,8 +13,7 @@ export default function TrainingSettingsPage() {
   return (
     <>
       <PageHeader title="Workout settings" />
-      <LoadError error={settings.error} onRetry={settings.reload} />
-      {!settings.data && !settings.error && <Loading />}
+      <LoadState of={settings} retry />
       {settings.data && (
         <fieldset disabled={!can('workout.manage')} className="min-w-0">
           <SettingsForm settings={settings.data} onSaved={settings.set} canSave={can('workout.manage')} />
