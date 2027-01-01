@@ -1,4 +1,5 @@
 import {
+  headerOf,
   isE164,
   smsKeyword,
   WebhookVerificationError,
@@ -219,9 +220,8 @@ export class TwilioSmsProvider implements SmsProvider {
     // An empty token would make the signature something anyone can compute.
     if (!accountSid || !authToken) throw new WebhookVerificationError(NOT_CONNECTED_MESSAGE);
 
-    const headerName = Object.keys(request.headers).find((name) => name.toLowerCase() === 'x-twilio-signature');
-    const signature = headerName ? request.headers[headerName] : undefined;
-    if (typeof signature !== 'string' || !signature) throw new WebhookVerificationError('Missing X-Twilio-Signature header');
+    const signature = headerOf(request.headers, 'x-twilio-signature');
+    if (!signature) throw new WebhookVerificationError('Missing X-Twilio-Signature header');
 
     const params = new URLSearchParams(request.rawBody.toString('utf8'));
     if (!isValidSignature(authToken, signature, request.url, params)) throw new WebhookVerificationError();

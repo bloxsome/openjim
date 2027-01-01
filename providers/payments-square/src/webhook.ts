@@ -1,5 +1,5 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
-import { WebhookVerificationError, type PaymentEvent, type RawWebhookRequest } from '@openjim/provider-kit';
+import { createHmac } from 'node:crypto';
+import { headerOf, sameSignature, WebhookVerificationError, type PaymentEvent, type RawWebhookRequest } from '@openjim/provider-kit';
 import type { SquareCard, SquareMoney, SquarePayment, SquareRefund } from './client.js';
 import { mapDecline } from './declines.js';
 import { toMethod, toMoney } from './mapping.js';
@@ -11,11 +11,9 @@ export const signatureOf = (url: string, body: Buffer | string, key: string): st
 
 export function verifySignature(request: RawWebhookRequest, key: string): void {
   if (!request.url) throw new WebhookVerificationError('Square signs the webhook address, and it is not known');
-  const name = Object.keys(request.headers).find((header) => header.toLowerCase() === SIGNATURE_HEADER);
-  const given = name ? request.headers[name] : undefined;
-  if (typeof given !== 'string') throw new WebhookVerificationError(`Missing ${SIGNATURE_HEADER} header`);
-  const [a, b] = [Buffer.from(given), Buffer.from(signatureOf(request.url, request.rawBody, key))];
-  if (a.length !== b.length || !timingSafeEqual(a, b)) throw new WebhookVerificationError();
+  const given = headerOf(request.headers, SIGNATURE_HEADER);
+  if (!given) throw new WebhookVerificationError(`Missing ${SIGNATURE_HEADER} header`);
+  if (!sameSignature(given, signatureOf(request.url, request.rawBody, key))) throw new WebhookVerificationError();
 }
 
 interface SquareDispute {

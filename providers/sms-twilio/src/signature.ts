@@ -1,5 +1,6 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { parse, stringify } from 'node:querystring';
+import { sameSignature } from '@openjim/provider-kit';
 
 /** Splits an address without normalizing it: `new URL()` would re-encode characters Twilio signed as they were. */
 const URL_PARTS = /^([a-z][a-z0-9+.-]*:\/\/)([^/?#]*@)?(\[[^\]]*\]|[^:/?#]*)(:\d*)?(.*)$/is;
@@ -38,9 +39,5 @@ export function twilioSignature(authToken: string, url: string, params: URLSearc
 }
 
 export function isValidSignature(authToken: string, signature: string, url: string, params: URLSearchParams): boolean {
-  const given = Buffer.from(signature);
-  return candidateUrls(url).some((candidate) => {
-    const expected = Buffer.from(twilioSignature(authToken, candidate, params));
-    return given.length === expected.length && timingSafeEqual(given, expected);
-  });
+  return candidateUrls(url).some((candidate) => sameSignature(signature, twilioSignature(authToken, candidate, params)));
 }

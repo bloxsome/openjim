@@ -1,6 +1,7 @@
 import Stripe from 'stripe';
 import {
   assertMoney,
+  headerOf,
   ReaderUnavailableError,
   ProviderAccessError,
   UnsupportedCapabilityError,
@@ -507,9 +508,8 @@ export class StripePaymentProvider implements PaymentProvider {
     const secret = credentials?.webhookSecret?.trim();
     if (!secret) throw new WebhookVerificationError('This organization has no Stripe webhook signing secret');
 
-    const headerName = Object.keys(request.headers).find((name) => name.toLowerCase() === 'stripe-signature');
-    const signature = headerName ? request.headers[headerName] : undefined;
-    if (typeof signature !== 'string' || !signature) throw new WebhookVerificationError('Missing Stripe-Signature header');
+    const signature = headerOf(request.headers, 'stripe-signature');
+    if (!signature) throw new WebhookVerificationError('Missing Stripe-Signature header');
 
     let event: Stripe.Event;
     try {
