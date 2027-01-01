@@ -41,8 +41,8 @@ jobs:
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm lint
-      # Runs every test, as `pnpm test` does.
-      - run: pnpm coverage
+      # Runs every test, as `pnpm test` does. Vitest would leave one of the machine's four processors to others.
+      - run: pnpm coverage --maxWorkers=4
       - name: Generated API client is up to date
         run: pnpm openapi && git diff --exit-code packages/api-client
 
