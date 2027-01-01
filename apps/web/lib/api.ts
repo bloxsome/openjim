@@ -1,7 +1,25 @@
 import { createApiClient, type paths } from '@openjim/api-client';
 
+const asking = new Map<string, Promise<Response>>();
+
+/**
+ * Parts of a page that ask the same thing at the same moment share one request: the cards of Settings each read the staff or
+ * the roles for themselves. Only within the moment, so that whoever asks after a change never gets an answer from before it.
+ */
+const fetchShared: typeof fetch = (input, init) => {
+  if (!(input instanceof Request) || input.method !== 'GET') return fetch(input, init).finally(() => asking.clear());
+  const question = `${input.url} ${input.headers.get('x-person-id')}`;
+  let answer = asking.get(question);
+  if (!answer) {
+    answer = fetch(input, init);
+    asking.set(question, answer);
+    setTimeout(() => asking.delete(question));
+  }
+  return answer.then((response) => response.clone());
+};
+
 /** Same-origin client: requests go to /v1 on this app and are proxied to the API (see next.config.ts). */
-export const api = createApiClient({ actingFor: (orgId) => (acting?.orgId === orgId ? acting.personId : undefined) });
+export const api = createApiClient({ fetch: fetchShared, actingFor: (orgId) => (acting?.orgId === orgId ? acting.personId : undefined) });
 
 /** The child whom the member pages are about, when a guardian has switched to one. */
 let acting: { orgId: string; personId: string } | undefined;
