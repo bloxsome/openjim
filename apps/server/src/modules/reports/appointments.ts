@@ -13,7 +13,11 @@ interface BookedPlaces {
   unmarked: number;
 }
 
-/** Places in appointments that are over. One whose first payment has no outcome yet was never booked as far as anyone knows. */
+/**
+ * Places in appointments that are over. One whose first payment has no outcome yet was never booked as far as anyone
+ * knows. The names are left joins although none is ever missing: with inner ones the database may put the types together
+ * with all bookings there are before it looks for their appointments.
+ */
 const places = (ctx: ReportContext): Promise<BookedPlaces[]> =>
   ctx.once('places', () =>
     query<BookedPlaces>(
@@ -21,8 +25,9 @@ const places = (ctx: ReportContext): Promise<BookedPlaces[]> =>
       sql`select to_char(a.starts_at at time zone l.timezone, 'YYYY-MM-DD') as day, t.id as "typeId", t.name as type, a.coach_user_id as "coachId", k.name as coach,
           (count(*) filter (where b.status = 'completed'))::int as completed, (count(*) filter (where b.status = 'canceled'))::int as late,
           (count(*) filter (where b.status = 'no_show'))::int as missed, (count(*) filter (where b.status = 'booked'))::int as unmarked
-        from appointments a join appointment_bookings b on b.appointment_id = a.id join locations l on l.id = a.location_id join appointment_types t on t.id = a.type_id
-        join coach_profiles k on k.org_id = a.org_id and k.user_id = a.coach_user_id
+        from appointments a join appointment_bookings b on b.appointment_id = a.id
+        left join locations l on l.id = a.location_id left join appointment_types t on t.id = a.type_id
+        left join coach_profiles k on k.org_id = a.org_id and k.user_id = a.coach_user_id
         where ${atLocations(ctx, sql`a.starts_at`, sql`a.location_id`)} and a.ends_at <= ${ctx.now.toISOString()}::timestamptz
           and not b.awaiting_payment and (b.status <> 'canceled' or b.late)
         group by 1, 2, 3, 4, 5`,
