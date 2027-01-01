@@ -1,18 +1,19 @@
 import { workBetween, type Work } from '../coaching/pay.js';
 import { column, currenciesOf, CURRENCY, metric, overTime, sum, type Figure, type ReportContext, type ReportDefinition } from './report.js';
 
-const work = (ctx: ReportContext): Promise<Work[]> => ctx.once('work', () => workBetween(ctx.tx, ctx.orgId, { startsOn: ctx.range.from, endsOn: ctx.range.to }, ctx.now));
+const work = ({ tx, orgId, range, buckets, now, once }: ReportContext): Promise<Work[]> =>
+  once('work', () => workBetween(tx, orgId, { startsOn: range.from, endsOn: range.to }, buckets.map((b) => b.from), now));
 
 function totals(rows: Work[]) {
-  const coached = rows.filter((w) => w.role !== 'correction');
-  const appointments = coached.filter((w) => w.role === 'appointment').length;
+  const appointments = rows.filter((w) => w.role === 'appointment');
+  const classes = rows.filter((w) => w.role === 'lead' || w.role === 'assistant');
   return {
     coach_hours: sum(rows, (w) => w.minutes) / 60,
-    coached_classes: coached.length - appointments,
-    coached_appointments: appointments,
-    coached_people: sum(coached, (w) => w.attended),
-    coach_pay: sum(rows, (w) => w.amount ?? 0),
-    coached_unrated: coached.filter((w) => w.amount === null).length,
+    coached_classes: sum(classes, (w) => w.lines),
+    coached_appointments: sum(appointments, (w) => w.lines),
+    coached_people: sum(rows, (w) => w.attended),
+    coach_pay: sum(rows, (w) => w.amount),
+    coached_unrated: sum(rows, (w) => w.unrated),
   };
 }
 

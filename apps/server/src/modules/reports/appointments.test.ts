@@ -118,4 +118,11 @@ describe('the coaches report', () => {
     const { totals } = (await g.call(g.owner, 'GET', `${g.at}/pay-periods/${period}`)).body;
     expect(Object.fromEntries(totals.map((t: { coachName: string; amount: number }) => [t.coachName, t.amount]))).toEqual(await pay('2024-03-01', '2024-03-15'));
   });
+
+  it('keeps days of pay periods in different currencies apart within one month', async () => {
+    await g.insert('pay_periods', { starts_on: '2024-03-16', ends_on: '2024-03-25', currency: 'EUR' });
+    const march = await g.report('coaches', { ...MARCH, bucket: 'month' });
+    expect(table(march, 'over_time', ['date', 'currency', 'coached_classes', 'coach_pay'])).toEqual([['2024-03-01', 'EUR', 1, 4000], ['2024-03-01', 'USD', 2, 7000 + 5500]]);
+    expect(table(march, 'coaches', ['coach', 'currency', 'coach_pay'])).toEqual([['Ann', 'EUR', 4000], ['Ann', 'USD', 7000], ['Ben', 'USD', 5500]]);
+  });
 });

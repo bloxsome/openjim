@@ -1,5 +1,5 @@
 import { minorToDecimal, type api } from '@openjim/contracts';
-import { and, asc, desc, eq, gte, inArray, isNotNull, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, lte, sql, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Tx } from '../../db/client.js';
 import { coachNotes, coachPayRates, coachProfiles, orgs, payCorrections, payLines, payPeriods } from '../../db/schema.js';
@@ -109,31 +109,42 @@ const COACHED = sql`(
   from appointments a join appointment_types t on t.id = a.type_id
 )`;
 
+/** The day of a class or appointment on the calendar of its location. */
+const LOCAL_DAY = sql`(s.starts_at at time zone l.timezone)::date`;
+
 /** What takes place on a calendar day of its own location that falls in the period. The first bounds, a day wider, are for the index on the time. */
 const inPeriod = (p: Days) =>
   sql`s.status = 'scheduled' and s.starts_at >= ${`${addDays(p.startsOn, -1)}T00:00:00Z`}::timestamptz and s.starts_at < ${`${addDays(p.endsOn, 2)}T00:00:00Z`}::timestamptz
-    and (s.starts_at at time zone l.timezone)::date between ${p.startsOn}::date and ${p.endsOn}::date`;
+    and ${LOCAL_DAY} between ${p.startsOn}::date and ${p.endsOn}::date`;
 
-/** Everything someone coached in the period, as the calendar has it now. It counts once it is over. */
+/**
+ * Everything someone coached in the period, as the calendar has it now, with what it pays. It counts once it is over.
+ * Each rate holds until the next one of that coach and role, so the rates are matched once instead of looked up for every line.
+ */
+const coachedIn = (p: Days, now: Date) => sql`(
+  select s.org_id, s.user_id, s.id, s.name, l.name as location, l.timezone, s.starts_at, ${LOCAL_DAY} as day, s.role,
+    (extract(epoch from s.ends_at - s.starts_at) / 60)::int as minutes, s.attended, r.basis, r.amount as rate,
+    (case r.basis
+      when 'class' then r.amount
+      when 'head' then r.amount::bigint * s.attended
+      when 'hour' then round(r.amount * extract(epoch from s.ends_at - s.starts_at) / 3600)
+    end)::float8 as amount
+  from ${COACHED} s
+  join locations l on l.id = s.location_id
+  left join (
+    select org_id, user_id, role, basis, amount, effective_from, lead(effective_from) over (partition by org_id, user_id, role order by effective_from) as until
+    from coach_pay_rates
+  ) r on r.org_id = s.org_id and r.user_id = s.user_id and r.role = s.role
+    and ${LOCAL_DAY} >= r.effective_from and (r.until is null or ${LOCAL_DAY} < r.until)
+  where ${inPeriod(p)} and s.ends_at <= ${now.toISOString()}::timestamptz
+)`;
+
 async function linesFromSchedule(tx: Tx, p: Days, now: Date): Promise<PayLine[]> {
   const result = await tx.execute<Omit<PayLine, 'startsAt'> & { startsAt: string } & Record<string, unknown>>(sql`
-    select s.user_id as "userId", k.name as "coachName", s.id as "sessionId", s.name as "className", l.name as location, l.timezone,
-      s.starts_at as "startsAt", s.role, (extract(epoch from s.ends_at - s.starts_at) / 60)::int as minutes, s.attended, r.basis, r.amount as rate,
-      (case r.basis
-        when 'class' then r.amount
-        when 'head' then r.amount::bigint * s.attended
-        when 'hour' then round(r.amount * extract(epoch from s.ends_at - s.starts_at) / 3600)
-      end)::float8 as amount
-    from ${COACHED} s
-    join locations l on l.id = s.location_id
-    join coach_profiles k on k.org_id = s.org_id and k.user_id = s.user_id
-    left join lateral (
-      select basis, amount from coach_pay_rates r
-      where r.org_id = s.org_id and r.user_id = s.user_id and r.role = s.role and r.effective_from <= (s.starts_at at time zone l.timezone)::date
-      order by r.effective_from desc limit 1
-    ) r on true
-    where ${inPeriod(p)} and s.ends_at <= ${now.toISOString()}::timestamptz
-    order by k.name, s.user_id, s.starts_at, s.id`);
+    select c.user_id as "userId", k.name as "coachName", c.id as "sessionId", c.name as "className", c.location, c.timezone, c.starts_at as "startsAt", c.role,
+      c.minutes, c.attended, c.basis, c.rate, c.amount
+    from ${coachedIn(p, now)} c join coach_profiles k on k.org_id = c.org_id and k.user_id = c.user_id
+    order by k.name, c.user_id, c.starts_at, c.id`);
   return result.rows.map((r) => ({ ...r, startsAt: new Date(r.startsAt).toISOString() }));
 }
 
@@ -194,44 +205,70 @@ export async function payReport(tx: Tx, period: PeriodRow, now: Date): Promise<P
   };
 }
 
-/** One class, appointment or correction of a coach, on a day and in a currency. */
-export interface Work extends Pick<PayLine, 'userId' | 'coachName' | 'minutes' | 'attended' | 'amount'> {
+/** What a coach did in one role from one of the days asked for until the next, or a correction of it, in one currency. */
+export interface Work extends Pick<PayLine, 'userId' | 'coachName' | 'minutes' | 'attended'> {
+  /** The last of these days there was something on. */
   day: string;
   currency: string;
   role: PayLine['role'] | 'correction';
+  /** How many classes or appointments. */
+  lines: number;
+  amount: number;
+  /** Those of them without a rate. */
+  unrated: number;
 }
 
 /**
  * The same figures for any days, whatever pay periods there are: closed ones
  * from their record, all other days from the schedule. A correction belongs to
  * a period and not to a day, so it goes with the last day of its period.
+ *
+ * They are added up in the database from each of `starts` to the next, because
+ * a year of classes is a great many lines to read one by one.
  */
-export async function workBetween(tx: Tx, orgId: string, { startsOn, endsOn }: Days, now: Date): Promise<Work[]> {
+export async function workBetween(tx: Tx, orgId: string, { startsOn, endsOn }: Days, starts: string[], now: Date): Promise<Work[]> {
   const periods = await tx.select().from(payPeriods).where(and(lte(payPeriods.startsOn, endsOn), gte(payPeriods.endsOn, startsOn))).orderBy(asc(payPeriods.startsOn));
   const usual = await currencyOf(tx, orgId);
+  const currencyOn = (day: string) => periods.find((p) => p.startsOn <= day && p.endsOn >= day)?.currency ?? usual;
+  // Periods can differ in currency, so nothing is added up across the start or the end of one.
+  const cuts = sql.param([...new Set([...starts, ...periods.flatMap((p) => [p.startsOn, addDays(p.endsOn, 1)])])].sort());
+  const addedUp = (lines: SQL, more = sql``) => sql`(
+    select org_id, user_id, role, to_char(max(day), 'YYYY-MM-DD') as day, count(*)::int as lines, sum(minutes)::int as minutes, sum(attended)::int as attended,
+      coalesce(sum(amount), 0)::float8 as amount, (count(*) filter (where amount is null))::int as unrated ${more}
+    from ${lines} c group by org_id, user_id, role, width_bucket(day, ${cuts}::date[])
+  )`;
   const work: Work[] = [];
-  const add = (lines: PayLine[], currency: (day: string) => string) => {
-    for (const { userId, coachName, minutes, attended, amount, role, startsAt, timezone } of lines) {
-      const day = localDate(new Date(startsAt), timezone);
-      if (day >= startsOn && day <= endsOn) work.push({ userId, coachName, minutes, attended, amount, role, day, currency: currency(day) });
-    }
+  const add = async (from: SQL) => {
+    const { rows } = await tx.execute<Omit<Work, 'currency'> & Record<string, unknown>>(sql`
+      select w.user_id as "userId", name as "coachName", role, day, lines, minutes, attended, amount, unrated from ${from} order by name, w.user_id, day`);
+    for (const row of rows) work.push({ ...row, currency: currencyOn(row.day) });
   };
   const openDays = async (from: string, to: string) => {
     if (from > to) return;
-    add(await linesFromSchedule(tx, { startsOn: from, endsOn: to }, now), (day) => periods.find((p) => p.startsOn <= day && p.endsOn >= day)?.currency ?? usual);
+    const scheduled = addedUp(coachedIn({ startsOn: from, endsOn: to }, now));
+    await add(sql`${scheduled} w join coach_profiles k on k.org_id = w.org_id and k.user_id = w.user_id`);
   };
+
+  const closed = periods.filter((p) => p.closedAt);
   let next = startsOn;
-  for (const period of periods.filter((p) => p.closedAt)) {
+  for (const period of closed) {
     await openDays(next, addDays(period.startsOn, -1));
-    add(await linesFromRecord(tx, period), () => period.currency);
     next = addDays(period.endsOn, 1);
   }
   await openDays(next, endsOn);
+  if (closed.length) {
+    const recorded = sql`(
+      select * from (select l.*, (starts_at at time zone timezone)::date as day from pay_lines l where period_id = any(${sql.param(closed.map((p) => p.id))}::uuid[])) l
+      where day between ${startsOn}::date and ${endsOn}::date
+    )`;
+    // A period was closed in one go, so each coach has one name in it.
+    await add(sql`${addedUp(recorded, sql`, max(coach_name) as name`)} w`);
+  }
 
   const ending = new Map(periods.filter((p) => p.endsOn <= endsOn).map((p) => [p.id, p]));
   for (const c of ending.size ? await tx.select().from(payCorrections).where(inArray(payCorrections.periodId, [...ending.keys()])) : []) {
     const { endsOn: day, currency } = ending.get(c.periodId)!;
-    work.push({ userId: c.userId, coachName: c.coachName, minutes: c.minutes, attended: 0, amount: c.amount, role: 'correction', day, currency });
+    work.push({ userId: c.userId, coachName: c.coachName, role: 'correction', day, currency, lines: 1, minutes: c.minutes, attended: 0, amount: c.amount, unrated: 0 });
   }
   return work;
 }
