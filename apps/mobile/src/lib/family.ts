@@ -48,8 +48,11 @@ export interface FamilyAtGym {
   refresh(): Promise<void>;
 }
 
-/** Whom the signed-in person acts for at a gym, and for whom now. Undefined until that is known. */
-export function useFamilyAtGym(api: ApiClient, { orgId }: Gym): FamilyAtGym | undefined {
+/**
+ * Whom the signed-in person acts for at a gym, and for whom now. Undefined until that is known. `onKept` hears before the
+ * server is asked whom the app was about last, which is nearly always whom it will be about.
+ */
+export function useFamilyAtGym(api: ApiClient, { orgId }: Gym, onKept: (childId: string | undefined) => void): FamilyAtGym | undefined {
   const [family, setFamily] = useState<MyFamily>();
   const [childId, setChildId] = useState<string>();
 
@@ -73,10 +76,11 @@ export function useFamilyAtGym(api: ApiClient, { orgId }: Gym): FamilyAtGym | un
   useEffect(() => {
     void (async () => {
       const before = await kept(orgId);
+      onKept(before?.childId ?? undefined);
       if (before?.childId) setChildId(before.childId);
       await refresh();
     })();
-  }, [orgId, refresh]);
+  }, [orgId, refresh, onKept]);
 
   useEffect(() => {
     const told = (gymId: string, chosen: string | undefined) => {

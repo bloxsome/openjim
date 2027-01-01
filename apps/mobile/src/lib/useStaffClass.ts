@@ -9,23 +9,30 @@ export type OnRoster = RosterEntry & { isNew?: boolean; unsigned?: string[] };
 /** A class with its roster: null for a class that is gone, and no roster for those who may not see it. */
 export function useStaffClass(sessionId: string) {
   const { api } = useSession();
-  const { orgId, userId, can } = useStaff();
+  const { orgId, gym, can } = useStaff();
   return useQuery<{ session: StaffClass | CoachClass; roster: OnRoster[] | null } | null>(`staff-class:${orgId}:${sessionId}`, async () => {
     const params = { path: { orgId, sessionId } };
-    try {
-      const session = await unwrap(api.GET('/v1/orgs/{orgId}/class-sessions/{sessionId}', { params }));
-      if (session.coaches.some((c) => c.userId === userId)) {
-        const { roster, ...mine } = await unwrap(api.GET('/v1/orgs/{orgId}/coaching/classes/{sessionId}', { params }));
-        return { session: mine, roster };
-      }
-      if (!can('attendance.manage') && !can('people.read')) return { session, roster: null };
-      return { session, roster: await unwrap(api.GET('/v1/orgs/{orgId}/class-sessions/{sessionId}/roster', { params })) };
-    } catch (err) {
-      if (toApiError(err).status === 404) return null;
-      throw err;
+    // For a coach first as a class of their own, which most they open are. That answer has everything.
+    const own = gym.coach ? await unlessGone(unwrap(api.GET('/v1/orgs/{orgId}/coaching/classes/{sessionId}', { params }))) : null;
+    if (own) {
+      const { roster, ...session } = own;
+      return { session, roster };
     }
+    const mayRead = can('attendance.manage') || can('people.read');
+    const [session, roster] = await Promise.all([
+      unlessGone(unwrap(api.GET('/v1/orgs/{orgId}/class-sessions/{sessionId}', { params }))),
+      mayRead ? unlessGone(unwrap(api.GET('/v1/orgs/{orgId}/class-sessions/{sessionId}/roster', { params }))) : null,
+    ]);
+    return session && { session, roster };
   });
 }
+
+/** The answer, or null where the server says there is no such thing. */
+const unlessGone = <T>(answer: Promise<T>): Promise<T | null> =>
+  answer.catch((err: unknown) => {
+    if (toApiError(err).status === 404) return null;
+    throw err;
+  });
 
 /** The workout the class does, or null. */
 export function useClassWorkout(sessionId: string) {

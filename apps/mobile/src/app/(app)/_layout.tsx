@@ -1,5 +1,5 @@
 import { Redirect, Stack } from 'expo-router';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { View } from 'react-native';
 import { CheckinCode } from '@/components/CheckinCode';
 import { ForWhom } from '@/components/ForWhom';
@@ -32,15 +32,33 @@ export default function AppLayout() {
   );
 }
 
-function GymArea({ gym }: { gym: Gym }) {
-  const { api } = useSession();
-  const family = useFamilyAtGym(api, gym);
-  if (!family) return <Loading />;
-  // Keyed by person for the same reason.
-  return <PersonArea key={family.child?.personId ?? 'me'} gym={gym} family={family} />;
+/** Documents asked for before it is certain whom the app is about. */
+interface Early {
+  childId: string | undefined;
+  documents: Promise<MyDocument[]>;
 }
 
-function PersonArea({ gym, family }: { gym: Gym; family: FamilyAtGym }) {
+function GymArea({ gym }: { gym: Gym }) {
+  const { api } = useSession();
+  const early = useRef<Early>(undefined);
+  // Nothing is shown before both the family and the documents are known, so the second does not wait for the first.
+  const askEarly = useCallback(
+    (childId: string | undefined) => {
+      const params = { path: { orgId: gym.orgId }, ...(childId ? { header: { 'x-person-id': childId } } : {}) };
+      const documents = unwrap(api.GET('/v1/my/orgs/{orgId}/documents', { params }));
+      // Whoever takes the answer deals with a failure; nobody does if the app turns out to be about someone else.
+      documents.catch(() => {});
+      early.current = { childId, documents };
+    },
+    [api, gym.orgId],
+  );
+  const family = useFamilyAtGym(api, gym, askEarly);
+  if (!family) return <Loading />;
+  // Keyed by person for the same reason.
+  return <PersonArea key={family.child?.personId ?? 'me'} gym={gym} family={family} earlyRef={early} />;
+}
+
+function PersonArea({ gym, family, earlyRef }: { gym: Gym; family: FamilyAtGym; earlyRef: RefObject<Early | undefined> }) {
   const stackOptions = useStackOptions();
   const styles = useStyles();
   const { api, actFor, signOut, refreshMe } = useSession();
@@ -55,18 +73,21 @@ function PersonArea({ gym, family }: { gym: Gym; family: FamilyAtGym }) {
   const [error, setError] = useState<ApiError | null>(null);
   const [retrying, setRetrying] = useState(false);
 
-  const recheckDocuments = useCallback(async () => {
+  const show = useCallback(async (answer: Promise<MyDocument[]>) => {
     try {
-      setDocuments(await unwrap(api.GET('/v1/my/orgs/{orgId}/documents', { params: { path: { orgId: gym.orgId } } })));
+      setDocuments(await answer);
       setError(null);
     } catch (err) {
       setError(toApiError(err));
     }
-  }, [api, gym.orgId]);
+  }, []);
+  const recheckDocuments = useCallback(() => show(unwrap(api.GET('/v1/my/orgs/{orgId}/documents', { params: { path: { orgId: gym.orgId } } }))), [api, gym.orgId, show]);
 
   useEffect(() => {
-    void recheckDocuments();
-  }, [recheckDocuments]);
+    const asked = earlyRef.current;
+    earlyRef.current = undefined;
+    void (asked && asked.childId === childId ? show(asked.documents) : recheckDocuments());
+  }, [earlyRef, childId, show, recheckDocuments]);
 
   const context = useMemo(
     () => ({ gym, orgId: gym.orgId, family, child: family.child, mayPay: !family.child || !!family.payer?.isMe, recheckDocuments }),

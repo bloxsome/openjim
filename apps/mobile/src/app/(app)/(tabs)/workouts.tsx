@@ -5,7 +5,7 @@ import { Segments } from '@/components/Segments';
 import { Button, Empty, ErrorNotice, Loading, Muted, Screen } from '@/components/ui';
 import { WorkoutParts } from '@/components/WorkoutParts';
 import { unwrap } from '@/lib/api';
-import { calendarLong, calendarShort, shiftDay } from '@/lib/format';
+import { calendarLong, calendarShort, dayIn, shiftDay } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
 import { makeStyles } from '@/lib/theme';
@@ -23,10 +23,12 @@ export default function WorkoutsScreen() {
   const [programId, setProgramId] = useState(ALL);
 
   const query = useQuery(`workouts:${orgId}:${chosen ?? 'today'}`, async () => {
-    const training = await unwrap(api.GET('/v1/my/orgs/{orgId}/training', { params: { path: { orgId } } }));
+    const on = (day: string) => unwrap(api.GET('/v1/my/orgs/{orgId}/workouts', { params: { path: { orgId }, query: { from: day, to: day } } }));
+    // The server says which day it is, but the phone almost always knows too, so the workouts do not wait for that.
+    const expected = chosen ?? dayIn(Date.now(), gym.timezone);
+    const [training, found] = await Promise.all([unwrap(api.GET('/v1/my/orgs/{orgId}/training', { params: { path: { orgId } } })), on(expected)]);
     const day = chosen ?? training.today;
-    const workouts = await unwrap(api.GET('/v1/my/orgs/{orgId}/workouts', { params: { path: { orgId }, query: { from: day, to: day } } }));
-    return { training, day, workouts };
+    return { training, day, workouts: day === expected ? found : await on(day) };
   });
 
   if (!query.data) {

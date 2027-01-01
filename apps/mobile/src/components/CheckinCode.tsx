@@ -1,6 +1,6 @@
 import { memberCode, STEP_SECONDS, stepAt } from '@openjim/checkin-code';
 import { qrSquares } from '@openjim/checkin-code/qr';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { Text, View } from 'react-native';
 import type { StoredCredential } from '@/lib/checkinCredential';
 import { makeStyles } from '@/lib/theme';
@@ -8,8 +8,11 @@ import { useNow } from '@/lib/useNow';
 
 const SQUARE = 8;
 
-/** Drawn with plain views, one per run of dark squares, so the app needs no graphics library. Black on white whatever the theme, for scanners. */
-function QrCode({ text, label }: { text: string; label: string }) {
+/**
+ * Drawn with plain views, one per run of dark squares, so the app needs no graphics library. Black on white whatever the theme, for scanners.
+ * Kept, because the seconds counted down beside it would otherwise draw its hundreds of views again each time.
+ */
+const QrCode = memo(function QrCode({ text, label }: { text: string; label: string }) {
   const styles = useStyles();
   const { size, runs } = useMemo(() => {
     const squares = qrSquares(text);
@@ -24,7 +27,7 @@ function QrCode({ text, label }: { text: string; label: string }) {
       </View>
     </View>
   );
-}
+});
 
 function darkRuns(squares: boolean[][]): Array<{ x: number; y: number; length: number }> {
   const runs: Array<{ x: number; y: number; length: number }> = [];
