@@ -1,7 +1,7 @@
 import { ok, type Gym } from '../support/gym.ts';
-import { openPhone } from '../support/phone.ts';
+import { openPhone, Phone } from '../support/phone.ts';
 import { expect, test } from '../support/test.ts';
-import { dateIn } from '../support/time.ts';
+import { dateIn, inDays } from '../support/time.ts';
 
 /** Today's workout: squats by percentage, then a timed part with levels. */
 async function heavyDay(gym: Gym) {
@@ -76,4 +76,12 @@ test('another day has no workout, and today is one tap away', async ({ open, gym
   await expect(phone.text('No workout for this day')).toBeVisible();
   await phone.button('Back to today').click();
   await expect(phone.text('Heavy day')).toBeVisible();
+});
+
+test('today is the day at the gym, also on a phone whose clock is a day ahead', async ({ open, gym }) => {
+  await heavyDay(gym);
+  const page = await open(await gym.addMember());
+  await page.clock.setSystemTime(inDays(1));
+  await page.goto('/workouts');
+  await expect(new Phone(page).text('Heavy day')).toBeVisible();
 });
