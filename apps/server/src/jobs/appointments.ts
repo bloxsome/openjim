@@ -4,6 +4,7 @@ import { payWhenDue } from '../modules/appointments/booking.js';
 import { appointmentData } from '../modules/appointments/messages.js';
 import { moveMoney, paymentsOf, refund, settleCharge } from '../modules/appointments/payment.js';
 import { RECONCILE_AFTER_MS } from '../modules/billing/charging.js';
+import { isoInstant, unqueued } from '../modules/messaging/unqueued.js';
 import type { ScheduledJob } from './index.js';
 
 /**
@@ -41,6 +42,10 @@ const settle: ScheduledJob = {
     }
   },
 };
+
+/** What an announcement about a booking is made of: moved to another time, it is announced again. */
+const factOf = (bookingId: string, startsAt: Date) => `${bookingId}:${startsAt.toISOString()}`;
+const factAbout = { orgId: appointmentBookings.orgId, personId: appointmentBookings.personId, fact: sql`${appointmentBookings.id} || ':' || ${isoInstant(appointments.startsAt)}` };
 
 const WEEK_MS = 7 * 24 * 3_600_000;
 
@@ -103,6 +108,7 @@ const pay: ScheduledJob = {
 };
 
 const AHEAD_MS = 24 * 3_600_000;
+const REMINDERS = ['appointment.reminder', 'appointment.reminder_sms'];
 
 /** Remind people of an appointment, once for each time it is moved to, the day before. */
 const reminders: ScheduledJob = {
@@ -121,7 +127,8 @@ const reminders: ScheduledJob = {
       .select({ id: appointmentBookings.id, orgId: appointmentBookings.orgId })
       .from(appointmentBookings)
       .innerJoin(appointments, eq(appointments.id, appointmentBookings.appointmentId))
-      .where(due);
+      // Those reminded on an earlier run are due until the appointment begins.
+      .where(and(due, or(...REMINDERS.map((key) => unqueued(messenger, key, factAbout)))));
     for (const { id, orgId } of upcoming) {
       try {
         await db.withOrg(orgId, async (tx) => {
@@ -132,12 +139,12 @@ const reminders: ScheduledJob = {
             .where(and(eq(appointmentBookings.id, id), due));
           if (!still) return;
           const { row, fields, link } = await appointmentData(tx, config, id);
-          for (const key of ['appointment.reminder', 'appointment.reminder_sms']) {
+          for (const key of REMINDERS) {
             await messenger.enqueue(tx, orgId, {
               template: { key },
               personId: row.booking.personId,
               data: { appointment: fields, link },
-              key: `${key}:${id}:${row.appointment.startsAt.toISOString()}`,
+              key: `${key}:${factOf(id, row.appointment.startsAt)}`,
               push: { until: row.appointment.startsAt },
             });
           }

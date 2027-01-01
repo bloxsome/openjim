@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { FAKE_METHODS } from '@openjim/provider-kit';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { startHarness, type Harness } from '../../test/harness.js';
+import { startHarness, transactionsAt, type Harness } from '../../test/harness.js';
 import { appointmentWorld } from '../../test/appointments.js';
 import { checkinWorld } from '../../test/checkin.js';
 
@@ -461,4 +461,45 @@ it('sends reminders the day before, once per time, and settles nothing twice', a
   await w.created(w.my(member, 'DELETE', `/appointments/${booking.id}`));
   await h.runJob('appointments.reminders', later(0));
   expect(await reminded()).toBe(1);
+});
+
+it('looks again only at reminders still to come: for a new time, a template switched on since and a phone signed in since', async () => {
+  const g = await w.gym({ priceAmount: 0 });
+  const { orgId } = g.owner;
+  const member = await g.member();
+  await h.db.pool.query("update people set phone = '+12125550191' where id = $1", [member.personId]);
+  const booking = await w.created(g.book(member, w.at(3, '09:00')));
+  const before = (startsAt: string, hours: number) => new Date(Date.parse(startsAt) - hours * 3_600_000);
+  const run = (now: Date) => transactionsAt(h, orgId, () => h.runJob('appointments.reminders', now));
+  const queued = async () =>
+    (await h.db.pool.query("select template_key from messages where org_id = $1 and template_key like 'appointment.reminder%' order by created_at, template_key", [orgId])).rows.map((r) => r.template_key.slice('appointment.'.length));
+
+  const first = before(w.at(3, '09:00'), 20);
+  // Two workers at once, and then every quarter of an hour.
+  await Promise.all([run(first), run(first)]);
+  expect(await queued()).toEqual(['reminder']);
+  expect(await run(first)).toBe(0);
+
+  await w.ok(g.owner, 'PATCH', '/message-templates/appointment.reminder_sms', { enabled: true });
+  expect(await run(first)).toBe(1);
+  expect(await queued()).toEqual(['reminder', 'reminder_sms']);
+  expect((await h.app.inject({ method: 'PUT', url: '/v1/me/device', headers: member.headers, payload: { service: 'fake-push', token: `FakePush[phone-${orgId}]`, platform: 'ios' } })).statusCode).toBe(200);
+  expect(await run(first)).toBe(1);
+  expect(await queued()).toEqual(['reminder', 'reminder_sms', 'reminder_push']);
+  expect(await run(first)).toBe(0);
+
+  await w.created(w.my(member, 'POST', `/appointments/${booking.id}/reschedule`, { coachUserId: g.coach.userId, locationId: g.locationId, startsAt: w.at(4, '10:00') }));
+  expect(await run(first)).toBe(0);
+  expect(await run(before(w.at(4, '10:00'), 20))).toBe(1);
+  expect((await queued()).slice(3).sort()).toEqual(['reminder', 'reminder_push', 'reminder_sms']);
+
+  // With all of them off nobody is looked at, and switched on again they have been written already.
+  const set = (enabled: boolean) => Promise.all(['reminder', 'reminder_sms', 'reminder_push'].map((k) => w.ok(g.owner, 'PATCH', `/message-templates/appointment.${k}`, { enabled })));
+  const other = await g.member();
+  await w.created(g.book(other, w.at(4, '12:00')));
+  await set(false);
+  expect(await run(before(w.at(4, '10:00'), 20))).toBe(0);
+  await set(true);
+  expect(await run(before(w.at(4, '10:00'), 20))).toBe(1);
+  expect(await queued()).toHaveLength(8);
 });
