@@ -4,7 +4,7 @@ import { api, type Invoice } from '@/lib/api';
 import { formatDate, formatMoney } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Card, EmptyState, ErrorNote, Loading, RowLink, Table, Td, Th } from '@/app/ui';
+import { Card, EmptyState, LoadState, RowLink, Table, Td, Th } from '@/app/ui';
 import { InvoiceStatus } from './billing';
 import { InvoiceActions } from './invoice-actions';
 
@@ -16,8 +16,7 @@ export function InvoicesTab({ personId }: { personId: string }) {
   );
   return (
     <Card title="Invoices">
-      <ErrorNote>{invoices.error}</ErrorNote>
-      {!invoices.data && !invoices.error && <Loading />}
+      <LoadState of={invoices} />
       {invoices.data?.length === 0 && <EmptyState title="No invoices yet">An invoice is created whenever a plan is sold or a membership renews.</EmptyState>}
       {invoices.data && invoices.data.length > 0 && (
         <Table

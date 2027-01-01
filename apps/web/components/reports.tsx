@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { formatValue, changeOf, NO_CHANGE, type Bucket, type Column, type Row, type Section, type Tile } from '@/lib/report';
 import { api, failure } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
-import { Button, Card, Form, LoadError, Loading, Modal, RowLink, Select, Table, Td, Th } from '@/app/ui';
+import { Button, Card, Form, LoadState, Modal, RowLink, Select, Table, Td, Th } from '@/app/ui';
 import { isOneOf } from './options';
 import { Definitions } from './report-notes';
 import { TimeChart } from './time-chart';
@@ -208,8 +208,7 @@ function SummaryEmailDialog({ orgId, email, onClose }: { orgId: string; email: s
   const current = useLoad(() => api.GET('/v1/orgs/{orgId}/report-summary', { params: { path } }), [orgId]);
   return (
     <Modal title="Main figures by email" onClose={onClose}>
-      <LoadError error={current.error} onRetry={current.reload} />
-      {!current.data && !current.error && <Loading />}
+      <LoadState of={current} retry />
       {current.data && (
         <Form
           submit="Save"

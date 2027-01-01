@@ -7,7 +7,7 @@ import { api, failure, type Document, type Signature } from '@/lib/api';
 import { formatDateTime, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Card, Checkbox, EmptyState, ErrorNote, Field, Form, LinkButton, LoadError, Loading, Notice, PageHeader, RowLink, Table, Td, Textarea, Th } from '../../../ui';
+import { Badge, Card, Checkbox, EmptyState, ErrorNote, Field, Form, LinkButton, LoadError, LoadState, Loading, Notice, PageHeader, RowLink, Table, Td, Textarea, Th } from '../../../ui';
 
 export default function WaiverPage() {
   const { documentId } = useParams<{ documentId: string }>();
@@ -63,8 +63,7 @@ export default function WaiverPage() {
 
         {manage && (
           <Card title="Signatures">
-            <ErrorNote>{signatures.error}</ErrorNote>
-            {!signatures.data && !signatures.error && <Loading />}
+            <LoadState of={signatures} />
             {signatures.data?.length === 0 && (
               <EmptyState title="Nobody has signed yet">
                 Members sign in the app or on their member page. You can also record a signature made in person from a person’s Waivers tab.

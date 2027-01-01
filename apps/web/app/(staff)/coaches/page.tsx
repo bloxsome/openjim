@@ -8,7 +8,7 @@ import { TimeOffCard } from '@/components/coach-time';
 import { formatCalendarDate, todayIn } from '@/lib/format';
 import { useLoad, useTab } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Avatar, Badge, Button, Card, EmptyState, ErrorNote, Form, LinkButton, Loading, Modal, PageHeader, RowLink, Select, Table, Tabs, Td, Th } from '../../ui';
+import { Avatar, Badge, Button, Card, EmptyState, Form, LinkButton, LoadState, Modal, PageHeader, RowLink, Select, Table, Tabs, Td, Th } from '../../ui';
 
 const TABS = [
   { id: 'coaches', label: 'Coaches', permission: 'member.read' },
@@ -31,8 +31,7 @@ export default function CoachesPage() {
       <Tabs tabs={allowed} value={wanted} onChange={setTab} label="Coaches views" />
       {tab === 'coaches' && (
         <Card>
-          <ErrorNote>{coaches.error}</ErrorNote>
-          {!coaches.data && !coaches.error && <Loading />}
+          <LoadState of={coaches} />
           {coaches.data?.length === 0 && <EmptyState title="No coaches yet">Anyone on your staff can be a coach. Invite them on the Settings page first, then add them here.</EmptyState>}
           {coaches.data && coaches.data.length > 0 && <CoachTable coaches={coaches.data} />}
         </Card>
@@ -106,8 +105,7 @@ function AddCoachDialog({ existing, onClose }: { existing: Coach[]; onClose: () 
   const choices = (members.data ?? []).filter((m) => !existing.some((c) => c.userId === m.user.id));
   return (
     <Modal title="Add a coach" onClose={onClose}>
-      <ErrorNote>{members.error}</ErrorNote>
-      {!members.data && !members.error && <Loading />}
+      <LoadState of={members} />
       {members.data && choices.length === 0 && (
         <EmptyState title="Everyone on your staff is a coach already" action={<LinkButton href="/settings">Open settings</LinkButton>}>
           Invite someone to your staff first.

@@ -8,7 +8,7 @@ import { HoldsCard } from '@/components/membership-holds';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Card, EmptyState, ErrorNote, Loading, Notice, PageHeader, RowLink, Table, Tabs, Td, Th } from '../../ui';
+import { Card, EmptyState, LoadState, Notice, PageHeader, RowLink, Table, Tabs, Td, Th } from '../../ui';
 import { oneOf } from '../choice';
 import { Pager } from '../pager';
 
@@ -79,8 +79,7 @@ export default function BillingPage() {
       <HoldsCard />
       <Card>
         <Tabs tabs={FILTERS} value={status || 'all'} onChange={(next) => show(next === 'all' ? '' : next)} label="Status" />
-        <ErrorNote>{invoices.error}</ErrorNote>
-        {!invoices.data && !invoices.error && <Loading />}
+        <LoadState of={invoices} />
         {invoices.data && rows.length === 0 && offset === 0 && (
           <EmptyState title={status ? EMPTY[status][0] : 'No invoices yet'}>
             {status

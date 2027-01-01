@@ -13,7 +13,7 @@ import { useLoad } from '@/lib/hooks';
 import { useLocations } from '@/lib/locations';
 import { changeOf, formatValue, NO_CHANGE } from '@/lib/report';
 import { useStaff } from '@/lib/session';
-import { Avatar, Badge, Capacity, Card, EmptyState, ErrorNote, LinkButton, LoadError, Loading, PageHeader, RowLink, Select, Stat, Table, Td, Th } from '../ui';
+import { Avatar, Badge, Capacity, Card, EmptyState, ErrorNote, LinkButton, LoadError, LoadState, Loading, PageHeader, RowLink, Select, Stat, Table, Td, Th } from '../ui';
 
 const PEOPLE_PAGE = 200;
 const INVOICE_PAGE = 500;
@@ -281,8 +281,7 @@ export default function DashboardPage() {
 
             {showPeople && (
               <Card title="Recent sign-ups" actions={<LinkButton href="/people" small>All people</LinkButton>}>
-                <ErrorNote>{people.error}</ErrorNote>
-                {!people.data && !people.error && <Loading />}
+                <LoadState of={people} />
                 {people.data && recent.length === 0 && (
                   <p className="text-sm text-muted">Nobody yet. Add a person from the People page, or share your join link from Settings.</p>
                 )}

@@ -9,7 +9,7 @@ import { api, type Program, type Workout } from '@/lib/api';
 import { addDays, formatCalendarDate, todayIn, weekStart, WEEKDAYS_SHORT } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Button, Card, LinkButton, LoadError, Loading, PageHeader, RowLink, Segmented, Select } from '../../ui';
+import { Badge, Button, Card, LinkButton, LoadError, LoadState, Loading, PageHeader, RowLink, Segmented, Select } from '../../ui';
 
 const PROGRAM_KEY = 'openjim.program';
 const VIEW_KEY = 'openjim.workoutView';
@@ -114,8 +114,7 @@ function Calendar({ programs }: { programs: Program[] }) {
             </Select>
           </div>
         </div>
-        <LoadError error={workouts.error} onRetry={workouts.reload} />
-        {!workouts.data && !workouts.error && <Loading />}
+        <LoadState of={workouts} retry />
         {workouts.data && <Grid view={view} days={days} month={at.slice(0, 7)} today={today} byDate={byDate} program={program} manage={manage} dimmed={workouts.loading} />}
         {manage && workouts.data && byDate.size > 0 && (view === 'week' || drafts.length > 0) && (
           <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">

@@ -8,7 +8,7 @@ import { formatDateTime } from '@/lib/format';
 import { useLoad, useNewest } from '@/lib/hooks';
 import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { Button, Card, ErrorNote, Loading, PageHeader, RowLink, Select, Table, Td, Th } from '../../../ui';
+import { Button, Card, LoadState, PageHeader, RowLink, Select, Table, Td, Th } from '../../../ui';
 
 const KINDS: Record<StockMovement['kind'], string> = { received: 'Received', sold: 'Sold', returned: 'Returned', adjusted: 'Corrected', transferred: 'Moved' };
 
@@ -58,8 +58,7 @@ export default function StockHistoryPage() {
             ))}
           </Select>
         </div>
-        <ErrorNote>{movements.error}</ErrorNote>
-        {!movements.data && !movements.error && <Loading />}
+        <LoadState of={movements} />
         {movements.data?.length === 0 && <p className="text-sm text-muted">Nothing has changed the stock yet.</p>}
         {movements.rows.length > 0 && (
           <Table

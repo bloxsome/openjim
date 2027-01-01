@@ -6,7 +6,7 @@ import { addDays, formatCalendarDate, formatDateRange, formatMoney, moneyHint, p
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { oneOf } from './choice';
-import { ActionButton, Badge, Button, Card, EmptyState, ErrorNote, Field, Form, Loading, Modal, Notice, RowLink, Select, Table, Td, Textarea, Th } from '@/app/ui';
+import { ActionButton, Badge, Button, Card, EmptyState, ErrorNote, Field, Form, LoadState, Loading, Modal, Notice, RowLink, Select, Table, Td, Textarea, Th } from '@/app/ui';
 
 export const BASIS = { class: 'per class', hour: 'per hour', head: 'per person who came' } as const;
 const ROLE = { lead: 'Leading', assistant: 'Assisting', appointment: 'Appointments' } as const;
@@ -203,8 +203,7 @@ export function PayPeriods() {
       <p className="mb-4 text-sm text-muted">
         Hours and pay come from the schedule and each coach’s rates. Review a period, correct it, close it, and export it for your payroll. OpenJim pays nobody.
       </p>
-      <ErrorNote>{periods.error}</ErrorNote>
-      {!periods.data && !periods.error && <Loading />}
+      <LoadState of={periods} />
       {periods.data?.length === 0 && <EmptyState title="No pay periods yet">Start one for this month, or for the weeks you pay by.</EmptyState>}
       {periods.data && periods.data.length > 0 && (
         <ul aria-label="Pay periods" className="divide-y divide-border text-sm">

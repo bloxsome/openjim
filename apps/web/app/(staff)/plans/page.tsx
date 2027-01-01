@@ -6,7 +6,7 @@ import { formatMoney, minorToInput, moneyHint, parseMoney, planLimits, planTerms
 import { useClassTypes } from '@/components/class-types';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, Checkbox, EmptyState, ErrorNote, Field, Form, Loading, Modal, PageHeader, Select, Table, Td, Textarea, Th } from '../../ui';
+import { ActionButton, Badge, Button, Card, Checkbox, EmptyState, ErrorNote, Field, Form, LoadState, Loading, Modal, PageHeader, Select, Table, Td, Textarea, Th } from '../../ui';
 import { isKeyOf, oneOf } from '../choice';
 
 const KIND_LABELS: Record<Plan['kind'], string> = { recurring: 'Membership', pack: 'Pack', drop_in: 'Drop-in' };
@@ -31,8 +31,7 @@ export default function PlansPage() {
         actions={manage && <Button onClick={() => setDialog('new')}>New plan</Button>}
       />
       <Card>
-        <ErrorNote>{plans.error}</ErrorNote>
-        {!plans.data && !plans.error && <Loading />}
+        <LoadState of={plans} />
         {plans.data?.length === 0 && (
           <EmptyState title="No plans yet" action={manage ? <Button onClick={() => setDialog('new')}>New plan</Button> : undefined}>
             Create a recurring membership, a pack of classes or a single drop-in. Members need one of these to book classes.

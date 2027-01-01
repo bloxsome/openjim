@@ -6,7 +6,7 @@ import { formatDateTime, formatTime, text, wholeNumber } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, Checkbox, Field, Form, LinkButton, LoadError, Loading, Modal, Select, type Tone } from '@/app/ui';
+import { ActionButton, Badge, Button, Card, Checkbox, Field, Form, LinkButton, LoadState, Modal, Select, type Tone } from '@/app/ui';
 import { oneOf } from './choice';
 
 /** Check-in rules, kiosks and posters, for those who may manage them. */
@@ -19,13 +19,11 @@ export function CheckinCards() {
   return (
     <>
       <Card title="Check-in rules">
-        <LoadError error={settings.error} onRetry={settings.reload} />
-        {!settings.data && !settings.error && <Loading />}
+        <LoadState of={settings} retry />
         {settings.data && <RulesForm settings={settings.data} onSaved={settings.set} />}
       </Card>
       <Card title="Kiosks">
-        <LoadError error={locations.error} onRetry={locations.reload} />
-        {!locations.data && !locations.error && <Loading />}
+        <LoadState of={locations} retry />
         {locations.data?.length === 0 && <p className="text-sm text-muted">Add a location first: a kiosk checks people in at one location.</p>}
         {locations.data && locations.data.length > 0 && <Kiosks locations={locations.data} />}
       </Card>
@@ -154,8 +152,7 @@ function Kiosks({ locations }: { locations: Location[] }) {
       <p className="text-sm text-muted">
         A kiosk is a tablet or computer at the door where members check themselves in. It has access of its own, to check-in at one location and nothing else.
       </p>
-      <LoadError error={kiosks.error} onRetry={kiosks.reload} />
-      {!kiosks.data && !kiosks.error && <Loading />}
+      <LoadState of={kiosks} retry />
       {kiosks.data && kiosks.data.length > 0 && (
         <ul aria-label="Kiosks" className="divide-y divide-border">
           {kiosks.data.map((k) => {

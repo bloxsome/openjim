@@ -10,7 +10,7 @@ import { api, errorCode, failure, type BillingSettings, type Invoice, type Invoi
 import { formatDate, formatMoney, planHint } from '@/lib/format';
 import { useLoad, useRequestId } from '@/lib/hooks';
 import { useMembership } from '@/lib/session';
-import { ActionButton, Button, ErrorNote, Form, Loading, Modal, Select } from '../ui';
+import { ActionButton, Button, Form, LoadState, Modal, Select } from '../ui';
 
 /** Says whom an invoice is for, or who pays it, where that is not the person whose list it is in. */
 export function forWhom(invoice: Invoice, personId: string): string {
@@ -30,8 +30,7 @@ export function MyInvoice({ invoice }: { invoice: Invoice }) {
         {formatDate(invoice.createdAt, timezone)} <InvoiceStatus invoice={invoice} />
         {invoice.payer && ` For ${invoice.personName}, paid by ${invoice.payer.name}.`}
       </p>
-      <ErrorNote>{detail.error}</ErrorNote>
-      {!detail.data && !detail.error && <Loading />}
+      <LoadState of={detail} />
       {detail.data && <InvoiceBreakdown invoice={detail.data} />}
     </div>
   );

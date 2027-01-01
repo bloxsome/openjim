@@ -7,7 +7,7 @@ import { formatDateTime } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { Badge, Button, Card, ErrorNote, Form, Loading, Modal, PageHeader, RowLink, Select, Table, Td, Th } from '../../../ui';
+import { Badge, Button, Card, Form, LoadState, Modal, PageHeader, RowLink, Select, Table, Td, Th } from '../../../ui';
 
 const STATUS = {
   open: <Badge tone="warn">Under way</Badge>,
@@ -26,8 +26,7 @@ export default function StocktakesPage() {
     <>
       <PageHeader title="Stocktakes" subtitle="Count what is really there, and correct the stock by the difference." actions={<Button onClick={() => setStarting(true)}>Start a stocktake</Button>} />
       <Card>
-        <ErrorNote>{stocktakes.error}</ErrorNote>
-        {!stocktakes.data && !stocktakes.error && <Loading />}
+        <LoadState of={stocktakes} />
         {stocktakes.data?.length === 0 && <p className="text-sm text-muted">Nothing has been counted yet.</p>}
         {!!stocktakes.data?.length && (
           <Table

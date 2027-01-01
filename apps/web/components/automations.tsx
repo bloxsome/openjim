@@ -4,7 +4,7 @@ import { api, failure, type Automation, type AutomationRun, type MessageTemplate
 import { formatDateTime } from '@/lib/format';
 import { useLoad, useNewest } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Button, Card, EmptyState, LoadError, Loading, RowLink, Switch, Table, Td, Th } from '@/app/ui';
+import { Badge, Button, Card, EmptyState, LoadState, RowLink, Switch, Table, Td, Th } from '@/app/ui';
 import { filterWords } from './audience';
 
 export type Trigger = Automation['trigger'];
@@ -108,8 +108,7 @@ export function AutomationRuns({ automation }: { automation: Automation }) {
   );
   return (
     <Card title="People">
-      <LoadError error={runs.error} onRetry={runs.reload} />
-      {!runs.data && !runs.error && <Loading />}
+      <LoadState of={runs} retry />
       {runs.data?.length === 0 && (
         <EmptyState title="Nobody has entered yet">
           {automation.status === 'active' ? 'People are listed here as soon as the trigger happens to them.' : 'This automation is paused. Switch it on to let people in.'}

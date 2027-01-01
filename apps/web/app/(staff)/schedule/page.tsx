@@ -11,7 +11,7 @@ import { addDays, dayKey, formatCalendarDate, formatLocalTime, formatTime, today
 import { useLoad } from '@/lib/hooks';
 import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { Badge, Button, Capacity, Card, Checkbox, EmptyState, ErrorNote, LinkButton, Loading, Modal, Notice, PageHeader, RowLink, Select, Table, Tabs, Td, Th } from '../../ui';
+import { Badge, Button, Capacity, Card, Checkbox, EmptyState, ErrorNote, LinkButton, LoadState, Loading, Modal, Notice, PageHeader, RowLink, Select, Table, Tabs, Td, Th } from '../../ui';
 import { SeriesEditForm, SeriesForm, SessionForm } from './forms';
 
 const TABS = [
@@ -236,8 +236,7 @@ function WeekView({ locations, refresh }: { locations: Location[]; refresh: numb
         })}
       </nav>
 
-      <ErrorNote>{sessions.error}</ErrorNote>
-      {!sessions.data && !sessions.error && <Loading />}
+      <LoadState of={sessions} />
       {sessions.data && week.length === 0 && (
         <EmptyState title="Nothing scheduled this week">
           Create a recurring class or a one-off session with the buttons above, or look at another week.
@@ -336,8 +335,7 @@ function SeriesList({ locations, refresh }: { locations: Location[]; refresh: nu
 
   return (
     <Card>
-      <ErrorNote>{series.error}</ErrorNote>
-      {!series.data && !series.error && <Loading />}
+      <LoadState of={series} />
       {series.data?.length === 0 && (
         <EmptyState title="No recurring classes yet">Use “New recurring class” to put a class on the schedule every week.</EmptyState>
       )}

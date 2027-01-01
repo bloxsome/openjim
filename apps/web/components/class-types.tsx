@@ -5,7 +5,7 @@ import { api, failure, type ClassType } from '@/lib/api';
 import { text } from '@/lib/format';
 import { useLoad, type Loaded } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, EmptyState, ErrorNote, Field, Form, Loading, Modal, Select } from '@/app/ui';
+import { ActionButton, Badge, Button, Card, EmptyState, ErrorNote, Field, Form, LoadState, Modal, Select } from '@/app/ui';
 
 export function useClassTypes() {
   const { orgId } = useStaff();
@@ -46,8 +46,7 @@ export function ClassTypesCard({ manage }: { manage: boolean }) {
       <p className="mb-4 text-sm text-muted">
         Class types let a plan cover some classes and not others, such as yoga but not strength. Choose the type on each class, then what each plan covers.
       </p>
-      <ErrorNote>{types.error}</ErrorNote>
-      {!types.data && !types.error && <Loading />}
+      <LoadState of={types} />
       {types.data?.length === 0 && <EmptyState title="No class types yet">Every plan covers every class until you add types.</EmptyState>}
       {types.data && types.data.length > 0 && (
         <ul aria-label="Class types" className="divide-y divide-border">

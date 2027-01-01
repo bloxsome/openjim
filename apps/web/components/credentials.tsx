@@ -5,7 +5,7 @@ import { api, failure, type CheckinCredential, type CreatedCheckinCredential, ty
 import { formatDate, formatDateTime, fullName, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, Field, Form, LoadError, Loading, Modal, Select } from '@/app/ui';
+import { ActionButton, Badge, Button, Card, Field, Form, LoadState, Modal, Select } from '@/app/ui';
 import { oneOf } from './choice';
 import { QrCode } from './qr';
 
@@ -28,8 +28,7 @@ export function CredentialsCard({ person }: { person: Person }) {
         </Button>
       }
     >
-      <LoadError error={list.error} onRetry={list.reload} />
-      {!list.data && !list.error && <Loading />}
+      <LoadState of={list} retry />
       {list.data?.length === 0 && (
         <p className="text-sm text-muted">{person.firstName} has no card or tag, and has not opened the check-in code in the app yet.</p>
       )}

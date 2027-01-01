@@ -11,7 +11,7 @@ import { dayKey, formatTime, fullName, todayIn } from '@/lib/format';
 import { useDebounced, useLoad } from '@/lib/hooks';
 import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Avatar, Badge, Button, Capacity, Card, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, Notice, PageHeader, RowLink } from '../../ui';
+import { ActionButton, Avatar, Badge, Button, Capacity, Card, EmptyState, ErrorNote, Field, LinkButton, LoadError, LoadState, Loading, Notice, PageHeader, RowLink } from '../../ui';
 
 type Found = Pick<Person, 'id' | 'firstName' | 'lastName'>;
 
@@ -216,8 +216,7 @@ function TodayHere({ location, single, changes }: { location: Location; single: 
   const next = today.find((s) => phaseOf(s, now) === 'ahead');
   return (
     <Card title={`Today at ${location.name}`}>
-      <LoadError error={sessions.error} onRetry={sessions.reload} />
-      {!sessions.data && !sessions.error && <Loading />}
+      <LoadState of={sessions} retry />
       {sessions.data && today.length === 0 && <p className="text-sm text-muted">No classes here today. Open gym visits can still be checked in.</p>}
       {today.length > 0 && (
         <ul aria-label="Classes today" className="-my-3 divide-y divide-border text-sm">
@@ -286,8 +285,7 @@ function PersonCheckin({ person, location, onClose, onChanged }: { person: Found
             </span>
           </Notice>
         )}
-        <LoadError error={options.error} onRetry={options.reload} />
-        {!options.data && !options.error && <Loading />}
+        <LoadState of={options} retry />
         {options.data && (
           <ul aria-label="Check in to" className="divide-y divide-border">
             {options.data.map((o) => (

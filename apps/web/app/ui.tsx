@@ -18,6 +18,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { OFFLINE } from '@/lib/api';
+import type { Loaded } from '@/lib/hooks';
 
 export { Checkbox, Field, Select, Switch, Textarea } from './fields';
 
@@ -524,6 +525,16 @@ export function LoadError({ error, onRetry }: { error: string | undefined; onRet
         Try again
       </Button>
     </div>
+  );
+}
+
+/** What stands where a read of `useLoad` shows its data until that is there: a placeholder, or why it failed. With `retry`, a failure has a button to try again. */
+export function LoadState({ of: { data, error, reload }, retry = false }: { of: Pick<Loaded<unknown>, 'data' | 'error' | 'reload'>; retry?: boolean }) {
+  return (
+    <>
+      {retry ? <LoadError error={error} onRetry={reload} /> : <ErrorNote>{error}</ErrorNote>}
+      {!data && !error && <Loading />}
+    </>
   );
 }
 

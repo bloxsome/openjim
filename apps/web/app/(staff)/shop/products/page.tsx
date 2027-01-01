@@ -8,7 +8,7 @@ import { formatMoney, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, EmptyState, ErrorNote, Field, Form, LinkButton, Loading, Modal, PageHeader, Select, Table, Td, Th } from '../../../ui';
+import { ActionButton, Badge, Button, Card, EmptyState, Field, Form, LinkButton, LoadState, Modal, PageHeader, Select, Table, Td, Th } from '../../../ui';
 import { oneOf } from '../../choice';
 import { ProductForm } from './product-form';
 import { StockForm } from './stock-form';
@@ -78,8 +78,7 @@ export default function ProductsPage() {
             <option value="gone">No longer sold</option>
           </Select>
         </div>
-        <ErrorNote>{products.error}</ErrorNote>
-        {!products.data && !products.error && <Loading />}
+        <LoadState of={products} />
         {products.data?.length === 0 && (
           <EmptyState title="No products yet" action={<Button onClick={() => setEditing('new')}>Add product</Button>}>
             Add what you sell over the counter: drinks, clothing, gear.

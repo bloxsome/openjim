@@ -5,7 +5,7 @@ import { api, failure, type Document, type Family, type Person, type Signature }
 import { formatDateTime, fullName, text } from '@/lib/format';
 import { useLoad, type Loaded } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Button, Card, Checkbox, EmptyState, ErrorNote, Field, Form, LinkButton, Loading, Modal, Select, Table, Td, Th } from '@/app/ui';
+import { Badge, Button, Card, Checkbox, EmptyState, ErrorNote, Field, Form, LinkButton, LoadState, Loading, Modal, Select, Table, Td, Th } from '@/app/ui';
 import { guardiansFor } from './family-data';
 
 export function WaiversTab({ person, family }: { person: Person; family: Loaded<Family | null> }) {
@@ -110,8 +110,7 @@ function SignatureHistory({ person, signatures }: { person: Person; signatures: 
   const { timezone } = useStaff();
   return (
     <Card title="Signature history">
-      <ErrorNote>{signatures.error}</ErrorNote>
-      {!signatures.data && !signatures.error && <Loading />}
+      <LoadState of={signatures} />
       {signatures.data?.length === 0 && <p className="text-sm text-muted">{person.firstName} has not signed anything yet.</p>}
       {signatures.data && signatures.data.length > 0 && (
         <Table
