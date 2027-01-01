@@ -6,3 +6,7 @@ packages:
 
 onlyBuiltDependencies:
   - esbuild
+
+# Next.js resizes pictures with it, which no page needs. It was half of what the web image adds to Node.js.
+ignoredOptionalDependencies:
+  - sharp
