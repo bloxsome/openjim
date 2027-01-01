@@ -88,6 +88,23 @@ describe('the appointments report', () => {
     const file = await g.csv('appointments', 'types', { ...MARCH, locationId: g.locationId });
     expect(file.body).toBe('\uFEFFType,Booked,Completed,Canceled late,No-shows,No-show rate (%),Not marked\r\nTraining,3,1,1,1,50,0\r\nIntake,2,1,0,0,0,1\r\n');
   });
+
+  it('takes the day at each location where time zones overlap', async () => {
+    const { rows } = await h.db.pool.query('select id, timezone from locations where org_id = $1', [g.owner.orgId]);
+    const at = (zone: string): string => rows.find((l) => l.timezone === zone).id;
+    const [type] = (await h.db.pool.query('select id from appointment_types where org_id = $1', [g.owner.orgId])).rows;
+    const held = async (coach: string, zone: string, startsAt: string) => {
+      const ends = plus(startsAt, 30);
+      const id = await g.insert('appointments', {
+        type_id: type.id, coach_user_id: coach, location_id: at(zone), starts_at: startsAt, ends_at: ends, blocked_from: startsAt, blocked_to: ends, capacity: 1,
+      });
+      await g.insert('appointment_bookings', { appointment_id: id, person_id: await g.person('Early'), request_id: crypto.randomUUID(), status: 'completed' });
+    };
+    // 10 June begins at 04:00 UTC in New York and at 07:00 in Los Angeles. One before, in and after it at each of them.
+    for (const time of ['10T03:30', '10T05:00', '11T05:00']) await held(ann, 'America/New_York', `2023-06-${time}:00Z`);
+    for (const time of ['10T05:00', '10T07:30', '11T05:00', '11T07:30']) await held(ben, 'America/Los_Angeles', `2023-06-${time}:00Z`);
+    expect(figuresOf(await g.report('appointments', { from: '2023-06-10', to: '2023-06-10' }))).toMatchObject({ appointments_completed: [3, 2] });
+  });
 });
 
 describe('the coaches report', () => {
