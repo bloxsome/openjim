@@ -59,27 +59,32 @@ export default function StocktakesPage() {
       </Card>
       {starting && (
         <Modal title="Start a stocktake" onClose={() => setStarting(false)}>
-          <Form
-            submit="Start counting"
-            onCancel={() => setStarting(false)}
-            onSubmit={async (form) => {
-              const locationId = String(form.get('locationId') ?? '');
-              if (!locationId) return 'Add a location in Settings first.';
-              const result = await api.POST('/v1/orgs/{orgId}/stocktakes', { params: { path }, body: { locationId } });
-              const message = failure(result, 'Could not start');
-              if (message) return message;
-              router.push(`/shop/stocktakes/${result.data!.id}`);
-            }}
-          >
-            <p className="text-sm">The till can stay open. Each count is compared with the stock at the moment you write it down.</p>
-            <Select label="Location" name="locationId">
-              {(locations.data ?? []).map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </Select>
-          </Form>
+          {!locations.data ? (
+            <LoadState of={locations} retry />
+          ) : !locations.data.length ? (
+            <p className="text-sm">Stock is counted at a location. Add one in Settings first.</p>
+          ) : (
+            <Form
+              submit="Start counting"
+              onCancel={() => setStarting(false)}
+              onSubmit={async (form) => {
+                const locationId = String(form.get('locationId') ?? '');
+                const result = await api.POST('/v1/orgs/{orgId}/stocktakes', { params: { path }, body: { locationId } });
+                const message = failure(result, 'Could not start');
+                if (message) return message;
+                router.push(`/shop/stocktakes/${result.data!.id}`);
+              }}
+            >
+              <p className="text-sm">The till can stay open. Each count is compared with the stock at the moment you write it down.</p>
+              <Select label="Location" name="locationId">
+                {locations.data.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </Select>
+            </Form>
+          )}
         </Modal>
       )}
     </>

@@ -87,6 +87,22 @@ test('take one of two back: it is in stock again, and the day and the invoice sh
   await expect(row(owner, 'Water')).toContainText('4');
 });
 
+test('a stocktake waits for the locations, and asks for one only where there is none', async ({ owner, gym }) => {
+  await owner.goto('/shop/stocktakes');
+  await owner.getByRole('button', { name: 'Start a stocktake' }).click();
+  await expect(dialog(owner)).toContainText('Add one in Settings first');
+
+  await gym.addLocation();
+  await owner.route(apiPath('/orgs/*/locations'), async (route) => {
+    await new Promise((done) => setTimeout(done, 800));
+    await route.continue();
+  });
+  await owner.reload();
+  await owner.getByRole('button', { name: 'Start a stocktake' }).click();
+  await dialog(owner).getByRole('button', { name: 'Start counting' }).click();
+  await expect(owner).toHaveURL(/\/shop\/stocktakes\/./);
+});
+
 test('a stocktake corrects the stock by the difference', async ({ owner, gym }) => {
   const { id: locationId } = await gym.addLocation();
   await gym.addProduct(locationId, 'Water', [{ priceAmount: 250, barcode: '036000291452' }], 5);
