@@ -232,6 +232,9 @@ export function Cart({
         </div>
       )}
 
+      {/* On a phone a link leads down here. Without the price the cart is so short that the page could not scroll to it. */}
+      {lines.length > 0 && !quote && <div aria-hidden className="h-dvh md:hidden" />}
+
       {editing && quote && (
         <DiscountDialog
           line={lines.find((l) => l.item.variantId === editing)}
