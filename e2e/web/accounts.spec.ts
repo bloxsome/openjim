@@ -231,6 +231,33 @@ test('signing out that did not reach the server is not shown as done', async ({ 
   }
 });
 
+test('who is signed in is asked once per visit, and never answered with who was before', async ({ page, gym }) => {
+  const mia = await gym.addMember('Mia', 'Berg');
+  let asked = 0;
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname === '/v1/me') asked++;
+  });
+  const signIn = async (email: string) => {
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+  };
+
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/login/);
+  await signIn(gym.owner.email);
+  await expect(home(page, gym.name)).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await signIn(mia.email);
+  await expect(page.getByText(`Signed in as ${mia.name}`)).toBeVisible();
+
+  asked = 0;
+  await page.reload();
+  await expect(page.getByText(`Signed in as ${mia.name}`)).toBeVisible();
+  expect(asked).toBe(1);
+});
+
 test('signing in while the server is out of reach says so and can be tried again', async ({ page, gym, problems }) => {
   problems.allow(/ERR_CONNECTION_REFUSED/);
   await page.route('**/v1/auth/login', (route) => route.abort('connectionrefused'), { times: 1 });
@@ -256,4 +283,18 @@ test('whoever uses the web app can get its source code', async ({ owner, gym, op
     await page.getByRole('link', { name: 'Source code' }).click();
     await expect(await opened).toHaveURL(/\/health$/);
   }
+});
+
+test('a public page asks once for what it shows, before its scripts run', async ({ page, gym }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/v1/')) asked.push(new URL(r.url()).pathname);
+  });
+  await page.route('**/*.js', async (route) => {
+    await expect.poll(() => asked).toHaveLength(1);
+    await route.continue();
+  });
+  await page.goto(`/join/${gym.slug}`);
+  await expect(page.getByRole('heading', { name: `Join ${gym.name}` })).toBeVisible();
+  expect(asked).toEqual([`/v1/public/orgs/${gym.slug}`]);
 });

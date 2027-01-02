@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { myStateLabel } from '@/components/ClassState';
 import { Badge, Button, Card, Empty, ErrorNotice, Loading, Notice, Screen, SectionTitle, useTextStyles } from '@/components/ui';
@@ -14,7 +13,7 @@ import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
 import { spoken } from '@/lib/spoken';
 import { makeStyles } from '@/lib/theme';
-import { useAction } from '@/lib/useAction';
+import { useReportedAction } from '@/lib/useAction';
 import { useNow } from '@/lib/useNow';
 import { useQuery } from '@/lib/useQuery';
 
@@ -31,40 +30,34 @@ export function MyBookings({ onBrowse }: { onBrowse: () => void }) {
   const { orgId, child } = useGym();
   const router = useRouter();
   const now = useNow();
-  const { busy, error, run } = useAction();
-  const [done, setDone] = useState<string | null>(null);
   const actions = classActions(api, orgId);
 
   const query = useQuery(`bookings:${orgId}`, async () => {
     const path = { orgId };
-    const until = Date.now() + DAY_MS;
-    const [booked, types, checkins, rules, pastSessions] = await Promise.all([
+    const checkinsWithNames = async () => {
+      const checkins = (await unwrap(api.GET('/v1/my/orgs/{orgId}/checkins', { params: { path } }))).slice(0, RECENT_CHECKINS);
+      // A check-in only carries the class's id. Each class is asked for by itself: a gym's schedule over the same time can be a megabyte.
+      const since = Date.now() - HISTORY_DAYS * DAY_MS;
+      const ids = new Set(checkins.flatMap((c) => (c.sessionId && Date.parse(c.checkedInAt) > since ? [c.sessionId] : [])));
+      const sessions = await Promise.all(
+        // The list says "Class" for one that cannot be read.
+        [...ids].map((sessionId) => unwrap(api.GET('/v1/my/orgs/{orgId}/class-sessions/{sessionId}', { params: { path: { orgId, sessionId } } })).catch(() => undefined)),
+      );
+      return { checkins, names: new Map(sessions.flatMap((s) => (s ? [[s.id, s.name]] : []))) };
+    };
+    const [booked, types, visited, rules] = await Promise.all([
       actions.visits(),
       unwrap(api.GET('/v1/my/orgs/{orgId}/appointment-types', { params: { path } })),
-      unwrap(api.GET('/v1/my/orgs/{orgId}/checkins', { params: { path } })),
+      checkinsWithNames(),
       actions.checkinRules(),
-      // A check-in only carries the class's id; the schedule supplies its name.
-      unwrap(
-        api.GET('/v1/my/orgs/{orgId}/class-sessions', {
-          params: { path, query: { from: new Date(until - HISTORY_DAYS * DAY_MS).toISOString(), to: new Date(until).toISOString() } },
-        }),
-      ),
     ]);
-    return { ...booked, bookable: types.length > 0, rules, checkins: checkins.slice(0, RECENT_CHECKINS), names: new Map(pastSessions.map((s) => [s.id, s.name])) };
+    return { ...booked, ...visited, bookable: types.length > 0, rules };
   });
+
+  const { busy, error, done, act } = useReportedAction(query.reload);
 
   if (query.loading) return <Loading label="Loading your bookings…" />;
   const { reservations = [], appointments = [], bookable = false, checkins = [], names, rules } = query.data ?? {};
-
-  const act = (name: string, action: () => Promise<string>) =>
-    run(name, async () => {
-      setDone(null);
-      try {
-        setDone(await action());
-      } finally {
-        await query.reload();
-      }
-    });
 
   const cancel = async (r: MyReservation) => {
     const waitlisted = r.status === 'waitlisted';

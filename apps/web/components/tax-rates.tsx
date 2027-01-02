@@ -5,7 +5,7 @@ import { api, failure, type TaxRate } from '@/lib/api';
 import { taxLabel, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, ErrorNote, Field, Form, Loading, Modal, Select } from '@/app/ui';
+import { ActionButton, Badge, Button, Card, Field, Form, LoadState, Modal, Select } from '@/app/ui';
 
 /** The sales taxes a gym charges. A rate takes effect once it is chosen on a plan. */
 export function TaxRatesCard() {
@@ -24,8 +24,7 @@ export function TaxRatesCard() {
         )
       }
     >
-      <ErrorNote>{rates.error}</ErrorNote>
-      {!rates.data && !rates.error && <Loading />}
+      <LoadState of={rates} />
       {rates.data?.length === 0 && (
         <p className="text-sm text-muted">No tax rates, so nothing you sell is taxed. {manage && 'Add a rate, then choose it on the plans it applies to.'}</p>
       )}

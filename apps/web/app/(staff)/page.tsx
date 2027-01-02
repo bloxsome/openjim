@@ -4,15 +4,16 @@ import { REPORT_PERIODS, REPORTS, type ReportPeriod } from '@openjim/contracts/r
 import { CalendarClock, CircleAlert, ScanLine, ShoppingBasket, UserPlus, UserRoundX, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
-import { api, type ClassSession, type Invoice, type LeadSummary, type Location, type Person, type ReportOverview, type TimeOff } from '@/lib/api';
+import { api, type ClassSession, type Invoice, type LeadSummary, type Person, type ReportOverview, type TimeOff } from '@/lib/api';
 import { CoachState, needsAttention } from '@/components/coaches';
-import { Definitions, PeriodNote } from '@/components/reports';
+import { Definitions, PeriodNote } from '@/components/report-notes';
 import { Marker, phaseOf } from '@/components/today';
 import { dayKey, formatCalendarDate, formatDate, formatDateRange, formatDayTime, formatTime, fullName, todayIn, zoneNote } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { changeOf, formatValue, NO_CHANGE } from '@/lib/report';
 import { useStaff } from '@/lib/session';
-import { Avatar, Badge, Capacity, Card, EmptyState, ErrorNote, LinkButton, LoadError, Loading, PageHeader, Select, Stat, Table, Td, Th } from '../ui';
+import { Avatar, Badge, Capacity, Card, EmptyState, ErrorNote, LinkButton, LoadError, LoadState, Loading, PageHeader, RowLink, Select, Stat, Table, Td, Th } from '../ui';
 
 const PEOPLE_PAGE = 200;
 const INVOICE_PAGE = 500;
@@ -23,7 +24,7 @@ export default function DashboardPage() {
   const { org, orgId, can, timezone } = useStaff();
   const path = { orgId };
 
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path } }), [orgId]);
+  const locations = useLocations();
 
   // A day and a half either side of now covers "today" in every time zone.
   const range = useMemo(() => {
@@ -116,9 +117,9 @@ export default function DashboardPage() {
             {gaps.slice(0, GAPS_SHOWN).map((s) => (
               <li key={s.id} className="grid gap-x-4 gap-y-0.5 sm:grid-cols-2">
                 <span>
-                  <Link href={`/schedule/sessions/${s.id}`} className="font-medium text-brand-ink underline">
+                  <RowLink href={`/schedule/sessions/${s.id}`} className="font-medium text-brand-ink underline">
                     {s.name}
-                  </Link>
+                  </RowLink>
                   <span className="block text-muted">
                     {formatDayTime(s.startsAt, s.timezone)}
                     {severalPlaces && `, ${places.get(s.locationId)?.name}`}
@@ -230,9 +231,9 @@ export default function DashboardPage() {
                       {phase === 'now' ? <Marker>Now</Marker> : s === next && <Marker quiet>Next</Marker>}
                     </Td>
                     <Td>
-                      <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${s.status === 'canceled' ? 'line-through' : 'text-brand-ink'}`}>
+                      <RowLink href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${s.status === 'canceled' ? 'line-through' : 'text-brand-ink'}`}>
                         {s.name}
-                      </Link>{' '}
+                      </RowLink>{' '}
                       {s.status === 'canceled' && <Badge tone="bad">Canceled</Badge>}
                     </Td>
                     {severalPlaces && <Td>{places.get(s.locationId)?.name ?? '—'}</Td>}
@@ -280,8 +281,7 @@ export default function DashboardPage() {
 
             {showPeople && (
               <Card title="Recent sign-ups" actions={<LinkButton href="/people" small>All people</LinkButton>}>
-                <ErrorNote>{people.error}</ErrorNote>
-                {!people.data && !people.error && <Loading />}
+                <LoadState of={people} />
                 {people.data && recent.length === 0 && (
                   <p className="text-sm text-muted">Nobody yet. Add a person from the People page, or share your join link from Settings.</p>
                 )}
@@ -290,9 +290,9 @@ export default function DashboardPage() {
                     {recent.map((p) => (
                       <li key={p.id} className="flex items-center gap-3 py-2 text-sm">
                         <Avatar name={fullName(p)} size="sm" />
-                        <Link href={`/people/${p.id}`} className="min-w-0 flex-1 truncate font-medium text-brand-ink underline">
+                        <RowLink href={`/people/${p.id}`} className="min-w-0 flex-1 truncate font-medium text-brand-ink underline">
                           {fullName(p)}
-                        </Link>
+                        </RowLink>
                         <span className="shrink-0 text-muted">{formatDate(p.createdAt, timezone)}</span>
                       </li>
                     ))}

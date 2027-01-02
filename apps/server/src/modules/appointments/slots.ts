@@ -37,6 +37,19 @@ export function timesOf(type: Lengths, startsAt: Date) {
 type Blocked = Pick<ReturnType<typeof timesOf>, 'blockedFrom' | 'blockedTo'>;
 export const overlapping = (a: Blocked, b: Blocked): boolean => a.blockedFrom < b.blockedTo && b.blockedFrom < a.blockedTo;
 
+/** The minute of the day the clocks in a zone show. Remembered, because coaches at one place are offered at the same times. */
+export function clockOf(zone: string): (at: number) => number {
+  const shown = new Map<number, number>();
+  return (at) => {
+    let minute = shown.get(at);
+    if (minute === undefined) {
+      const time = localTime(new Date(at), zone);
+      shown.set(at, (minute = Number(time.slice(0, 2)) * 60 + Number(time.slice(3))));
+    }
+    return minute;
+  };
+}
+
 /**
  * The starts at which an appointment fits: all of it within working hours, and
  * clear of commitments with its buffers. Buffers may lie outside working hours:
@@ -45,15 +58,17 @@ export const overlapping = (a: Blocked, b: Blocked): boolean => a.blockedFrom < 
  * Steps through instants and asks what the local clock shows, so a time the
  * clocks skip never comes up and the hour they repeat has room for two.
  */
-export function startsIn(working: Interval[], busy: Interval[], type: Lengths, window: Interval, zone: string): number[] {
+export function startsIn(working: Interval[], busy: Interval[], type: Lengths, window: Interval, clock: (at: number) => number): number[] {
   const starts: number[] = [];
   for (const free of subtract(working, [])) {
+    // Only what touches these hours can be in the way: a coach may have a month of commitments.
+    const reach = { from: free.from - type.bufferBeforeMinutes * MINUTE, to: free.to + type.bufferAfterMinutes * MINUTE };
+    const near = busy.filter((b) => overlaps(b, reach));
     const first = Math.ceil(Math.max(free.from, window.from) / STEP) * STEP;
     for (let at = first; at < window.to && at + type.durationMinutes * MINUTE <= free.to; at += STEP) {
-      const { blockedFrom, blockedTo } = timesOf(type, new Date(at));
-      if (busy.some((b) => overlaps(b, { from: blockedFrom.getTime(), to: blockedTo.getTime() }))) continue;
-      const clock = localTime(new Date(at), zone);
-      if ((Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3))) % type.startEveryMinutes === 0) starts.push(at);
+      if (clock(at) % type.startEveryMinutes !== 0) continue;
+      const blocked = { from: at - type.bufferBeforeMinutes * MINUTE, to: at + (type.durationMinutes + type.bufferAfterMinutes) * MINUTE };
+      if (!near.some((b) => overlaps(b, blocked))) starts.push(at);
     }
   }
   return starts;
@@ -83,18 +98,20 @@ export async function openSlots(tx: Tx, type: TypeRow, query: SlotQuery, opts: {
 
   const active = await tx.select({ userId: coachProfiles.userId }).from(coachProfiles).where(eq(coachProfiles.active, true));
   const userIds = active.map((c) => c.userId).filter((id) => (!type.coachUserIds || type.coachUserIds.includes(id)) && (!query.coachUserId || query.coachUserId === id));
-  const places = (await tx.select().from(locations)).filter((l) => (!type.locationIds || type.locationIds.includes(l.id)) && (!query.locationId || query.locationId === l.id));
+  const everywhere = await tx.select().from(locations);
+  const places = everywhere.filter((l) => (!type.locationIds || type.locationIds.includes(l.id)) && (!query.locationId || query.locationId === l.id));
   if (!userIds.length || !places.length) return [];
 
   const slots: Slot[] = [];
+  const clocks = new Map(places.map((l) => [l.id, clockOf(l.timezone)]));
   const reach = (type.durationMinutes + type.bufferBeforeMinutes + type.bufferAfterMinutes) * MINUTE;
-  const calendars = await coachCalendars(tx, { userIds, from: new Date(window.from - reach), to: new Date(window.to + reach) });
+  const calendars = await coachCalendars(tx, { userIds, places: everywhere, from: new Date(window.from - reach), to: new Date(window.to + reach) });
   for (const { userId, hasHours, hours, leave, busy } of calendars.values()) {
     if (!hasHours) continue;
     const taken = busy.filter((b) => b.id !== opts.moving);
-    for (const { id: locationId, timezone } of places) {
+    for (const { id: locationId } of places) {
       const working = subtract(hours.get(locationId)!, leave.get(locationId)!);
-      for (const start of startsIn(working, taken, type, window, timezone)) {
+      for (const start of startsIn(working, taken, type, window, clocks.get(locationId)!)) {
         slots.push({ startsAt: new Date(start), endsAt: new Date(start + type.durationMinutes * MINUTE), coachUserId: userId, locationId, seatsLeft: type.capacity });
       }
     }

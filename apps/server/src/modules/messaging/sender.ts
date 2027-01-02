@@ -1,9 +1,9 @@
 import type { EmailProvider, MessagingAccountRef, MessagingRegistry, SmsProvider } from '@openjim/provider-kit';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Config } from '../../config.js';
 import type { Database, Db, Tx } from '../../db/client.js';
 import { orgMessagingSettings, orgs } from '../../db/schema.js';
-import { orgTimezone } from '../timezone.js';
+import { orgTimezoneOf } from '../timezone.js';
 import type { Channel } from './messenger.js';
 import type { Pusher } from './push.js';
 
@@ -36,12 +36,12 @@ const defaultSettings = (orgId: string): SettingsRow => ({
 
 export async function orgContext(tx: Tx | Db, orgId: string): Promise<OrgContext> {
   const [row] = await tx
-    .select({ id: orgs.id, name: orgs.name, slug: orgs.slug, settings: orgMessagingSettings })
+    .select({ id: orgs.id, name: orgs.name, slug: orgs.slug, timezone: orgTimezoneOf(sql`orgs.id`), settings: orgMessagingSettings })
     .from(orgs)
     .leftJoin(orgMessagingSettings, eq(orgMessagingSettings.orgId, orgs.id))
     .where(eq(orgs.id, orgId));
   if (!row) throw new Error(`No organization ${orgId}`);
-  return { ...row, settings: row.settings ?? defaultSettings(orgId), timezone: await orgTimezone(tx, orgId) };
+  return { ...row, settings: row.settings ?? defaultSettings(orgId) };
 }
 
 /** A provider installed on this server, by the channel it sends on. */

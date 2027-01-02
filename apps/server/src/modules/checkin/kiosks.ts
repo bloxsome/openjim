@@ -188,13 +188,13 @@ const plain = (name: string) =>
  * name takes most of a day at the tablet, and yields a first name.
  */
 export async function findByNameAndPhone(tx: Tx, name: string, phoneDigits: string): Promise<string> {
-  // A child is found with the number of a guardian.
+  // A child is found with the number of a guardian. The last digits are compared first, as they rule out nearly everyone.
   const known = sql`exists (
     select 1 from people o
     where (o.id = ${people.id} or o.id in (
       select g.person_id from family_members c join family_members g on g.org_id = c.org_id and g.family_id = c.family_id and g.role = 'guardian'
       where c.person_id = ${people.id} and c.role = 'child'))
-    and length(regexp_replace(o.phone, '\\D', '', 'g')) >= 7 and right(regexp_replace(o.phone, '\\D', '', 'g'), 4) = ${phoneDigits})`;
+    and right(regexp_replace(o.phone, '\\D', '', 'g'), 4) = ${phoneDigits} and length(regexp_replace(o.phone, '\\D', '', 'g')) >= 7)`;
   const candidates = await tx
     .select({ id: people.id, firstName: people.firstName, lastName: people.lastName })
     .from(people)

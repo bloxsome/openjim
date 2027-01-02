@@ -205,6 +205,29 @@ describe('members', () => {
   });
 });
 
+it('takes recurring revenue from the last bill before the days asked about', async () => {
+  const other = await reportingGym(h);
+  const plan = await other.plan('Dollars');
+  const euros = await other.plan('Euros', { currency: 'EUR' });
+  const bill = async (name: string, planId: string, currency: string, amounts: number[]) => {
+    const person = await other.person(name);
+    const subscriptionId = await other.membership(person, planId, 9900, noon('01-10'), null, { currency });
+    return Promise.all(amounts.map((amount, i) => other.invoice(person, noon(`0${i + 1}-10`), [{ amount, planId }], { subscriptionId, currency })));
+  };
+  await bill('Lea', plan, 'USD', [5000, 6000, 7000]);
+  // The switch Max was billed for in March was declined.
+  const [, , declined] = await bill('Max', plan, 'USD', [1000, 1000, 4000]);
+  const { rows: [subscription] } = await h.db.pool.query('select subscription_id as id from invoices where id = $1', [declined!.id]);
+  await other.insert('plan_switches', {
+    subscription_id: subscription.id, status: 'failed', from_plan_id: plan, to_plan_id: plan, price_amount: 4000, invoice_id: declined!.id, request_id: declined!.id,
+  });
+  // Nia has paid nothing since February.
+  await bill('Nia', euros, 'EUR', [3000, 0, 0]);
+
+  const week = await other.report('revenue', { from: '2024-04-08', to: '2024-04-14' });
+  expect(figuresOf(week)).toMatchObject({ 'mrr USD': [8000, 8000], 'mrr EUR': [0, 0] });
+});
+
 it('shows a gym nothing of another gym, and an empty gym no made-up numbers', async () => {
   const other = await registerOwner(h);
   expect((await g.read('revenue', MARCH, other)).status).toBe(404);

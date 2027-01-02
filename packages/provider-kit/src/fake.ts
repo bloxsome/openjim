@@ -1,4 +1,4 @@
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import {
   assertMoney,
   ReaderUnavailableError,
@@ -31,6 +31,7 @@ import {
   type RefundResult,
   type RegisterReaderInput,
 } from './payments.js';
+import { headerOf, sameSignature } from './webhooks.js';
 
 /**
  * Deterministic in-memory provider for development and tests.
@@ -339,11 +340,7 @@ export class FakePaymentProvider implements PaymentProvider {
   }
 
   async parseWebhook(request: RawWebhookRequest): Promise<PaymentEvent[]> {
-    const given = request.headers['x-fake-signature'];
-    const expected = this.sign(request.rawBody);
-    if (typeof given !== 'string' || given.length !== expected.length || !timingSafeEqual(Buffer.from(given), Buffer.from(expected))) {
-      throw new WebhookVerificationError();
-    }
+    if (!sameSignature(headerOf(request.headers, 'x-fake-signature') ?? '', this.sign(request.rawBody))) throw new WebhookVerificationError();
     return (JSON.parse(request.rawBody.toString('utf8')) as { events: PaymentEvent[] }).events;
   }
 

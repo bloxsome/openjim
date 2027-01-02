@@ -15,7 +15,7 @@ const select = (tx: Tx) =>
   tx
     .select({
       appointment: appointments,
-      type: appointmentTypes,
+      type: { id: appointmentTypes.id, name: appointmentTypes.name },
       coach: { userId: coachProfiles.userId, name: coachProfiles.name, photoUrl: coachProfiles.photoUrl },
       location: { id: locations.id, name: locations.name, timezone: locations.timezone },
     })
@@ -64,29 +64,29 @@ async function withClients(tx: Tx, rows: Found[], now: Date) {
         .where(inArray(appointmentBookings.appointmentId, ids))
         .orderBy(asc(appointmentBookings.createdAt))
     : [];
+  const clients = Map.groupBy(booked, (b) => b.booking.appointmentId);
   const payments = await paymentsOf(tx, booked.map((b) => b.booking));
   const series = await seriesOf(tx, booked.map((b) => b.booking));
   const ahead = rows.map((r) => r.appointment).filter((a) => a.status === 'scheduled' && a.endsAt > now);
   const slots = ahead.map((a) => ({ ...a, classTypeId: null }));
   const judge = ahead.length ? await coachJudge(tx, { ...spanOf(slots), userIds: [...new Set(ahead.map((a) => a.coachUserId))] }) : undefined;
+  const issues = new Map(slots.map((s) => [s.id, judge!.issues(s.coachUserId, s, 'lead').map((i) => i.message)]));
   return rows.map((r) => ({
     id: r.appointment.id,
     ...shown(r),
     capacity: r.appointment.capacity,
     status: r.appointment.status,
-    clients: booked
-      .filter((b) => b.booking.appointmentId === r.appointment.id)
-      .map(({ booking: b, person }) => ({
-        id: b.id,
-        person,
-        status: b.status,
-        late: b.late,
-        checkedIn: b.status === 'completed',
-        payment: payments.get(b.id)!,
-        series: series.get(b.seriesId) ?? null,
-        createdAt: b.createdAt.toISOString(),
-      })),
-    issues: judge ? slots.filter((s) => s.id === r.appointment.id).flatMap((s) => judge.issues(s.coachUserId, s, 'lead').map((i) => i.message)) : [],
+    clients: (clients.get(r.appointment.id) ?? []).map(({ booking: b, person }) => ({
+      id: b.id,
+      person,
+      status: b.status,
+      late: b.late,
+      checkedIn: b.status === 'completed',
+      payment: payments.get(b.id)!,
+      series: series.get(b.seriesId) ?? null,
+      createdAt: b.createdAt.toISOString(),
+    })),
+    issues: issues.get(r.appointment.id) ?? [],
   }));
 }
 
@@ -106,6 +106,13 @@ export async function getAppointment(tx: Tx, appointmentId: string, now: Date) {
   const [view] = await withClients(tx, await select(tx).where(eq(appointments.id, appointmentId)), now);
   if (!view) throw notFound('Appointment not found');
   return view;
+}
+
+/** Whose appointment it is, to decide who may change it. */
+export async function coachOf(tx: Tx, appointmentId: string): Promise<string> {
+  const [row] = await tx.select({ coachUserId: appointments.coachUserId }).from(appointments).where(eq(appointments.id, appointmentId));
+  if (!row) throw notFound('Appointment not found');
+  return row.coachUserId;
 }
 
 /** The appointment a booking is in, for the answer to a change of that booking. */

@@ -5,48 +5,22 @@ import { useState } from 'react';
 import {
   api,
   failure,
-  type Benchmark,
+
   type LoggedResult,
-  type Movement,
-  type Person,
+
+
   type PersonResult,
   type Program,
-  type TrainingSettings,
+
   type Workout,
   type WorkoutPart,
 } from '@/lib/api';
-import { addDays, formatCalendarDate, formatDayTime, formatLocalTime, fullName, text, wholeNumber, zoneAbbreviation, zonedToInstant } from '@/lib/format';
-import { useDebounced, useLoad } from '@/lib/hooks';
+import { addDays, formatCalendarDate, formatDayTime, fullName, text, wholeNumber, zoneAbbreviation, zonedToInstant } from '@/lib/format';
+import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { Badge, Button, EmptyState, Field, Form, Modal, Notice, Select, Table, Td, Th } from '@/app/ui';
 import { RecordNotice, ResultForm } from './training';
-
-export function usePrograms() {
-  const { orgId } = useStaff();
-  return useLoad<Program[]>(() => api.GET('/v1/orgs/{orgId}/programs', { params: { path: { orgId } } }), [orgId]);
-}
-export function useTrainingSettings() {
-  const { orgId } = useStaff();
-  return useLoad<TrainingSettings>(() => api.GET('/v1/orgs/{orgId}/training-settings', { params: { path: { orgId } } }), [orgId]);
-}
-export function useMovements() {
-  const { orgId } = useStaff();
-  return useLoad<Movement[]>(() => api.GET('/v1/orgs/{orgId}/movements', { params: { path: { orgId } } }), [orgId]);
-}
-export function useBenchmarks() {
-  const { orgId } = useStaff();
-  return useLoad<Benchmark[]>(() => api.GET('/v1/orgs/{orgId}/benchmarks', { params: { path: { orgId } } }), [orgId]);
-}
-
-/** Program ids that are no longer in use keep their place where one of them is already chosen. */
-export const programOptions = (programs: Program[], chosen?: string | null) =>
-  programs
-    .filter((p) => p.active || p.id === chosen)
-    .map((p) => (
-      <option key={p.id} value={p.id}>
-        {p.name}
-      </option>
-    ));
+import { programOptions, publishRule } from './training-lists';
 
 export function WorkoutStatus({ workout, timezone }: { workout: Workout; timezone: string | undefined }) {
   if (workout.status === 'draft') return <Badge>Draft</Badge>;
@@ -54,13 +28,6 @@ export function WorkoutStatus({ workout, timezone }: { workout: Workout; timezon
   return (
     <span className="inline-block rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand-ink">Publishes {formatDayTime(workout.publishAt!, timezone)}</span>
   );
-}
-
-/** When the program's workouts become visible, in words. */
-export function publishRule(program: Pick<Program, 'publishDaysBefore' | 'publishTime'>): string {
-  const days = program.publishDaysBefore;
-  const when = days === 0 ? 'On the day' : days === 1 ? 'The day before' : `${days} days before`;
-  return `${when} at ${formatLocalTime(program.publishTime)}`;
 }
 
 export function PublishDialog({ workouts, program, onClose, onDone }: { workouts: Workout[]; program: Program; onClose: () => void; onDone: () => void }) {
@@ -273,42 +240,6 @@ export function ResultGrid({ workout, roster, sessionId, loadUnit }: { workout: 
             }}
           />
         </Modal>
-      )}
-    </div>
-  );
-}
-
-export function PersonSearch({ label, onPick }: { label: string; onPick: (person: Person) => void }) {
-  const { orgId } = useStaff();
-  const [q, setQ] = useState('');
-  const search = useDebounced(q.trim());
-  const people = useLoad<Person[]>(
-    search.length >= 2 ? () => api.GET('/v1/orgs/{orgId}/people', { params: { path: { orgId }, query: { q: search, limit: 8 } } }) : null,
-    [orgId, search],
-  );
-  const found = search.length >= 2 ? people.data : undefined;
-  return (
-    <div className="max-w-md space-y-2">
-      <Field label={label} type="search" value={q} maxLength={100} placeholder="Type a name or email" onChange={(event) => setQ(event.target.value)} />
-      {found?.length === 0 && <p className="text-sm text-muted">Nobody matches “{search}”.</p>}
-      {found && found.length > 0 && (
-        <ul aria-label="Search results" className="divide-y divide-border rounded-md border border-border">
-          {found.map((p) => (
-            <li key={p.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-              <span className="min-w-0 truncate">{fullName(p)}</span>
-              <Button
-                small
-                variant="secondary"
-                onClick={() => {
-                  onPick(p);
-                  setQ('');
-                }}
-              >
-                Add
-              </Button>
-            </li>
-          ))}
-        </ul>
       )}
     </div>
   );

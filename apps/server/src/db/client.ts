@@ -1,9 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
-import * as schema from './schema.js';
 
-export type Db = NodePgDatabase<typeof schema>;
+export type Db = NodePgDatabase;
 /** A transaction handle; has the same query API as Db. */
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -34,13 +33,13 @@ export function createDatabase(databaseUrl: string, log: { error(obj: object, ms
   });
   // Repeats what the client reported.
   pool.on('error', () => undefined);
-  const system = drizzle(pool, { schema });
+  const system = drizzle(pool);
   // Drizzle's own version keeps the client for good when "begin" fails, as it does on a connection that has just
   // died, and ten of those would leave the pool empty.
   system.transaction = async (fn, config) => {
     const client = await pool.connect();
     try {
-      return await drizzle(client, { schema }).transaction(fn, config);
+      return await drizzle(client).transaction(fn, config);
     } finally {
       client.release();
     }
@@ -50,8 +49,8 @@ export function createDatabase(databaseUrl: string, log: { error(obj: object, ms
     system,
     withOrg: (orgId, fn) =>
       system.transaction(async (tx) => {
-        await tx.execute(sql`select set_config('app.org_id', ${orgId}, true)`);
-        await tx.execute(sql`set local role openjim_app`);
+        // Setting "role" is SET LOCAL ROLE. Both in one statement, because every request waits for this round trip.
+        await tx.execute(sql`select set_config('app.org_id', ${orgId}, true), set_config('role', 'openjim_app', true)`);
         return fn(tx);
       }),
     close: () => pool.end(),

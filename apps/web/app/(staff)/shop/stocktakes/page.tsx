@@ -1,13 +1,13 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { api, failure, type Location, type Stocktake } from '@/lib/api';
+import { api, failure, type Stocktake } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { Badge, Button, Card, ErrorNote, Form, Loading, Modal, PageHeader, Select, Table, Td, Th } from '../../../ui';
+import { Badge, Button, Card, Form, LoadState, Modal, PageHeader, RowLink, Select, Table, Td, Th } from '../../../ui';
 
 const STATUS = {
   open: <Badge tone="warn">Under way</Badge>,
@@ -20,14 +20,13 @@ export default function StocktakesPage() {
   const router = useRouter();
   const path = { orgId };
   const stocktakes = useLoad<Stocktake[]>(() => api.GET('/v1/orgs/{orgId}/stocktakes', { params: { path } }), [orgId]);
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path } }), [orgId]);
+  const locations = useLocations();
   const [starting, setStarting] = useState(false);
   return (
     <>
       <PageHeader title="Stocktakes" subtitle="Count what is really there, and correct the stock by the difference." actions={<Button onClick={() => setStarting(true)}>Start a stocktake</Button>} />
       <Card>
-        <ErrorNote>{stocktakes.error}</ErrorNote>
-        {!stocktakes.data && !stocktakes.error && <Loading />}
+        <LoadState of={stocktakes} />
         {stocktakes.data?.length === 0 && <p className="text-sm text-muted">Nothing has been counted yet.</p>}
         {!!stocktakes.data?.length && (
           <Table
@@ -45,9 +44,9 @@ export default function StocktakesPage() {
             {stocktakes.data.map((s) => (
               <tr key={s.id}>
                 <Td>
-                  <Link href={`/shop/stocktakes/${s.id}`} className="font-medium text-brand-ink underline">
+                  <RowLink href={`/shop/stocktakes/${s.id}`} className="font-medium text-brand-ink underline">
                     {formatDateTime(s.createdAt, timezone)}
-                  </Link>
+                  </RowLink>
                 </Td>
                 <Td>{s.location.name}</Td>
                 <Td>{s.startedBy ?? '—'}</Td>

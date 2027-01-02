@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
+import type { ReplyChannel } from '@/lib/api';
 import { Button, Notice } from '@/app/ui';
+
+export const inboxChannels: Record<ReplyChannel['channel'], string> = { app: 'In the app', sms: 'Text', email: 'Email' };
 
 /** What someone wrote, on the side of whoever reads it (`mine`) or on the other. */
 export function Bubble({ mine, subject, children }: { mine: boolean; subject?: string | null; children: ReactNode }) {

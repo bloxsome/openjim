@@ -32,11 +32,9 @@ function formatterFor(zone: string): Intl.DateTimeFormat {
 
 /** What a clock on the wall in `zone` shows at `instantMs`, encoded as if that reading were UTC. */
 function wallClockMs(instantMs: number, zone: string): number {
-  const parts: Record<string, number> = {};
-  for (const part of formatterFor(zone).formatToParts(new Date(instantMs))) {
-    if (part.type !== 'literal') parts[part.type] = Number(part.value);
-  }
-  return Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour!, parts.minute!, parts.second!);
+  // "03/04/2026, 18:00:00". Asking for the parts one by one takes twice as long, and a calendar reads thousands of clocks.
+  const [month, day, year, hour, minute, second] = formatterFor(zone).format(instantMs).split(/\D+/).map(Number) as [number, number, number, number, number, number];
+  return Date.UTC(year, month - 1, day, hour, minute, second);
 }
 
 /** Milliseconds `zone` is ahead of UTC at `instantMs` (negative west of Greenwich). */

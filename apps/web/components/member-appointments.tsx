@@ -3,17 +3,18 @@
 import { bookingKey } from '@openjim/api-client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { appointmentWhen, BookingStatus, paymentWords } from '@/components/appointments';
+import { appointmentWhen, BookingStatus, paymentWords } from '@/components/appointment-words';
 import { repeats } from '@/components/appointment-series';
 import { SlotPicker } from '@/components/appointment-slots';
-import { AddMyPaymentMethod, methodLabel, useTestLabels } from '@/components/billing';
+import { AddMyPaymentMethod } from '@/components/billing';
+import { methodLabel, useTestLabels } from '@/components/payment-method-label';
 import { Few } from '@/components/few';
 import { appointmentBooking, canCheckIn, MemberCheckInButton, opensAtLabel, opensToday } from '@/components/member-checkin';
 import { api, failure, type AppointmentSlot, type MyAppointment, type MyAppointmentType, type MyCheckinSettings, type PaymentMethod } from '@/lib/api';
 import { formatDayTime, formatMoney } from '@/lib/format';
 import { useLoad, useNow, useRequestId, type Loaded } from '@/lib/hooks';
 import { useMembership } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, ErrorNote, Form, Loading, Modal, Select } from '@/app/ui';
+import { ActionButton, Badge, Button, Card, Form, LoadState, Modal, Select } from '@/app/ui';
 
 export function useMyAppointmentTypes() {
   const { orgId } = useMembership();
@@ -48,8 +49,7 @@ export function UpcomingAppointments({ appointments, types, onChanged }: { appoi
   };
   return (
     <>
-      <ErrorNote>{appointments.error}</ErrorNote>
-      {!appointments.data && !appointments.error && <Loading />}
+      <LoadState of={appointments} />
       {appointments.data?.length === 0 && <p className="text-sm text-muted">You have no appointment coming up.</p>}
       {!!appointments.data?.length && (
         <Few items={appointments.data} few={2} noun="appointments">
@@ -245,8 +245,7 @@ export function BookAppointment({ types, onBooked }: { types: Loaded<MyAppointme
 
   return (
     <Card title={child ? `Book with a coach for ${child.firstName}` : 'Book with a coach'}>
-      <ErrorNote>{types.error}</ErrorNote>
-      {!types.data && !types.error && <Loading />}
+      <LoadState of={types} />
       {types.data?.length === 0 && <p className="text-sm text-muted">This gym has no appointments to book online. Ask at the front desk.</p>}
       {booked && (
         <p role="status" className="oj-rise mb-4 rounded-md border border-success/35 bg-success-soft px-3 py-2 text-sm font-medium text-success">

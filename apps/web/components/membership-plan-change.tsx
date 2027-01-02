@@ -5,7 +5,7 @@ import { api, failure, type BillingSettings, type MemberPlanSwitchPreview, type 
 import { formatDate, formatMoney, planHint, text } from '@/lib/format';
 import { useLoad, useRequestId } from '@/lib/hooks';
 import { ActionButton, Button, ErrorNote, Field, Form, Loading, Modal, Notice, Select } from '@/app/ui';
-import type { MethodChoice } from './family';
+import type { MethodChoice } from './family-data';
 import { BookingList } from './membership-holds';
 import { isOneOf } from './options';
 

@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { DateField } from '@/components/DateField';
 import { Segments } from '@/components/Segments';
-import { Button, Choice, Empty, ErrorNotice, Field, Loading, Notice, Screen } from '@/components/ui';
+import { Button, Choice, Empty, ErrorNotice, Field, Loading, Notice, QueryError, Screen } from '@/components/ui';
 import { unwrap, type RecordMade } from '@/lib/api';
 import { useGym } from '@/lib/gym';
 import { useSession } from '@/lib/session';
@@ -39,7 +39,7 @@ export default function AddLiftScreen() {
   if (!query.data) {
     return (
       <Screen>
-        <ErrorNotice error={query.error} action={<Button label="Try again" variant="secondary" onPress={() => void query.reload()} />} />
+        <QueryError query={query} />
       </Screen>
     );
   }

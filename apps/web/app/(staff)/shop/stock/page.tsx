@@ -1,14 +1,14 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { api, type Location, type Product, type StockMovement } from '@/lib/api';
+import { api, type Product, type StockMovement } from '@/lib/api';
 import { useCommerce } from '@/components/commerce';
 import { variantLabel } from '@/components/retail';
 import { formatDateTime } from '@/lib/format';
 import { useLoad, useNewest } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { Button, Card, ErrorNote, Loading, PageHeader, Select, Table, Td, Th } from '../../../ui';
+import { Button, Card, LoadState, PageHeader, RowLink, Select, Table, Td, Th } from '../../../ui';
 
 const KINDS: Record<StockMovement['kind'], string> = { received: 'Received', sold: 'Sold', returned: 'Returned', adjusted: 'Corrected', transferred: 'Moved' };
 
@@ -17,7 +17,7 @@ export default function StockHistoryPage() {
   const { nameOf } = useCommerce();
   const path = { orgId };
   const products = useLoad<Product[]>(() => api.GET('/v1/orgs/{orgId}/products', { params: { path } }), [orgId]);
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path } }), [orgId]);
+  const locations = useLocations();
   const [variantId, setVariantId] = useState('');
   const [locationId, setLocationId] = useState('');
   const [productId, setProductId] = useState<string | null>();
@@ -58,8 +58,7 @@ export default function StockHistoryPage() {
             ))}
           </Select>
         </div>
-        <ErrorNote>{movements.error}</ErrorNote>
-        {!movements.data && !movements.error && <Loading />}
+        <LoadState of={movements} />
         {movements.data?.length === 0 && <p className="text-sm text-muted">Nothing has changed the stock yet.</p>}
         {movements.rows.length > 0 && (
           <Table
@@ -81,9 +80,9 @@ export default function StockHistoryPage() {
                 <Td>{m.variantName ? `${m.productName} (${m.variantName})` : m.productName}</Td>
                 <Td>
                   {m.saleId ? (
-                    <Link href={`/shop/sales/${m.saleId}`} className="text-brand-ink underline">
+                    <RowLink href={`/shop/sales/${m.saleId}`} className="text-brand-ink underline">
                       {KINDS[m.kind]}
-                    </Link>
+                    </RowLink>
                   ) : (
                     KINDS[m.kind]
                   )}

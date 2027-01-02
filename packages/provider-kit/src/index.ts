@@ -1,5 +1,6 @@
 export * from './payments.js';
 export * from './registry.js';
+export * from './webhooks.js';
 export * from './fake.js';
 export * from './messaging.js';
 export * from './messaging-fake.js';

@@ -1,14 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { AddMyPaymentMethod, InvoiceStatus, methodLabel, useTestLabels } from '@/components/billing';
+import { AddMyPaymentMethod, InvoiceStatus } from '@/components/billing';
+import { methodLabel, useTestLabels } from '@/components/payment-method-label';
 import { Few } from '@/components/few';
 import { api, failure, type BillingSettings, type Invoice, type PaymentMethod, type Plan, type Subscription } from '@/lib/api';
 import { formatDate, formatMoney, planHint } from '@/lib/format';
 import { useHashScroll, useLoad, type Loaded } from '@/lib/hooks';
 import { useMembership } from '@/lib/session';
-import { ActionButton, Badge, Card, ErrorNote, Loading, Modal } from '../../ui';
-import { BuyForm, forWhom, isCurrent, MembershipRow, MyInvoice, usePaidFor } from '../billing';
+import { ActionButton, Badge, Card, ErrorNote, LoadState, Loading, Modal } from '../../ui';
+import { BuyForm, forWhom, MembershipRow, MyInvoice } from '../billing';
+import { isCurrent, usePaidFor } from '../current-memberships';
 
 /** What they hold, what they can buy, what they pay with and what they paid. */
 export default function MemberMembershipPage() {
@@ -38,8 +40,7 @@ export default function MemberMembershipPage() {
     <div className="space-y-6 lg:grid lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start lg:gap-6 lg:space-y-0">
       <div className="space-y-6">
         <Card title={child ? `${child.firstName}’s memberships` : 'My memberships'}>
-          <ErrorNote>{subscriptions.error}</ErrorNote>
-          {!subscriptions.data && !subscriptions.error && <Loading />}
+          <LoadState of={subscriptions} />
           {current?.length === 0 && (
             <p className="text-sm text-muted">
               {child ? `${child.firstName} has` : 'You have'} no active membership or class pack. {mayPay ? 'Choose a plan below to book classes.' : 'Ask the gym about one.'}
@@ -117,8 +118,7 @@ function PaymentMethods({ methods, labels, onAdded }: { methods: Loaded<PaymentM
   const { orgId, child } = useMembership();
   return (
     <Card title={child ? 'Your own payment methods' : 'Payment methods'} id="payment-methods">
-      <ErrorNote>{methods.error}</ErrorNote>
-      {!methods.data && !methods.error && <Loading />}
+      <LoadState of={methods} />
       {methods.data && (
         <>
           {methods.data.length > 0 && (
@@ -156,8 +156,7 @@ function Invoices({ invoices }: { invoices: Loaded<Invoice[]> }) {
   const [open, setOpen] = useState<Invoice>();
   return (
     <Card title={child ? `${child.firstName}’s invoices` : 'Invoices'} id="invoices">
-      <ErrorNote>{invoices.error}</ErrorNote>
-      {!invoices.data && !invoices.error && <Loading />}
+      <LoadState of={invoices} />
       {invoices.data?.length === 0 && <p className="text-sm text-muted">No invoices yet. They appear here when something is bought.</p>}
       {!!invoices.data?.length && (
         <Few items={invoices.data} few={10} noun="invoices">

@@ -1,5 +1,5 @@
 import { api } from '@openjim/contracts';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppDeps } from '../app.js';
@@ -67,8 +67,8 @@ function endOf(series: SeriesRow, timezone: string, now: Date): Date | undefined
 /** Put the name, type and capacity of a series on its sessions. `upcoming` must be locked. */
 async function carryToSessions(tx: Tx, series: SeriesRow, upcoming: SessionRow[], now: Date): Promise<void> {
   const changes = { name: series.name, capacity: series.capacity, classTypeId: series.classTypeId };
+  await tx.update(classSessions).set(changes).where(inArray(classSessions.id, upcoming.map((s) => s.id)));
   for (const session of upcoming) {
-    await tx.update(classSessions).set(changes).where(eq(classSessions.id, session.id));
     if (changes.capacity > session.capacity) await promoteWaitlist(tx, { ...session, ...changes }, now);
   }
 }

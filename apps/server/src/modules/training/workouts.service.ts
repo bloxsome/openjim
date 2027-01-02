@@ -16,7 +16,7 @@ import {
   workoutParts,
   workouts,
 } from '../../db/schema.js';
-import { emit } from '../../events/outbox.js';
+import { emit, emitAll } from '../../events/outbox.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { isForeignKeyViolation, isUniqueViolation } from '../../lib/pg.js';
 import { addDays, daysBetween, localDate, zonedTimeToUtc } from '../../lib/time.js';
@@ -366,7 +366,7 @@ async function announce(tx: Tx, orgId: string, now: Date, ids: string[]): Promis
     .set({ announcedAt: now })
     .where(and(inArray(workouts.id, ids), visibleAt(now), isNull(workouts.announcedAt)))
     .returning();
-  for (const workout of announced) await emit(tx, orgId, 'workout.published', eventOf(workout));
+  await emitAll(tx, orgId, 'workout.published', announced.map(eventOf));
   return announced.length;
 }
 

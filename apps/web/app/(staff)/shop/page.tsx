@@ -1,18 +1,17 @@
 'use client';
 
-import Link from 'next/link';
 import { useState } from 'react';
 import { api, type Location, type Sale, type SalesSummary } from '@/lib/api';
 import { PAID_WITH, SaleStatus } from '@/components/retail';
 import { LocationSelect, useDeskLocation } from '@/components/schedule';
 import { formatMoney, formatTime, todayIn } from '@/lib/format';
 import { useLoad, useNewest } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { Button, Card, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, PageHeader, Table, Td, Th } from '../../ui';
+import { Button, Card, EmptyState, Field, LinkButton, LoadError, LoadState, Loading, PageHeader, RowLink, Table, Td, Th } from '../../ui';
 
 export default function SalesPage() {
-  const { orgId } = useStaff();
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path: { orgId } } }), [orgId]);
+  const locations = useLocations();
   const [location, choose] = useDeskLocation(locations.data);
   const [chosen, setDate] = useState<string>();
   if (!locations.data) return locations.error ? <LoadError error={locations.error} onRetry={locations.reload} /> : <Loading />;
@@ -107,8 +106,7 @@ function Sales({ location, date }: { location: Location; date: string }) {
   );
   return (
     <Card title="Sales">
-      <ErrorNote>{sales.error}</ErrorNote>
-      {!sales.data && !sales.error && <Loading />}
+      <LoadState of={sales} />
       {sales.data?.length === 0 && <p className="text-sm text-muted">Nothing was sold here on this day.</p>}
       {sales.rows.length > 0 && (
         <Table
@@ -128,9 +126,9 @@ function Sales({ location, date }: { location: Location; date: string }) {
             <tr key={sale.id}>
               <Td className="whitespace-nowrap">{formatTime(sale.createdAt, location.timezone)}</Td>
               <Td>
-                <Link href={`/shop/sales/${sale.id}`} className="font-medium text-brand-ink underline">
+                <RowLink href={`/shop/sales/${sale.id}`} className="font-medium text-brand-ink underline">
                   {sale.description}
-                </Link>
+                </RowLink>
               </Td>
               <Td>{sale.person?.name ?? <span className="text-muted">Walk-in</span>}</Td>
               <Td>{sale.soldBy ?? '—'}</Td>

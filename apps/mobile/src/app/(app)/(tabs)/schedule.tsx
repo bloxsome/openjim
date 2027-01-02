@@ -76,10 +76,9 @@ function Classes() {
   });
 
   // An extra: the schedule does not wait for it, and says nothing if it fails.
-  const workouts = useQuery(`today:${orgId}:${today}`, async () => {
-    const training = await unwrap(api.GET('/v1/my/orgs/{orgId}/training', { params: { path: { orgId } } }));
-    return unwrap(api.GET('/v1/my/orgs/{orgId}/workouts', { params: { path: { orgId }, query: { from: training.today, to: training.today } } }));
-  });
+  const workouts = useQuery(`today:${orgId}:${today}`, () =>
+    unwrap(api.GET('/v1/my/orgs/{orgId}/workouts', { params: { path: { orgId }, query: { from: today, to: today } } })),
+  );
 
   const coaching = useQuery(`coaching:${orgId}`, () => unwrap(api.GET('/v1/my/orgs/{orgId}/appointment-types', { params: { path: { orgId } } })));
 

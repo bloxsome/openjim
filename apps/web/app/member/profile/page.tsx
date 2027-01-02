@@ -6,7 +6,7 @@ import { MemberPushSwitches } from '@/components/push-preferences';
 import { fullName, text } from '@/lib/format';
 import { useHashScroll, useLoad } from '@/lib/hooks';
 import { useMembership } from '@/lib/session';
-import { Button, Card, Details, ErrorNote, Field, Form, LinkButton, Loading, Switch } from '../../ui';
+import { Button, Card, Details, ErrorNote, Field, Form, LinkButton, LoadState, Loading, Switch } from '../../ui';
 import { Waivers } from '../waivers';
 
 /** Who they are to the gym, what it may send them, and what they signed. */
@@ -16,8 +16,7 @@ export default function MemberProfilePage() {
   useHashScroll(!!(profile.data || profile.error));
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <ErrorNote>{profile.error}</ErrorNote>
-      {!profile.data && !profile.error && <Loading />}
+      <LoadState of={profile} />
       {profile.data && <AboutMe person={profile.data.person} onSaved={profile.set} />}
       <Waivers />
       {!child && <Messages />}

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { AddMethodFlow } from '@/components/AddMethodFlow';
 import { CardHead } from '@/components/membership/CardHead';
-import { MembershipCard, membershipName, type Act, type Canceling } from '@/components/membership/MembershipCard';
+import { MembershipCard, membershipName, type Canceling } from '@/components/membership/MembershipCard';
 import { Badge, Button, Card, Empty, ErrorNotice, Loading, Muted, Notice, Row, Screen, SectionTitle } from '@/components/ui';
 import { unwrap, type Ok, type PaymentMethod, type Plan, type Subscription } from '@/lib/api';
 import { confirm } from '@/lib/confirm';
@@ -13,7 +13,7 @@ import { clearSetupOutcome } from '@/lib/hostedSetup';
 import { useSession } from '@/lib/session';
 import { spoken } from '@/lib/spoken';
 import { makeStyles } from '@/lib/theme';
-import { useAction } from '@/lib/useAction';
+import { useReportedAction, type Act } from '@/lib/useAction';
 import { useQuery } from '@/lib/useQuery';
 
 type Invoice = Ok<'/v1/my/orgs/{orgId}/invoices', 'get'>[number];
@@ -25,8 +25,6 @@ export default function MembershipScreen() {
   const { api } = useSession();
   const { orgId, gym, child, mayPay } = useGym();
   const personId = child?.personId ?? gym.personId;
-  const { busy, error, run } = useAction();
-  const [done, setDone] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   /** The membership whose payment method is being changed. */
   const [changing, setChanging] = useState<string | null>(null);
@@ -46,6 +44,8 @@ export default function MembershipScreen() {
     return { subscriptions, plans, methods, invoices, settings, paidFor };
   });
 
+  const { busy, error, done, setDone, act: report } = useReportedAction(query.reload);
+
   if (query.loading) return <Loading label="Loading your membership…" />;
   const { subscriptions = [], plans = [], methods = [], invoices = [], settings, paidFor = [] } = query.data ?? {};
   const current = subscriptions.filter(live);
@@ -53,14 +53,9 @@ export default function MembershipScreen() {
   const pastDue = [...current, ...paidFor].filter((s) => s.status === 'past_due');
 
   const act: Act = (name, action) =>
-    run(name, async () => {
-      setDone(null);
+    report(name, () => {
       clearSetupOutcome();
-      try {
-        setDone(await action());
-      } finally {
-        await query.reload();
-      }
+      return action();
     });
 
   const startChanging = (s: Subscription) => {

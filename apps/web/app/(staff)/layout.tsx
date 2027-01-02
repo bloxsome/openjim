@@ -4,13 +4,13 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, type Me } from '@/lib/api';
-import { ConfirmEmailNotice, endSession } from '@/components/account';
+import { ConfirmEmailNotice, endSession, LoadingAccount } from '@/components/account';
 import { ORG_STORAGE_KEY, StaffContext, type Staff } from '@/lib/session';
 import { destinationsFor, groupsFor, shortcutsFor } from '@/lib/staff-nav';
 import { GymTheme } from '@/components/gym-theme';
-import { useUnreadConversations } from '@/components/inbox';
+import { useUnreadConversations } from '@/components/inbox-count';
 import { BottomBar, CommandBar, GroupedNav, SearchButton } from '@/components/staff-nav';
-import { Button, ErrorNote, LinkButton, Loading, Modal } from '../ui';
+import { Button, ErrorNote, LinkButton, Modal } from '../ui';
 import { SourceLink } from '../../components/source-link';
 
 export default function StaffLayout({ children }: { children: ReactNode }) {
@@ -94,13 +94,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
       </main>
     );
   }
-  if (!me) {
-    return (
-      <main className="p-8">
-        <Loading />
-      </main>
-    );
-  }
+  if (!me) return <LoadingAccount />;
   if (!staff) {
     return (
       <main className="mx-auto max-w-md space-y-4 p-8">

@@ -3,9 +3,11 @@
 import { REPORT_KEYS, REPORT_PERIODS, REPORTS, type ReportKey } from '@openjim/contracts/reports';
 import { notFound, useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { EmptyState, Field, LoadError, Loading, PageHeader, Select } from '@/app/ui';
-import { FigureTile, PeriodNote, ReportSection, SummaryEmailButton } from '@/components/reports';
+import { FigureTile, ReportSection, SummaryEmailButton } from '@/components/reports';
+import { PeriodNote } from '@/components/report-notes';
 import { api, type Location, type Report } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 
 export default function ReportPage() {
@@ -46,7 +48,7 @@ function ReportView({ report: key }: { report: ReportKey }) {
     () => api.GET('/v1/orgs/{orgId}/reports/{report}', { params: { path: { ...path, report: key }, query: query as Report['range'] } }),
     [orgId, key, JSON.stringify(query)],
   );
-  const locations = useLoad<Location[]>(byLocation ? () => api.GET('/v1/orgs/{orgId}/locations', { params: { path } }) : null, [orgId, byLocation]);
+  const locations = useLocations(byLocation);
   const report = loaded.data;
 
   const currencies = [...new Set([...(report?.tiles ?? []).map((t) => t.currency), ...(report?.sections ?? []).flatMap((s) => s.rows.map((r) => r.currency))])]

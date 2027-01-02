@@ -115,7 +115,7 @@ pnpm openapi && pnpm --filter @openjim/api-client build
 
 **A provider** for payments, email, texts or notifications:
 
-1. Create `providers/<payments|email|sms|push>-<name>` like the ones next to it, implementing `PaymentProvider`, `EmailProvider`, `SmsProvider` or `PushProvider` from `@openjim/provider-kit`.
+1. Create `providers/<payments|email|sms|push>-<name>` like the ones next to it, implementing `PaymentProvider`, `EmailProvider`, `SmsProvider` or `PushProvider` from `@openjim/provider-kit`. Read and compare the signature of a webhook with `headerOf` and `sameSignature` from there.
 2. Run the matching contract suite from `@openjim/provider-kit/testing` in its tests.
 3. Register it in `apps/server/src/main.ts`. `vitest.config.mts` finds its tests by itself.
 4. Say in its README which checks against the real service have been done.

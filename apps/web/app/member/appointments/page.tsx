@@ -2,7 +2,7 @@
 
 import { ChevronLeft } from 'lucide-react';
 import Link from 'next/link';
-import { appointmentWhen, BookingStatus, paymentWords } from '@/components/appointments';
+import { appointmentWhen, BookingStatus, paymentWords } from '@/components/appointment-words';
 import { BookAppointment, UpcomingAppointments, useMyAppointments, useMyAppointmentTypes } from '@/components/member-appointments';
 import { Card, ErrorNote } from '../../ui';
 

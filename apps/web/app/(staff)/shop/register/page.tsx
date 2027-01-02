@@ -5,7 +5,7 @@ import { api, failure, type CommerceConnection, type CommerceLink, type Commerce
 import { formatDateTime } from '@/lib/format';
 import { useLoad, useNewest, usePoll } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, Details, EmptyState, ErrorNote, LoadError, Loading, Modal, Notice, PageHeader, Select, Table, Td, Th } from '../../../ui';
+import { ActionButton, Badge, Button, Card, Details, EmptyState, ErrorNote, LoadError, LoadState, Loading, Modal, Notice, PageHeader, Select, Table, Td, Th } from '../../../ui';
 import { Keys, products, Settings, type Owner, type Till } from './setup';
 
 export default function RegisterPage() {
@@ -220,8 +220,7 @@ function Log({ connection }: { connection: CommerceConnection }) {
   const log = useNewest<CommerceLogEntry>(logOf(orgId, 'all'), [orgId, ...newsOf(connection)]);
   return (
     <Card title="Activity">
-      <ErrorNote>{log.error}</ErrorNote>
-      {!log.data && !log.error && <Loading />}
+      <LoadState of={log} />
       {log.data?.length === 0 && <p className="text-sm text-muted">Nothing has been changed yet.</p>}
       {log.rows.length > 0 && (
         <ul aria-label="Activity" className="divide-y divide-border">

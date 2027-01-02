@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { countWords } from '@/components/audience';
@@ -8,7 +7,7 @@ import { AutomationSwitch, triggerWords } from '@/components/automations';
 import { api, failure, type Automation, type AutomationPreset } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Button, Card, EmptyState, ErrorNote, LinkButton, LoadError, Loading, Modal, Table, Td, Th } from '../../../ui';
+import { ActionButton, Button, Card, EmptyState, LinkButton, LoadError, LoadState, Loading, Modal, RowLink, Table, Td, Th } from '../../../ui';
 
 export default function AutomationsPage() {
   const { orgId, can } = useStaff();
@@ -53,9 +52,9 @@ export default function AutomationsPage() {
           {data.map((a) => (
             <tr key={a.id}>
               <Td className="max-w-xs">
-                <Link href={`/messages/automations/${a.id}`} className="font-medium break-words text-brand-ink underline">
+                <RowLink href={`/messages/automations/${a.id}`} className="font-medium break-words text-brand-ink underline">
                   {a.name}
-                </Link>
+                </RowLink>
               </Td>
               <Td className="max-w-xs">{triggerWords(a.trigger)}</Td>
               <Td>
@@ -89,8 +88,7 @@ function Presets() {
       <p className="text-muted">
         You get your own copy of the automation and its templates to change as you like. It starts paused: nothing is sent until you switch it on.
       </p>
-      <ErrorNote>{presets.error}</ErrorNote>
-      {!presets.data && !presets.error && <Loading />}
+      <LoadState of={presets} />
       <ul aria-label="Presets" className="divide-y divide-border">
         {presets.data?.map((preset) => (
           <li key={preset.key} className="flex flex-wrap items-start justify-between gap-3 py-3">

@@ -1,6 +1,6 @@
 import { formatMoney } from '@openjim/contracts/money';
 import { creditWords, planLimits, taxLabel } from '@openjim/contracts/plans';
-import { knownZone, zoneName, zoneNote } from '@openjim/contracts/zones';
+import { dateFormat, knownZone, zoneName, zoneNote } from '@openjim/contracts/zones';
 import type { ClassSession, PaymentMethod, Plan } from './api';
 
 export { planLimits, taxLabel, zoneName, zoneNote };
@@ -14,7 +14,7 @@ type Times = Pick<ClassSession, 'startsAt' | 'endsAt'>;
 // gym's own for everything else. What an older app remembers of a gym has no zone: the phone's then.
 
 const zoned = (options: Intl.DateTimeFormatOptions) => (iso: string | Date, timeZone: string | undefined) =>
-  new Intl.DateTimeFormat(undefined, { ...options, timeZone: knownZone(timeZone) }).format(new Date(iso));
+  dateFormat(undefined, { ...options, timeZone: knownZone(timeZone) }).format(new Date(iso));
 
 /** "6:30 PM" */
 export const timeIn = zoned({ hour: 'numeric', minute: '2-digit' });
@@ -24,7 +24,7 @@ const weekdayIn = zoned({ weekday: 'short', month: 'short', day: 'numeric' });
 const dayAndTime = zoned({ weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 const part = (at: Date, options: Intl.DateTimeFormatOptions, type: Intl.DateTimeFormatPartTypes) =>
-  new Intl.DateTimeFormat('en-US', options).formatToParts(at).find((p) => p.type === type)?.value ?? '';
+  dateFormat('en-US', options).formatToParts(at).find((p) => p.type === type)?.value ?? '';
 /** The calendar date (YYYY-MM-DD) in a zone. */
 export function dayIn(at: string | Date | number, timeZone: string): string {
   const options = { timeZone: knownZone(timeZone), year: 'numeric', month: '2-digit', day: '2-digit' } as const;

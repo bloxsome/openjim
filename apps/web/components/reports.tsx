@@ -3,11 +3,12 @@
 import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
-import { formatRange, formatValue, changeOf, NO_CHANGE, type Bucket, type Column, type Row, type Section, type Tile } from '@/lib/report';
+import { formatValue, changeOf, NO_CHANGE, type Bucket, type Column, type Row, type Section, type Tile } from '@/lib/report';
 import { api, failure } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
-import { Button, Card, Form, LoadError, Loading, Modal, Select, Table, Td, Th } from '@/app/ui';
+import { Button, Card, Form, LoadState, Modal, RowLink, Select, Table, Td, Th } from '@/app/ui';
 import { isOneOf } from './options';
+import { Definitions } from './report-notes';
 import { TimeChart } from './time-chart';
 
 const TONES = { good: 'text-success', bad: 'text-danger', neutral: 'text-muted' };
@@ -38,27 +39,6 @@ export function FigureTile({ tile, href, explain = true }: { tile: Tile; href?: 
   );
 }
 
-/** What figures mean, once each. */
-export function Definitions({ columns }: { columns: Array<Pick<Column, 'key' | 'label' | 'definition'>> }) {
-  const defined = columns.filter((c, i) => c.definition && columns.findIndex((o) => o.definition === c.definition) === i);
-  if (defined.length === 0) return null;
-  return (
-    <details className="group text-sm">
-      <summary className="flex w-fit min-h-6 cursor-pointer list-none items-center gap-1 rounded-sm text-muted hover:text-text coarse:min-h-11 [&::-webkit-details-marker]:hidden">
-<ChevronRight aria-hidden size={16} strokeWidth={1.75} className="shrink-0 transition-transform group-open:rotate-90" />
-What the figures mean</summary>
-      <dl className="mt-2 max-w-prose space-y-2">
-        {defined.map((c) => (
-          <div key={c.key}>
-            <dt className="font-medium">{c.label}</dt>
-            <dd className="text-muted">{c.definition}</dd>
-          </div>
-        ))}
-      </dl>
-    </details>
-  );
-}
-
 const ROWS_AT_FIRST = 15;
 const isNumber = (c: Column) => c.unit !== 'text' && c.unit !== 'date';
 
@@ -71,9 +51,9 @@ function ReportTable({ section, bar, currency }: { section: Section; bar?: strin
     const text = formatValue(row[c.key], c.unit, currency);
     if (c.key === 'name' && row.personId) {
       return (
-        <Link href={`/people/${row.personId}`} className="font-medium text-brand-ink underline">
+        <RowLink href={`/people/${row.personId}`} className="font-medium text-brand-ink underline">
           {text}
-        </Link>
+        </RowLink>
       );
     }
     if (c.key !== bar) return text;
@@ -210,16 +190,6 @@ Show as a table</summary>
   );
 }
 
-/** Which days are shown and what they are compared with. */
-export function PeriodNote({ frame }: { frame: { range: { from: string; to: string }; previous: { from: string; to: string }; partial: boolean; timezone: string } }) {
-  return (
-    <p className="text-sm text-muted">
-      {formatRange(frame.range)}
-      {frame.partial && ', today so far included'}. Compared with {formatRange(frame.previous)}. Days are those of {frame.timezone.replaceAll('_', ' ')}.
-    </p>
-  );
-}
-
 /** Choose to get the main figures by email. Everyone chooses for themselves. */
 export function SummaryEmailButton({ orgId, email }: { orgId: string; email: string }) {
   const [open, setOpen] = useState(false);
@@ -238,8 +208,7 @@ function SummaryEmailDialog({ orgId, email, onClose }: { orgId: string; email: s
   const current = useLoad(() => api.GET('/v1/orgs/{orgId}/report-summary', { params: { path } }), [orgId]);
   return (
     <Modal title="Main figures by email" onClose={onClose}>
-      <LoadError error={current.error} onRetry={current.reload} />
-      {!current.data && !current.error && <Loading />}
+      <LoadState of={current} retry />
       {current.data && (
         <Form
           submit="Save"

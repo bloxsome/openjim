@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
-import { classSeries } from '../db/schema.js';
-import { assertLocation, generateSessions } from '../modules/schedule.service.js';
+import { classSeries, locations } from '../db/schema.js';
+import { assertLocation, dueOf, generateSessions } from '../modules/schedule.service.js';
 import type { ScheduledJob } from './index.js';
 
 /**
@@ -12,14 +12,18 @@ const generate: ScheduledJob = {
   name: 'schedule.generate',
   cron: '20 3 * * *',
   async run({ db, log }, now) {
-    const due = await db.system
-      .select({ id: classSeries.id, orgId: classSeries.orgId })
+    const all = await db.system
+      .select({ series: classSeries, timezone: locations.timezone })
       .from(classSeries)
+      .innerJoin(locations, eq(locations.id, classSeries.locationId))
       .where(eq(classSeries.active, true));
 
     let created = 0;
-    for (const { id, orgId } of due) {
+    for (const { series: listed, timezone } of all) {
+      const { id, orgId } = listed;
       try {
+        // On most days the horizon reaches no further class of a weekly series.
+        if (!dueOf(listed, timezone, now)?.times.length) continue;
         created += await db.withOrg(orgId, async (tx) => {
           // Re-read under a lock: the series may have been edited, or another worker may be generating it right now.
           const [series] = await tx.select().from(classSeries).where(eq(classSeries.id, id)).for('update');
@@ -33,7 +37,7 @@ const generate: ScheduledJob = {
         log.error({ err, seriesId: id, orgId }, 'could not generate sessions for a class series');
       }
     }
-    log.info({ series: due.length, sessionsCreated: created }, 'schedule.generate finished');
+    log.info({ series: all.length, sessionsCreated: created }, 'schedule.generate finished');
   },
 };
 

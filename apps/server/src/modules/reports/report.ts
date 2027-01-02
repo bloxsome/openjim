@@ -64,7 +64,8 @@ export interface Figure {
  * REPORTS and METRICS (packages/contracts) and in `reports` (index.ts).
  */
 export interface ReportDefinition {
-  figures(ctx: ReportContext): Promise<Figure[]>;
+  /** `wants` says whether any of some figures will be shown. The others are dropped whatever they are, so what only they need is better not read. */
+  figures(ctx: ReportContext, wants: (...anyOf: MetricKey[]) => boolean): Promise<Figure[]>;
   /** The figures that also go on the dashboard and into the summary email. */
   headline: MetricKey[];
   /** In the order they are shown. A section returns undefined when this caller may not see it. */
@@ -92,9 +93,10 @@ const sameFigure = (a: Figure, b: Figure) => a.metric === b.metric && a.currency
 
 /** Tiles with the figures of the period before next to them. */
 export async function tilesOf(report: ReportDefinition, ctx: ReportContext, only?: MetricKey[]): Promise<Tile[]> {
-  const pick = (figures: Figure[]) => figures.filter((f) => !only || only.includes(f.metric));
-  const current = pick(await report.figures(ctx));
-  const before = pick(await report.figures(contextBefore(ctx)));
+  const wants = (...anyOf: MetricKey[]) => !only || anyOf.some((key) => only.includes(key));
+  const figuresOf = async (of: ReportContext) => (await report.figures(of, wants)).filter((f) => wants(f.metric));
+  const current = await figuresOf(ctx);
+  const before = await figuresOf(contextBefore(ctx));
   // A currency taken in the period before and no longer is still worth a line.
   const gone = before.filter((b) => !b.now && !current.some((c) => sameFigure(b, c))).map((b) => ({ ...b, value: 0 }));
   return [...current, ...gone].map((figure) => {
@@ -110,13 +112,20 @@ export const isReportAllowed = (key: ReportKey, can: ReportContext['can']): bool
 
 // Dates in SQL ------------------------------------------------------------------
 
+/** The calendar day an instant falls on in one time zone. To group by, this is faster than `isoDay`, whose text has to be made for every row. */
+export const dayOf = (instant: SQL, zone: SQL | string): SQL => sql`(${instant} at time zone ${zone})::date`;
+
 export const isoDay = (instant: SQL, zone: SQL | string): SQL => sql`to_char(${instant} at time zone ${zone}, 'YYYY-MM-DD')`;
 
+/** The first instant of the range in one time zone, and the first after it. */
+const limits = ({ from, to }: DateRange, zone: string): { start: Date; end: Date } => ({ start: zonedTimeToUtc(from, '00:00', zone), end: zonedTimeToUtc(addDays(to, 1), '00:00', zone) });
+
+const between = (instant: SQL, start: Date, end: Date): SQL => sql`(${instant} >= ${start.toISOString()}::timestamptz and ${instant} < ${end.toISOString()}::timestamptz)`;
+
 /** An instant falls on one of the range's days in one time zone. */
-export function within(instant: SQL, { from, to }: DateRange, zone: string): SQL {
-  const start = zonedTimeToUtc(from, '00:00', zone).toISOString();
-  const end = zonedTimeToUtc(addDays(to, 1), '00:00', zone).toISOString();
-  return sql`(${instant} >= ${start}::timestamptz and ${instant} < ${end}::timestamptz)`;
+export function within(instant: SQL, range: DateRange, zone: string): SQL {
+  const { start, end } = limits(range, zone);
+  return between(instant, start, end);
 }
 
 /**
@@ -125,17 +134,25 @@ export function within(instant: SQL, { from, to }: DateRange, zone: string): SQL
  * is what lets the database use its index and choose a good plan. Join the
  * locations themselves with a left join: an inner one changes nothing, but the
  * database would expect it to drop most of the rows.
+ *
+ * With several time zones, take the time from the first of them to begin to the
+ * last to end, and leave out the few hours that are not in the range at each
+ * location. Asked instead for the hours of one zone or those of another, the
+ * database expected a hundredth of the rows and compared them all with each other.
  */
 export function atLocations({ locations, everywhere, range }: Pick<ReportContext, 'locations' | 'everywhere' | 'range'>, instant: SQL, location: SQL): SQL {
   if (!locations.length) return sql`false`;
-  const zones = [...Map.groupBy(locations, (l) => l.timezone)];
+  const zones = [...Map.groupBy(locations, (l) => l.timezone)].map(([zone, own]) => ({ ...limits(range, zone), ids: sql`${sql.param(own.map((l) => l.id))}::uuid[]` }));
+  const start = new Date(Math.min(...zones.map((z) => z.start.getTime())));
+  const end = new Date(Math.max(...zones.map((z) => z.end.getTime())));
+  const conditions = [between(instant, start, end)];
   // Naming every location would make the database expect a fraction of the rows, and read them one by one.
-  if (everywhere && zones.length === 1) return within(instant, range, zones[0]![0]);
-  const parts = zones.map(([zone, own]) => sql`(${location} = any(${sql.param(own.map((l) => l.id))}::uuid[]) and ${within(instant, range, zone)})`);
-  if (parts.length === 1) return parts[0]!;
-  // Midnight is never more than a day apart. Without these bounds the index on the time is of no use to an "or".
-  const bounds = within(instant, { from: addDays(range.from, -1), to: addDays(range.to, 1) }, 'UTC');
-  return sql`(${bounds} and (${sql.join(parts, sql` or `)}))`;
+  if (!everywhere) conditions.push(sql`${location} = any(${sql.param(locations.map((l) => l.id))}::uuid[])`);
+  for (const z of zones) {
+    if (z.start > start) conditions.push(sql`not (${location} = any(${z.ids}) and ${between(instant, start, z.start)})`);
+    if (z.end < end) conditions.push(sql`not (${location} = any(${z.ids}) and ${between(instant, z.end, end)})`);
+  }
+  return sql`(${sql.join(conditions, sql` and `)})`;
 }
 
 export async function query<T>(tx: Tx, statement: SQL): Promise<T[]> {

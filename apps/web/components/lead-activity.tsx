@@ -5,8 +5,8 @@ import { api, type Lead, type TimelineEntry } from '@/lib/api';
 import { formatCalendarDate, formatDateTime, formatDayTime } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Card, Details, EmptyState, LoadError, Loading } from '@/app/ui';
-import { inboxChannels } from './inbox';
+import { Badge, Card, Details, EmptyState, LoadError, LoadState, Loading } from '@/app/ui';
+import { inboxChannels } from './conversation';
 import { LeadActions, StageBadge, stageName } from './leads';
 
 const channels = { ...inboxChannels, push: 'Notification in the app' };
@@ -48,8 +48,7 @@ export function ActivityTab({ personId, onChanged }: { personId: string; onChang
         )}
       </Card>
       <Card title="Timeline">
-        <LoadError error={timeline.error} onRetry={timeline.reload} />
-        {!timeline.data && !timeline.error && <Loading />}
+        <LoadState of={timeline} retry />
         {timeline.data?.length === 0 && <EmptyState title="Nothing yet">Notes, calls, messages, bookings and visits are listed here.</EmptyState>}
         {timeline.data && timeline.data.length > 0 && (
           <ol aria-label="Timeline" className="divide-y divide-border">

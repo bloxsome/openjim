@@ -90,12 +90,26 @@ export interface CalendarQuery {
   to: Date;
   /** Default: every active coach. */
   userIds?: string[];
+  /** All the locations of the gym, where the caller has read them for itself. */
+  places?: Array<Pick<typeof locations.$inferSelect, 'id' | 'timezone'>>;
 }
+
+/**
+ * A class or appointment that reaches into a stretch of time began at most this long before it: the longest is over ten
+ * hours after its start, the time kept free behind it included. Indexes are by start, so without it every class a coach
+ * ever gave would be read.
+ */
+const LONGEST_MS = 86_400_000;
 
 /** The classes these coaches lead or assist that touch the given time. */
 async function classCommitments(tx: Tx, userIds: string[], from: Date, to: Date): Promise<Commitment[]> {
   const fields = { id: classSessions.id, label: classSessions.name, startsAt: classSessions.startsAt, endsAt: classSessions.endsAt };
-  const during = and(eq(classSessions.status, 'scheduled'), lt(classSessions.startsAt, to), gt(classSessions.endsAt, from));
+  const during = and(
+    eq(classSessions.status, 'scheduled'),
+    gt(classSessions.startsAt, new Date(from.getTime() - LONGEST_MS)),
+    lt(classSessions.startsAt, to),
+    gt(classSessions.endsAt, from),
+  );
   const rows = await unionAll(
     tx
       .select({ userId: classSessions.coachUserId, ...fields })
@@ -150,7 +164,16 @@ async function appointmentCommitments(tx: Tx, userIds: string[], from: Date, to:
     .select({ userId: appointments.coachUserId, id: appointments.id, label: appointmentTypes.name, from: appointments.blockedFrom, to: appointments.blockedTo })
     .from(appointments)
     .innerJoin(appointmentTypes, eq(appointmentTypes.id, appointments.typeId))
-    .where(and(eq(appointments.status, 'scheduled'), inArray(appointments.coachUserId, userIds), lt(appointments.blockedFrom, to), gt(appointments.blockedTo, from)));
+    .where(
+      and(
+        eq(appointments.status, 'scheduled'),
+        inArray(appointments.coachUserId, userIds),
+        gt(appointments.startsAt, new Date(from.getTime() - LONGEST_MS)),
+        lt(appointments.startsAt, new Date(to.getTime() + LONGEST_MS)),
+        lt(appointments.blockedFrom, to),
+        gt(appointments.blockedTo, from),
+      ),
+    );
   return rows.map(({ userId, id, label, from: start, to: end }) => ({ userId, id, label, from: start.getTime(), to: end.getTime() }));
 }
 
@@ -163,7 +186,7 @@ export async function coachCalendars(tx: Tx, query: CalendarQuery): Promise<Map<
   // A day either side covers every time zone.
   const firstDate = addDays(from.toISOString().slice(0, 10), -1);
   const lastDate = addDays(to.toISOString().slice(0, 10), 1);
-  const places = await tx.select({ id: locations.id, timezone: locations.timezone }).from(locations);
+  const places = query.places ?? (await tx.select({ id: locations.id, timezone: locations.timezone }).from(locations));
   const weekly = await tx.select().from(coachWeeklyHours).where(inArray(coachWeeklyHours.userId, userIds));
   const dated = await tx
     .select()

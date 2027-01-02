@@ -1,12 +1,12 @@
 'use client';
 
-import Link from 'next/link';
 import { Fragment, useState } from 'react';
-import { api, type Checkin, type Location, type OrgMember, type Person } from '@/lib/api';
+import { api, type Checkin, type OrgMember, type Person } from '@/lib/api';
 import { formatDateTime, fullName } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { Badge, Card, EmptyState, ErrorNote, Loading, Table, Td, Th } from '@/app/ui';
+import { Badge, Card, EmptyState, LoadState, RowLink, Table, Td, Th } from '@/app/ui';
 import { CheckInButton, problemWords } from './checkin';
 import { CredentialsCard } from './credentials';
 import { LocationSelect } from './schedule';
@@ -17,7 +17,7 @@ export function CheckinsTab({ person }: { person: Person }) {
     () => api.GET('/v1/orgs/{orgId}/people/{personId}/checkins', { params: { path: { orgId, personId: person.id } } }),
     [orgId, person.id],
   );
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path: { orgId } } }), [orgId]);
+  const locations = useLocations();
   const byId = new Map((locations.data ?? []).map((l) => [l.id, l]));
   const [chosen, setLocation] = useState<string>();
   const location = chosen ?? locations.data?.[0]?.id ?? '';
@@ -42,8 +42,7 @@ export function CheckinsTab({ person }: { person: Person }) {
       )}
       {can('attendance.manage') && <CredentialsCard person={person} />}
       <Card title="Check-in history">
-        <ErrorNote>{checkins.error}</ErrorNote>
-        {!checkins.data && !checkins.error && <Loading />}
+        <LoadState of={checkins} />
         {checkins.data?.length === 0 && (
           <EmptyState title="No check-ins yet">Check-ins appear here when {person.firstName} is checked in to a class or an open-gym visit.</EmptyState>
         )}
@@ -68,9 +67,9 @@ export function CheckinsTab({ person }: { person: Person }) {
                     <Td>{place?.name ?? '—'}</Td>
                     <Td>
                       {c.sessionId ? (
-                        <Link href={`/schedule/sessions/${c.sessionId}`} className="text-brand-ink underline">
+                        <RowLink href={`/schedule/sessions/${c.sessionId}`} className="text-brand-ink underline">
                           Class
-                        </Link>
+                        </RowLink>
                       ) : c.appointmentId ? (
                         'Appointment'
                       ) : (

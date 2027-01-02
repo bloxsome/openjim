@@ -81,7 +81,9 @@ export async function toTimeOff(tx: Tx, rows: TimeOffRow[], now: Date) {
     : new Map<string, string>();
   const out = [];
   for (const t of rows) {
-    const matters = t.status === 'requested' || t.status === 'approved';
+    // Once it is over in every time zone, nothing in it can still be to come.
+    const over = new Date(`${addDays(t.endsOn, 2)}T00:00:00Z`) <= now;
+    const matters = !over && (t.status === 'requested' || t.status === 'approved');
     out.push({
       id: t.id,
       userId: t.userId,

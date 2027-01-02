@@ -1,5 +1,7 @@
 import type { DomainEvent } from '@openjim/contracts';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setTimeout as pause } from 'node:timers/promises';
+import { PgBoss } from 'pg-boss';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createDatabase, type Database } from './db/client.js';
 import { messages, orgs } from './db/schema.js';
 import { emit } from './events/outbox.js';
@@ -62,6 +64,51 @@ describe('worker', () => {
     await expect.poll(() => received.length, soon).toBeGreaterThanOrEqual(names.length);
     expect([...received].sort()).toEqual([...names].sort());
     expect(await waiting()).toBe(0);
+  }, 30_000);
+
+  it('hands over what it relays at once, and more than one batch of it without waiting', async () => {
+    const received: string[] = [];
+    const worker = await start({ subscribers: [collector(received)] });
+    // By now its queue has been found empty, and is not looked at by itself for seconds.
+    await pause(500);
+    const names = Array.from({ length: 120 }, (_, i) => `Name ${i}`);
+    for (const name of names) await rename(name);
+    while ((await worker.relayNow()) > 0);
+    await expect.poll(() => received.length, { timeout: 2500 }).toBe(names.length);
+  }, 30_000);
+
+  it('puts events into the queue of every subscriber in the order they happened', async () => {
+    const subscribers = [collector([]), collector([]), collector([])];
+    const worker = await start({ subscribers });
+    const names = Array.from({ length: 30 }, (_, i) => `Name ${i}`);
+    for (const name of names) await rename(name);
+    expect(await worker.relayNow()).toBe(names.length);
+    for (const { name } of subscribers) {
+      const { rows } = await db.pool.query("select data -> 'payload' ->> 'name' as name from pgboss.job where name = $1 order by created_on", [`events.${name}`]);
+      expect(rows.map((r) => r.name)).toEqual(names);
+    }
+    expect(log.info.mock.calls.filter(([, msg]) => msg === 'domain event')).toHaveLength(names.length);
+  }, 30_000);
+
+  it('relays a batch again only once nothing of the failed one is still on its way', async () => {
+    const [failing, slow] = [collector([]), collector([])];
+    const worker = await start({ subscribers: [failing, slow] });
+    for (const name of ['First', 'Second']) await rename(name);
+    const send = PgBoss.prototype.send as (queue: string, event: object) => Promise<string | null>;
+    const spy = vi.spyOn(PgBoss.prototype, 'send') as unknown as MockInstance<typeof send>;
+    spy.mockRejectedValueOnce(new Error('connection lost')).mockImplementationOnce(async function (this: PgBoss, queue, event) {
+      await pause(300);
+      return send.call(this, queue, event);
+    });
+    try {
+      await expect(worker.relayNow()).rejects.toThrow('connection lost');
+      expect(await worker.relayNow()).toBe(2);
+    } finally {
+      spy.mockRestore();
+    }
+    await pause(400);
+    const { rows } = await db.pool.query("select data -> 'payload' ->> 'name' as name from pgboss.job where name = $1 order by created_on", [`events.${slow.name}`]);
+    expect(rows.map((r) => r.name)).toEqual(['First', 'First', 'Second']);
   }, 30_000);
 
   it('delivers again to a subscriber that failed, without holding up the others', async () => {

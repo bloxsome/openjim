@@ -3,7 +3,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { Segments } from '@/components/Segments';
-import { Button, Card, Empty, ErrorNotice, Loading, Muted, Notice, Screen } from '@/components/ui';
+import { Card, Empty, Loading, Muted, Notice, QueryError, Screen } from '@/components/ui';
 import { unwrap, type Leaderboard } from '@/lib/api';
 import { timeIn } from '@/lib/format';
 import { useGym } from '@/lib/gym';
@@ -49,7 +49,7 @@ export default function LeaderboardScreen() {
           {filter('divisionId', 'Group', 'Everyone', known.divisions, 1)}
         </>
       ) : null}
-      <ErrorNotice error={query.error} action={<Button label="Try again" variant="secondary" onPress={() => void query.reload()} />} />
+      <QueryError query={query} />
       {query.loading ? <Loading /> : null}
       {board?.hidden ? (
         <Notice>

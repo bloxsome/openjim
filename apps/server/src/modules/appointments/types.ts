@@ -6,7 +6,7 @@ import { appointmentTypes, coachProfiles, coachWeeklyHours, locations, orgs, tax
 import { emit } from '../../events/outbox.js';
 import { badRequest, notFound } from '../../lib/errors.js';
 import { formatAmount } from '../../lib/format.js';
-import { findTaxRate, type TaxRateRow } from '../billing/invoices.js';
+import type { TaxRateRow } from '../billing/invoices.js';
 import { totalOf } from '../billing/tax.js';
 import { assertLocation } from '../schedule.service.js';
 
@@ -88,8 +88,9 @@ export function termsOf(t: TypeRow, withoutAccount: boolean): string {
 /** Active types with who offers them and where, leaving out those nobody can be booked for. */
 export async function bookableTypes(tx: Tx, opts: { publicOnly: boolean }) {
   const types = await tx
-    .select()
+    .select({ type: appointmentTypes, tax: taxRates })
     .from(appointmentTypes)
+    .leftJoin(taxRates, eq(taxRates.id, appointmentTypes.taxRateId))
     .where(and(eq(appointmentTypes.active, true), opts.publicOnly ? eq(appointmentTypes.public, true) : undefined))
     .orderBy(asc(appointmentTypes.name));
   const places = await tx.select({ id: locations.id, name: locations.name, timezone: locations.timezone }).from(locations).orderBy(asc(locations.createdAt));
@@ -100,7 +101,7 @@ export async function bookableTypes(tx: Tx, opts: { publicOnly: boolean }) {
     .where(eq(coachProfiles.active, true))
     .orderBy(asc(coachProfiles.name));
   const found = [];
-  for (const t of types) {
+  for (const { type: t, tax } of types) {
     const offered = places.filter((l) => !t.locationIds || t.locationIds.includes(l.id));
     const who = coaches.filter((c) => (!t.coachUserIds || t.coachUserIds.includes(c.userId)) && offered.some((l) => l.id === c.locationId));
     if (!who.length) continue;
@@ -112,7 +113,7 @@ export async function bookableTypes(tx: Tx, opts: { publicOnly: boolean }) {
         description: t.description,
         durationMinutes: t.durationMinutes,
         capacity: t.capacity,
-        totalAmount: t.priceAmount === null ? null : totalOf(t.priceAmount, await findTaxRate(tx, t.taxRateId)),
+        totalAmount: t.priceAmount === null ? null : totalOf(t.priceAmount, tax),
         currency: t.currency,
         bookingHorizonDays: t.bookingHorizonDays,
         coaches: [...new Map(who.map(({ locationId: _locationId, ...c }) => [c.userId, c])).values()],

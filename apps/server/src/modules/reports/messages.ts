@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { SYSTEM_TEMPLATES } from '../messaging/catalogue.js';
-import { column, isoDay, metric, overTime, query, ratio, sum, within, type ReportContext, type ReportDefinition } from './report.js';
+import { column, dayOf, metric, overTime, query, ratio, sum, within, type ReportContext, type ReportDefinition } from './report.js';
 
 interface SentMessages {
   day: string;
@@ -25,7 +25,7 @@ const sentMessages = (ctx: ReportContext): Promise<SentMessages[]> =>
     query<SentMessages>(
       ctx.tx,
       sql`with m as (
-          select ${isoDay(sql`m.sent_at`, ctx.zone)} as day, m.channel, m.template_key, m.template_id, m.automation_id, m.broadcast_id, count(*)::int as sent,
+          select ${dayOf(sql`m.sent_at`, ctx.zone)} as day, m.channel, m.template_key, m.template_id, m.automation_id, m.broadcast_id, count(*)::int as sent,
             (count(*) filter (where m.status in ('delivered', 'complained')))::int as delivered, (count(*) filter (where m.status = 'bounced'))::int as bounced,
             (count(*) filter (where m.status = 'complained'))::int as complained, count(u.message_id)::int as unsubscribed
           from messages m
@@ -33,7 +33,7 @@ const sentMessages = (ctx: ReportContext): Promise<SentMessages[]> =>
           where ${within(sql`m.sent_at`, ctx.range, ctx.zone)} and m.status in ('sent', 'delivered', 'bounced', 'complained') and m.channel <> 'push'
           group by 1, 2, 3, 4, 5, 6
         )
-        select m.day, m.channel, m.template_key as "templateKey", m.template_id as "templateId", t.name as template, m.automation_id as "automationId", a.name as automation,
+        select to_char(m.day, 'YYYY-MM-DD') as day, m.channel, m.template_key as "templateKey", m.template_id as "templateId", t.name as template, m.automation_id as "automationId", a.name as automation,
           m.broadcast_id as "broadcastId", b.name as broadcast, m.sent, m.delivered, m.bounced, m.complained, m.unsubscribed
         from m left join message_templates t on t.id = m.template_id left join automations a on a.id = m.automation_id left join broadcasts b on b.id = m.broadcast_id`,
     ),
@@ -65,7 +65,7 @@ function templateOf(m: SentMessages): string {
 const ranked = (rows: SentMessages[], id: (m: SentMessages) => string, name: (m: SentMessages) => string) =>
   [...Map.groupBy(rows, (m) => `${m.channel} ${id(m)}`).values()]
     .map((own) => ({ name: name(own[0]!), channel: CHANNELS[own[0]!.channel], ...outcome(own) }))
-    .sort((a, b) => b.messages_sent - a.messages_sent || a.name.localeCompare(b.name));
+    .sort((a, b) => b.messages_sent - a.messages_sent || a.name.localeCompare(b.name) || a.channel.localeCompare(b.channel));
 
 export const messagesReport: ReportDefinition = {
   headline: [],

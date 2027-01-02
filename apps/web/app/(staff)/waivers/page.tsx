@@ -1,12 +1,11 @@
 'use client';
 
-import Link from 'next/link';
 import { useState } from 'react';
 import { api, failure, type Document } from '@/lib/api';
 import { text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Card, Checkbox, EmptyState, ErrorNote, Field, Form, Loading, Modal, PageHeader, Table, Td, Textarea, Th } from '../../ui';
+import { ActionButton, Badge, Button, Card, Checkbox, EmptyState, Field, Form, LoadState, Modal, PageHeader, RowLink, Table, Td, Textarea, Th } from '../../ui';
 
 export default function WaiversPage() {
   const { orgId, can } = useStaff();
@@ -29,8 +28,7 @@ export default function WaiversPage() {
         actions={manage && <Button onClick={() => setCreating(true)}>New waiver</Button>}
       />
       <Card>
-        <ErrorNote>{documents.error}</ErrorNote>
-        {!documents.data && !documents.error && <Loading />}
+        <LoadState of={documents} />
         {documents.data?.length === 0 && (
           <EmptyState title="No waivers yet" action={manage ? <Button onClick={() => setCreating(true)}>New waiver</Button> : undefined}>
             Add your liability waiver or house rules. Members must sign every required waiver before they can book a class or check in.
@@ -55,9 +53,9 @@ export default function WaiversPage() {
               <tr key={doc.id}>
                 <Td>
                   {manage ? (
-                    <Link href={`/waivers/${doc.id}`} className="font-medium text-brand-ink underline">
+                    <RowLink href={`/waivers/${doc.id}`} className="font-medium text-brand-ink underline">
                       {doc.name}
-                    </Link>
+                    </RowLink>
                   ) : (
                     <span className="font-medium">{doc.name}</span>
                   )}

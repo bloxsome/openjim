@@ -35,31 +35,29 @@ interface HeldClass {
 const heldClasses = (ctx: ReportContext): Promise<HeldClass[]> =>
   ctx.once('classes', async () => (await classesOfBoth(ctx)).filter(({ day }) => day >= ctx.range.from && day <= ctx.range.to));
 
+/**
+ * The bookings are looked up class by class, for a week as for two years. Joined all at once, each booking would be
+ * looked for among the check-ins on its own, which for a year is most of the time this report takes.
+ */
 const classesOfBoth = (ctx: ReportContext): Promise<HeldClass[]> =>
   ctx.shared('classes', () =>
     query<HeldClass>(
       ctx.tx,
-      sql`with held as materialized (
+      sql`select h.name, h.coach, to_char(h.local, 'YYYY-MM-DD') as day, extract(isodow from h.local)::int as weekday, to_char(h.local, 'HH24:MI') as time, h.capacity, b.*
+        from (
           select s.id, s.name, u.name as coach, s.capacity, s.starts_at, s.starts_at at time zone l.timezone as local
           from class_sessions s left join locations l on l.id = s.location_id left join users u on u.id = s.coach_user_id
           where s.status = 'scheduled' and s.ends_at <= ${ctx.now.toISOString()}::timestamptz
             and ${atLocations({ ...ctx, range: ctx.both }, sql`s.starts_at`, sql`s.location_id`)}
-        ), bookings as (
-          select r.session_id,
-            count(*) filter (where r.status = 'booked') as booked,
-            count(*) filter (where r.status = 'booked' and c.session_id is not null) as attended,
-            count(*) filter (where r.status = 'canceled' and r.booked_at is not null
-              and r.canceled_at > h.starts_at - make_interval(hours => ${LATE_CANCEL_HOURS})) as late,
-            count(*) filter (where r.booked_at is distinct from r.created_at) as waitlisted,
-            count(*) filter (where r.booked_at is null) as missed
-          from held h join reservations r on r.session_id = h.id
-          left join checkins c on c.session_id = r.session_id and c.person_id = r.person_id
-          group by r.session_id
-        )
-        select h.name, h.coach, to_char(h.local, 'YYYY-MM-DD') as day, extract(isodow from h.local)::int as weekday, to_char(h.local, 'HH24:MI') as time, h.capacity,
-          coalesce(b.booked, 0)::int as booked, coalesce(b.attended, 0)::int as attended, coalesce(b.late, 0)::int as "lateCancels",
-          coalesce(b.waitlisted, 0)::int as waitlisted, coalesce(b.missed, 0)::int as missed
-        from held h left join bookings b on b.session_id = h.id`,
+        ) h cross join lateral (
+          select (count(*) filter (where r.status = 'booked'))::int as booked,
+            (count(*) filter (where r.status = 'booked' and r.person_id = any(array(select c.person_id from checkins c where c.session_id = h.id))))::int as attended,
+            (count(*) filter (where r.status = 'canceled' and r.booked_at is not null
+              and r.canceled_at > h.starts_at - make_interval(hours => ${LATE_CANCEL_HOURS})))::int as "lateCancels",
+            (count(*) filter (where r.booked_at is distinct from r.created_at))::int as waitlisted,
+            (count(*) filter (where r.booked_at is null))::int as missed
+          from reservations r where r.session_id = h.id
+        ) b`,
     ),
   );
 
@@ -123,9 +121,9 @@ const fillBy = (title: string, label: string, keyOf: (c: HeldClass) => string, o
 export const attendanceReport: ReportDefinition = {
   headline: ['visits', 'fill_rate', 'no_show_rate'],
 
-  async figures(ctx) {
+  async figures(ctx, wants) {
     const visits = sum(await visitCounts(ctx), (v) => v.visits);
-    const people = (await visitors(ctx)).size;
+    const people = wants('visitors', 'visits_per_visitor') ? (await visitors(ctx)).size : 0;
     const { fill_rate, no_shows, no_show_rate, late_cancels, waitlisted } = outcome(await heldClasses(ctx));
     return [
       { metric: 'visits', value: visits },

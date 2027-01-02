@@ -9,6 +9,13 @@ import type { JobDeps, ScheduledJob } from './jobs/index.js';
 /** The wait doubles from a second or two, so the last try is between one and two hours after the first. */
 const RETRIES = { retryLimit: 12, retryBackoff: true };
 
+/**
+ * How often a queue is looked at by itself. Whoever relays an event wakes the subscribers in the same process at once, so
+ * this is for what another process relayed and for retries. The schedule of a timed job goes by the minute.
+ */
+const EVENTS_EVERY_SECONDS = 5;
+const JOBS_EVERY_SECONDS = 10;
+
 const queueFor = (subscriber: EventSubscriber) => `events.${subscriber.name}`;
 
 export interface Worker {
@@ -55,13 +62,15 @@ export async function startWorker(opts: WorkerOptions): Promise<Worker> {
   const { rows: started } = await opts.db.pool.query<{ at: Date }>('select now() as at');
   await boss.start();
 
+  /** What wakes each subscriber's queue. */
+  const workerIds = new Map<EventSubscriber, string>();
   for (const subscriber of opts.subscribers) {
     const queue = queueFor(subscriber);
     await boss.createQueue(queue, RETRIES);
     // Creating a queue that exists already leaves its settings as they were.
     await boss.updateQueue(queue, RETRIES);
-    const options = { pollingIntervalSeconds: 0.5, batchSize: 50, includeMetadata: true, perJobResults: true } as const;
-    await boss.work<DomainEvent, void, typeof options>(queue, options, async (jobs) => {
+    const options = { pollingIntervalSeconds: EVENTS_EVERY_SECONDS, batchSize: 50, burstWhenBatchFull: true, includeMetadata: true, perJobResults: true } as const;
+    const workerId = await boss.work<DomainEvent, void, typeof options>(queue, options, async (jobs) => {
       // A batch holds events of many gyms, so each settles by itself.
       const results: JobResult[] = [];
       for (const { id, data: event, retryCount, retryLimit } of jobs) {
@@ -76,13 +85,14 @@ export async function startWorker(opts: WorkerOptions): Promise<Worker> {
       }
       return results;
     });
+    workerIds.set(subscriber, workerId);
   }
 
   for (const job of opts.jobs ?? []) {
     const queue = `jobs.${job.name}`;
     // One run at a time per job: a slow run is not overlapped by the next tick.
     await boss.createQueue(queue, { policy: 'singleton', retryLimit: 0 });
-    await boss.work(queue, async () => {
+    await boss.work(queue, { pollingIntervalSeconds: JOBS_EVERY_SECONDS }, async () => {
       if (!opts.jobDeps) throw new Error('Scheduled jobs need jobDeps');
       await job.run(opts.jobDeps, new Date());
     });
@@ -90,12 +100,21 @@ export async function startWorker(opts: WorkerOptions): Promise<Worker> {
     await boss.schedule(queue, job.cron, null, { missed: 'once' });
   }
 
-  const relayNow = () =>
-    relayOutbox(opts.db.system, async (event) => {
-      for (const subscriber of opts.subscribers) {
-        if (wants(subscriber, event.type)) await boss.send(queueFor(subscriber), event);
-      }
+  const relayNow = async () => {
+    const woken = new Set<EventSubscriber>();
+    const relayed = await relayOutbox(opts.db.system, async (event) => {
+      const wanting = opts.subscribers.filter((s) => wants(s, event.type));
+      // One event after the other, so that each queue holds them in order. The queues need not wait for each other, but a
+      // failure waits for them all: the batch is then relayed again, and a send still on its way would land behind newer events.
+      const sent = await Promise.allSettled(wanting.map((s) => boss.send(queueFor(s), event)));
+      const failed = sent.find((s) => s.status === 'rejected');
+      if (failed) throw failed.reason;
+      opts.log.info({ eventId: event.id, type: event.type, orgId: event.orgId }, 'domain event');
+      for (const s of wanting) woken.add(s);
     });
+    for (const s of woken) boss.notifyWorker(workerIds.get(s)!);
+    return relayed;
+  };
 
   const steps: Array<{ run: () => Promise<number>; failure: string }> = [{ run: relayNow, failure: 'outbox relay failed' }];
   // Each has its own loop: a slow email provider must not hold up domain events.

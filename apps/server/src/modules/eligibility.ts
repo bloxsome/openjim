@@ -1,5 +1,5 @@
 import type { api } from '@openjim/contracts';
-import { and, asc, eq, gt, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Tx } from '../db/client.js';
 import { appointmentTypes, classTypes, documents, locations, planClassTypes, plans, reservations, signatures, subscriptions } from '../db/schema.js';
@@ -134,19 +134,19 @@ async function classTypesOf(tx: Tx, planIds: string[]): Promise<Map<string, Set<
   return byPlan;
 }
 
-async function heldPlans(tx: Tx, personId: string, lock: boolean): Promise<HeldPlan[]> {
+async function heldPlansOf(tx: Tx, personIds: string[], lock: boolean): Promise<Map<string, HeldPlan[]>> {
   const query = tx
     .select({ sub: subscriptions, plan: plans })
     .from(subscriptions)
     .innerJoin(plans, eq(plans.id, subscriptions.planId))
-    .where(and(eq(subscriptions.personId, personId), inArray(subscriptions.status, ['active', 'past_due'])))
+    .where(and(inArray(subscriptions.personId, personIds), inArray(subscriptions.status, ['active', 'past_due'])))
     .orderBy(asc(subscriptions.id));
   const rows = await (lock ? query.for('update', { of: subscriptions }) : query);
   const types = await classTypesOf(tx, rows.map((r) => r.plan.id));
   // Read once the memberships are locked: a hold is agreed under the same lock.
   const holds = await agreedHolds(tx, rows.map((r) => r.sub.id));
   const now = new Date();
-  return rows.map(({ sub, plan }) => ({
+  const toHeld = ({ sub, plan }: (typeof rows)[number]): HeldPlan => ({
     subscriptionId: sub.id,
     planName: plan.name,
     pastDue: sub.status === 'past_due',
@@ -160,8 +160,12 @@ async function heldPlans(tx: Tx, personId: string, lock: boolean): Promise<HeldP
     openGym: plan.openGym,
     classTypeIds: types.get(plan.id)!,
     appointmentTypeIds: plan.appointmentTypeIds,
-  }));
+  });
+  const byPerson = Map.groupBy(rows, (r) => r.sub.personId);
+  return new Map(personIds.map((id) => [id, (byPerson.get(id) ?? []).map(toHeld)]));
 }
+
+const heldPlans = async (tx: Tx, personId: string, lock: boolean): Promise<HeldPlan[]> => (await heldPlansOf(tx, [personId], lock)).get(personId)!;
 
 /** What it takes to put a refusal into words. */
 interface Wording {
@@ -244,13 +248,14 @@ export const classAccess = (tx: Tx, personId: string, sessions: Array<Parameters
 
 export async function visitAccess(tx: Tx, personId: string, visits: Visit[]): Promise<Array<z.infer<typeof api.ClassAccess>>> {
   const held = await heldPlans(tx, personId, false);
-  const wording = await loadWording(tx);
-  return visits.map((visit) => {
-    const decision = decide(held, visit);
-    return 'entitlement' in decision
+  const decisions = visits.map((visit) => ({ visit, decision: decide(held, visit) }));
+  // Most members can book everything they are shown, and then there is nothing to put into words.
+  const wording = decisions.some((d) => 'refusal' in d.decision) ? await loadWording(tx) : undefined;
+  return decisions.map(({ visit, decision }) =>
+    'entitlement' in decision
       ? { covered: true, coveredBy: decision.entitlement, refusal: null }
-      : { covered: false, coveredBy: null, refusal: explain(decision.refusal, visit, wording) };
-  });
+      : { covered: false, coveredBy: null, refusal: explain(decision.refusal, visit, wording!) },
+  );
 }
 
 /** What would pay for a visit: a plan now, a membership once it has renewed, or nothing, with the reason as a sentence. */
@@ -260,9 +265,16 @@ export type Outlook = { entitlement: Entitlement } | { renewing: string } | { pr
  * What would pay for each of one person's visits if they were booked in this order, each taking its credit from what the
  * others leave. How many credits a renewal will bring is not worked out. With `lock`, the memberships stay locked.
  */
-export async function outlook(tx: Tx, personId: string, visits: Visit[], lock = false): Promise<Outlook[]> {
-  const held = await heldPlans(tx, personId, lock);
+export const outlook = async (tx: Tx, personId: string, visits: Visit[], lock = false): Promise<Outlook[]> => (await outlooks(tx, new Map([[personId, visits]]), lock)).get(personId)!;
+
+/** The same for several people at once. */
+export async function outlooks(tx: Tx, visitsOf: Map<string, Visit[]>, lock = false): Promise<Map<string, Outlook[]>> {
+  const held = await heldPlansOf(tx, [...visitsOf.keys()], lock);
   const wording = await loadWording(tx);
+  return new Map([...visitsOf].map(([personId, visits]) => [personId, ahead(held.get(personId)!, visits, wording)]));
+}
+
+function ahead(held: HeldPlan[], visits: Visit[], wording: Wording): Outlook[] {
   return visits.map((visit) => {
     const decision = decide(held, visit);
     if ('entitlement' in decision) {
@@ -316,10 +328,14 @@ export async function holdCredit(tx: Tx, subscriptionId: string): Promise<void> 
   await emit(tx, sub.orgId, 'subscription.credit_used', { subscriptionId, personId: sub.personId, creditsRemaining: sub.creditsRemaining! });
 }
 
-/** Give a held credit back, e.g. when a booking is canceled in time or a class is canceled. */
-export async function releaseCredit(tx: Tx, subscriptionId: string): Promise<void> {
+/** Give held credits back, e.g. when a class is canceled: one for each time a membership is named. Several memberships must be locked. */
+export async function releaseCredits(tx: Tx, subscriptionIds: string[]): Promise<void> {
+  if (!subscriptionIds.length) return;
+  const ids = sql`${sql.param(subscriptionIds)}::uuid[]`;
   await tx
     .update(subscriptions)
-    .set({ creditsRemaining: sql`${subscriptions.creditsRemaining} + 1` })
-    .where(and(eq(subscriptions.id, subscriptionId), sql`${subscriptions.creditsRemaining} is not null`));
+    .set({ creditsRemaining: sql`${subscriptions.creditsRemaining} + cardinality(array_positions(${ids}, ${subscriptions.id}))` })
+    .where(and(sql`${subscriptions.id} = any(${ids})`, isNotNull(subscriptions.creditsRemaining)));
 }
+
+export const releaseCredit = (tx: Tx, subscriptionId: string): Promise<void> => releaseCredits(tx, [subscriptionId]);

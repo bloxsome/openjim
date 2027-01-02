@@ -1,14 +1,14 @@
 'use client';
 
-import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
-import { api, failure, newRequestId, type Lead, type OrgMember, type Trial, type TrialLinkIssued } from '@/lib/api';
+import { api, failure, newRequestId, type Lead, type Trial, type TrialLinkIssued } from '@/lib/api';
 import { addDays, formatCalendarDate, formatDateTime, formatDayTime, fullName, text, todayIn } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { Badge, Button, Checkbox, EmptyState, Field, Form, LinkButton, LoadError, Loading, Modal, Notice, Select, Textarea, type Tone } from '@/app/ui';
+import { Badge, Button, Checkbox, EmptyState, Field, Form, LinkButton, LoadError, Loading, Modal, Notice, RowLink, Select, Textarea, type Tone } from '@/app/ui';
 import { oneOf } from './choice';
 import { InviteLink } from './invites';
+import { useStaffList } from './lead-owners';
 import { Composer } from './person-messages';
 
 export type Stage = NonNullable<Lead['stage']>;
@@ -326,14 +326,6 @@ function EditLead({ lead, onDone, onCancel }: FormProps) {
   );
 }
 
-/** Who can own a lead: everyone the signed-in user may see, or at least themselves. */
-export function useStaffList(): Array<{ id: string; name: string }> {
-  const { orgId, me, can } = useStaff();
-  const allowed = can('member.read');
-  const members = useLoad<OrgMember[]>(allowed ? () => api.GET('/v1/orgs/{orgId}/members', { params: { path: { orgId } } }) : null, [orgId, allowed]);
-  return allowed ? (members.data ?? []).map((m) => ({ id: m.user.id, name: m.user.name })) : [{ id: me.user.id, name: me.user.name }];
-}
-
 function OwnerSelect({ staff, lead }: { staff: Array<{ id: string; name: string }>; lead: Lead }) {
   if (!staff.length) return null;
   const { owner } = lead;
@@ -357,9 +349,9 @@ export function LeadCard({ lead, today, onChanged, showStage = true }: { lead: L
     <article aria-label={fullName(lead)} className="space-y-3 rounded-xl border border-border bg-surface p-4 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
-          <Link href={`/people/${lead.id}?tab=activity`} className="text-base font-medium break-words text-brand-ink underline">
+          <RowLink href={`/people/${lead.id}?tab=activity`} className="text-base font-medium break-words text-brand-ink underline">
             {fullName(lead)}
-          </Link>
+          </RowLink>
           <p className="flex flex-wrap gap-x-3 text-muted">
             {lead.email && (
               <a href={`mailto:${encodeURIComponent(lead.email)}`} className="break-all underline">
@@ -400,9 +392,9 @@ export function LeadCard({ lead, today, onChanged, showStage = true }: { lead: L
           {lead.samePhone.map((p, i) => (
             <span key={p.id}>
               {i > 0 && ', '}
-              <Link href={`/people/${p.id}?tab=activity`} className="underline">
+              <RowLink href={`/people/${p.id}?tab=activity`} className="underline">
                 {p.name}
-              </Link>
+              </RowLink>
             </span>
           ))}
         </p>

@@ -1,7 +1,6 @@
 'use client';
 
 import { Camera, CameraOff } from 'lucide-react';
-import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckInButton, problemWords } from '@/components/checkin';
 import { CameraReader, useKeyboardReader } from '@/components/readers';
@@ -10,8 +9,9 @@ import { Marker, phaseOf } from '@/components/today';
 import { api, failure, type Checkin, type CheckinOption, type ClassSession, type Location, type Person } from '@/lib/api';
 import { dayKey, formatTime, fullName, todayIn } from '@/lib/format';
 import { useDebounced, useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Avatar, Badge, Button, Capacity, Card, EmptyState, ErrorNote, Field, LinkButton, LoadError, Loading, Notice, PageHeader } from '../../ui';
+import { ActionButton, Avatar, Badge, Button, Capacity, Card, EmptyState, ErrorNote, Field, LinkButton, LoadError, LoadState, Loading, Notice, PageHeader, RowLink } from '../../ui';
 
 type Found = Pick<Person, 'id' | 'firstName' | 'lastName'>;
 
@@ -21,7 +21,7 @@ const SCANNER_MIN_LENGTH = 6;
 
 export default function FrontDeskPage() {
   const { orgId, can } = useStaff();
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path: { orgId } } }), [orgId]);
+  const locations = useLocations();
   const [location, chooseLocation] = useDeskLocation(locations.data);
   const [person, setPerson] = useState<Found>();
   const [q, setQ] = useState('');
@@ -216,8 +216,7 @@ function TodayHere({ location, single, changes }: { location: Location; single: 
   const next = today.find((s) => phaseOf(s, now) === 'ahead');
   return (
     <Card title={`Today at ${location.name}`}>
-      <LoadError error={sessions.error} onRetry={sessions.reload} />
-      {!sessions.data && !sessions.error && <Loading />}
+      <LoadState of={sessions} retry />
       {sessions.data && today.length === 0 && <p className="text-sm text-muted">No classes here today. Open gym visits can still be checked in.</p>}
       {today.length > 0 && (
         <ul aria-label="Classes today" className="-my-3 divide-y divide-border text-sm">
@@ -228,9 +227,9 @@ function TodayHere({ location, single, changes }: { location: Location; single: 
                 <span className={`tabular-nums w-18 shrink-0 ${phase === 'over' ? '' : 'font-semibold'}`}>{formatTime(s.startsAt, s.timezone)}</span>
                 <span className="min-w-0 flex-1 space-y-1">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <Link href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${phase === 'over' ? '' : 'text-brand-ink'}`}>
+                    <RowLink href={`/schedule/sessions/${s.id}`} className={`font-medium underline ${phase === 'over' ? '' : 'text-brand-ink'}`}>
                       {s.name}
-                    </Link>
+                    </RowLink>
                     {phase === 'now' ? <Marker>Now</Marker> : s === next && <Marker quiet>Next</Marker>}
                   </span>
                   <span className="block">
@@ -286,17 +285,16 @@ function PersonCheckin({ person, location, onClose, onChanged }: { person: Found
             </span>
           </Notice>
         )}
-        <LoadError error={options.error} onRetry={options.reload} />
-        {!options.data && !options.error && <Loading />}
+        <LoadState of={options} retry />
         {options.data && (
           <ul aria-label="Check in to" className="divide-y divide-border">
             {options.data.map((o) => (
               <li key={o.sessionId ?? o.appointmentId} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                 <span>
                   {o.sessionId ? (
-                    <Link href={`/schedule/sessions/${o.sessionId}`} className="font-medium text-brand-ink underline">
+                    <RowLink href={`/schedule/sessions/${o.sessionId}`} className="font-medium text-brand-ink underline">
                       {o.name}
-                    </Link>
+                    </RowLink>
                   ) : (
                     <span className="font-medium">{o.name}</span>
                   )}{' '}

@@ -8,7 +8,7 @@ import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
 import { Card, Checkbox, CopyLine, Field, Form, LoadError, Loading, Select, Switch, Textarea } from '@/app/ui';
 import { oneOf } from './choice';
-import { useStaffList } from './leads';
+import { useStaffList } from './lead-owners';
 
 type Trial = NonNullable<LeadSettings['trial']>;
 const DEFAULT_TRIAL: Trial = { classes: 1, days: 14, classTypeIds: null };

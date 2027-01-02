@@ -10,7 +10,7 @@ import { Button, ErrorNote, Field, Form, Loading, Modal, Select } from '@/app/ui
 import { PlaceFields, useOverride } from './appointment-place';
 import { ONCE, RepeatFields, SeriesDates, whenOf, type Found } from './appointment-series';
 import { oneOf } from './choice';
-import { useFamily, useMethodChoices, type MethodChoice } from './family';
+import { useFamily, useMethodChoices, type MethodChoice } from './family-data';
 
 export interface BookingStart {
   coachUserId?: string;

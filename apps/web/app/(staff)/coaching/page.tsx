@@ -1,17 +1,17 @@
 'use client';
 
-import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 import { AppointmentDialog, useAppointmentSetup } from '@/components/appointments';
 import { MyProfileCard } from '@/components/coach-profile';
-import { HoursCard, TimeOffCard, useLocations } from '@/components/coach-time';
+import { HoursCard, TimeOffCard } from '@/components/coach-time';
 import { coachNames } from '@/components/coaches';
 import { Marker, phaseOf } from '@/components/today';
 import { api, errorCode, errorMessage, failure, type CalendarFeed, type Coach, type Appointment, type CoverRequest, type Location, type MyCoachingClass } from '@/lib/api';
 import { dayKey, formatCalendarDate, formatDate, formatDayTime, formatDayTimeRange, formatTime, fullName, todayIn, zoneNote } from '@/lib/format';
 import { useLoad, useTab } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Badge, Button, Capacity, Card, CopyLine, EmptyState, ErrorNote, Loading, Notice, PageHeader, Tabs } from '../../ui';
+import { ActionButton, Badge, Button, Capacity, Card, CopyLine, EmptyState, ErrorNote, Loading, Notice, PageHeader, RowLink, Tabs } from '../../ui';
 
 const TABS = [
   { id: 'classes', label: 'My schedule' },
@@ -148,7 +148,7 @@ function MyClasses({ locations }: { locations: Location[] }) {
                   const over = canceled || phaseOf(c, now) === 'over';
                   return (
                     <li key={c.id}>
-                      <Link href={`/coaching/classes/${c.id}`} className={`${rowClass} ${over ? 'text-muted' : ''}`}>
+                      <RowLink href={`/coaching/classes/${c.id}`} className={`${rowClass} ${over ? 'text-muted' : ''}`}>
                         <When at={c} zone={c.timezone} quiet={over} />
                         <span className="min-w-0 flex-1 space-y-0.5">
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -168,7 +168,7 @@ function MyClasses({ locations }: { locations: Location[] }) {
                             </span>
                           )}
                         </span>
-                      </Link>
+                      </RowLink>
                     </li>
                   );
                 })}

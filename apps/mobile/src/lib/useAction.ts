@@ -29,3 +29,25 @@ export function useAction() {
 
   return { busy, error, run, clearError: useCallback(() => setError(null), []) };
 }
+
+/** Runs one action of a screen and shows the sentence it answers with. Says whether it worked. */
+export type Act = (name: string, action: () => Promise<string>) => Promise<boolean>;
+
+/**
+ * `useAction` for a screen that says what came of each action and then loads again, also after a failure: what was
+ * refused is often refused because something has changed. `done` is the sentence, until the next action.
+ */
+export function useReportedAction(reload: () => Promise<void>) {
+  const { busy, error, run } = useAction();
+  const [done, setDone] = useState<string | null>(null);
+  const act: Act = (name, action) =>
+    run(name, async () => {
+      setDone(null);
+      try {
+        setDone(await action());
+      } finally {
+        await reload();
+      }
+    });
+  return { busy, error, done, setDone, act };
+}

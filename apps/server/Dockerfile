@@ -1,16 +1,20 @@
 # Build from the repository root:  docker build -f apps/server/Dockerfile .
+# What the packages depend on, without their code, so that a change to the code does not install them again.
+FROM node:26-slim AS manifests
+WORKDIR /repo
+COPY . .
+RUN find . -type f ! -name package.json ! -name 'pnpm-*.yaml' -delete && find . -type d -empty -delete
+
 FROM node:26-slim AS build
 # Node.js no longer brings corepack, which installs the pnpm that package.json names.
 RUN npm install --global corepack && corepack enable
 WORKDIR /repo
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
-COPY packages/contracts packages/contracts
-COPY packages/checkin-code packages/checkin-code
-COPY packages/provider-kit packages/provider-kit
-COPY packages/training packages/training
+COPY --from=manifests /repo ./
+RUN pnpm install --frozen-lockfile --filter "@openjim/server..."
+COPY tsconfig.base.json ./
+COPY packages packages
 COPY providers providers
 COPY apps/server apps/server
-RUN pnpm install --frozen-lockfile --filter "@openjim/server..."
 RUN pnpm --filter "@openjim/server..." build
 RUN pnpm --filter @openjim/server deploy --prod --legacy /out
 

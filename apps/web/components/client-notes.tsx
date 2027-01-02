@@ -5,7 +5,7 @@ import { api, errorCode, failure, newRequestId, type ClientNote } from '@/lib/ap
 import { formatDateTime, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';
-import { ActionButton, Button, Card, ErrorNote, Form, Loading, Textarea } from '@/app/ui';
+import { ActionButton, Button, Card, Form, LoadState, Textarea } from '@/app/ui';
 
 /** What a coach keeps for themself about a client. */
 export function ClientNotes({ personId }: { personId: string }) {
@@ -36,8 +36,7 @@ export function ClientNotes({ personId }: { personId: string }) {
       >
         <Textarea label="New note" name="body" rows={3} required maxLength={5000} />
       </Form>
-      <ErrorNote>{notes.error}</ErrorNote>
-      {!notes.data && !notes.error && <Loading />}
+      <LoadState of={notes} />
       {!!notes.data?.length && (
         <ul aria-label="My private notes" className="mt-4 divide-y divide-border border-t border-border">
           {notes.data.map((note) => (

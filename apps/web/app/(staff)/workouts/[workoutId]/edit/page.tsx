@@ -2,7 +2,7 @@
 
 import { useParams } from 'next/navigation';
 import { WorkoutForm } from '@/components/workout-form';
-import { useBenchmarks, useMovements, usePrograms, useTrainingSettings } from '@/components/workouts';
+import { useBenchmarks, useMovements, usePrograms, useTrainingSettings } from '@/components/training-lists';
 import { api, type Workout } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
 import { useStaff } from '@/lib/session';

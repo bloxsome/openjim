@@ -1,10 +1,8 @@
-import { PushLink } from '@openjim/contracts/push';
+import type { PushLink } from '@openjim/contracts/push';
 import type { Href } from 'expo-router';
 
 /** The link in a notification, or in an address of `/open`. Anyone can write either, so nothing is taken over that does not fit. */
-export function readLink(data: unknown): PushLink | undefined {
-  return PushLink.safeParse(data).data;
-}
+export { readPushLink as readLink } from '@openjim/contracts/push';
 
 /** The address that checks a link and then opens its screen. It goes through sign-in like any other. */
 export const openHref = (link: PushLink) => ({ pathname: '/open', params: link }) satisfies Href;

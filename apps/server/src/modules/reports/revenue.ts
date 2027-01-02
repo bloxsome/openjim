@@ -3,7 +3,7 @@ import { addDays } from '../../lib/time.js';
 import { loadSpans, runsOn } from './memberships.js';
 import { bucketIndex } from './range.js';
 import { loadChanges, recurringOn, type MovementKind } from './recurring.js';
-import { column, CURRENCY, currenciesOf, isoDay, metric, query, ratio, sum, within, type Figure, type ReportContext, type ReportDefinition, type Row } from './report.js';
+import { column, CURRENCY, currenciesOf, dayOf, metric, query, ratio, sum, within, type Figure, type ReportContext, type ReportDefinition, type Row } from './report.js';
 
 /**
  * Money in and out over the range, one row per payment and per refund.
@@ -11,12 +11,11 @@ import { column, CURRENCY, currenciesOf, isoDay, metric, query, ratio, sum, with
  * the provider only rarely rejects it later.
  */
 const moves = ({ range, zone }: ReportContext): SQL => sql`
-  select p.id, p.invoice_id, p.currency, ${isoDay(sql`p.settled_at`, zone)} as day, p.amount as collected, 0 as refunded,
-    round(i.tax_amount::numeric * p.amount / nullif(i.amount, 0)) as tax
-  from payments p join invoices i on i.id = p.invoice_id
+  select p.id, p.invoice_id, p.currency, ${dayOf(sql`p.settled_at`, zone)} as day, p.amount as collected, 0 as refunded, 0 as refunded_tax
+  from payments p
   where p.status = 'succeeded' and ${within(sql`p.settled_at`, range, zone)}
   union all
-  select r.id, p.invoice_id, r.currency, ${isoDay(sql`r.created_at`, zone)}, 0, r.amount, -r.tax_amount
+  select r.id, p.invoice_id, r.currency, ${dayOf(sql`r.created_at`, zone)}, 0, r.amount, r.tax_amount
   from refunds r join payments p on p.id = r.payment_id
   where r.status <> 'failed' and ${within(sql`r.created_at`, range, zone)}`;
 
@@ -30,17 +29,21 @@ interface DayTotal {
 }
 
 const byDay = (ctx: ReportContext): Promise<DayTotal[]> =>
-  ctx.once('revenue', () =>
+  ctx.once('revenue', async () => (await byDayOfBoth(ctx)).filter(({ day }) => day >= ctx.range.from && day <= ctx.range.to));
+
+const byDayOfBoth = (ctx: ReportContext): Promise<DayTotal[]> =>
+  ctx.shared('revenue', () =>
     query<DayTotal>(
       ctx.tx,
       // Sums are cast to float8, which holds every integer up to 2^53 and arrives as a number.
-      sql`select day, currency, sum(collected)::float8 as collected, sum(refunded)::float8 as refunded, sum(tax)::float8 as tax, sum(billed)::float8 as billed
+      sql`select to_char(day, 'YYYY-MM-DD') as day, currency, sum(collected)::float8 as collected, sum(refunded)::float8 as refunded, sum(tax)::float8 as tax, sum(billed)::float8 as billed
         from (
-          select day, currency, collected, refunded, tax, 0 as billed from (${moves(ctx)}) m
+          select m.day, m.currency, m.collected, m.refunded, round(i.tax_amount::numeric * m.collected / nullif(i.amount, 0)) - m.refunded_tax as tax, 0 as billed
+          from (${moves({ ...ctx, range: ctx.both })}) m join invoices i on i.id = m.invoice_id
           union all
-          select ${isoDay(sql`i.created_at`, ctx.zone)}, i.currency, 0, 0, 0, i.amount from invoices i
-          where i.status <> 'void' and i.amount > 0 and ${within(sql`i.created_at`, ctx.range, ctx.zone)}
-        ) t group by day, currency`,
+          select ${dayOf(sql`i.created_at`, ctx.zone)}, i.currency, 0, 0, 0, i.amount from invoices i
+          where i.status <> 'void' and i.amount > 0 and ${within(sql`i.created_at`, ctx.both, ctx.zone)}
+        ) t group by t.day, currency`,
     ),
   );
 
@@ -160,9 +163,9 @@ const MOVEMENTS: MovementKind[] = ['mrr_new', 'mrr_returned', 'mrr_expansion', '
 export const revenueReport: ReportDefinition = {
   headline: ['net_revenue', 'mrr'],
 
-  async figures(ctx) {
+  async figures(ctx, wants) {
     const days = await byDay(ctx);
-    const failed = await failedRenewals(ctx);
+    const failed = wants('failed_renewals', 'recovered') ? await failedRenewals(ctx) : [];
     const figures: Figure[] = currenciesOf(days).flatMap((currency) => {
       const own = days.filter((d) => d.currency === currency);
       const collected = sum(own, (d) => d.collected);
@@ -181,7 +184,7 @@ export const revenueReport: ReportDefinition = {
       { metric: 'failed_renewals', value: failures },
       { metric: 'recovered', value: ratio(sum(failed.filter((f) => f.outcome === 'retry' || f.outcome === 'manual'), (f) => f.count), failures) },
     );
-    const open = await outstanding(ctx);
+    const open = wants('outstanding') ? await outstanding(ctx) : [];
     for (const currency of currenciesOf(open)) {
       figures.push({ metric: 'outstanding', currency, value: sum(open.filter((o) => o.currency === currency), (o) => o.amount), now: true });
     }

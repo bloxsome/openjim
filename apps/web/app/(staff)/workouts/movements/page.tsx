@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { useMovements } from '@/components/workouts';
+import { useMovements } from '@/components/training-lists';
 import { api, failure, type Movement } from '@/lib/api';
 import { text } from '@/lib/format';
 import { useStaff } from '@/lib/session';
-import { Badge, Button, Card, Checkbox, EmptyState, Field, Form, LoadError, Loading, Modal, PageHeader, Select, Table, Td, Textarea, Th } from '../../../ui';
+import { Badge, Button, Card, Checkbox, EmptyState, Field, Form, LoadState, Modal, PageHeader, Select, Table, Td, Textarea, Th } from '../../../ui';
 import { isKeyOf } from '../../choice';
 
 const CATEGORIES: Record<Movement['category'], string> = {
@@ -44,8 +44,7 @@ export default function MovementsPage() {
             ))}
           </Select>
         </div>
-        <LoadError error={movements.error} onRetry={movements.reload} />
-        {!movements.data && !movements.error && <Loading />}
+        <LoadState of={movements} retry />
         {movements.data && found.length === 0 && <EmptyState title="No movement matches">Try another word, or add it.</EmptyState>}
         {found.length > 0 && (
           <Table

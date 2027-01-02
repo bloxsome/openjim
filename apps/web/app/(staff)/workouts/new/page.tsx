@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { WorkoutForm } from '@/components/workout-form';
-import { useBenchmarks, useMovements, usePrograms, useTrainingSettings } from '@/components/workouts';
+import { useBenchmarks, useMovements, usePrograms, useTrainingSettings } from '@/components/training-lists';
 import { todayIn } from '@/lib/format';
 import { ErrorNote, Loading, PageHeader } from '../../../ui';
 

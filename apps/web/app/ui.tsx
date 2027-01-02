@@ -11,12 +11,14 @@ import {
   useRef,
   useState,
   type ButtonHTMLAttributes,
+  type ComponentProps,
   type Dispatch,
   type FormEvent,
   type ReactNode,
   type SetStateAction,
 } from 'react';
 import { OFFLINE } from '@/lib/api';
+import type { Loaded } from '@/lib/hooks';
 
 export { Checkbox, Field, Select, Switch, Textarea } from './fields';
 
@@ -51,6 +53,12 @@ export function LinkButton({ href, children, variant = 'secondary', small = fals
     </Link>
   );
 }
+
+/**
+ * A link to the page of one of many things in a list. Not fetched ahead: the page of one thing is asked for on the click either
+ * way, so each row in sight would only cost a request more.
+ */
+export const RowLink = (props: ComponentProps<typeof Link>) => <Link {...props} prefetch={false} />;
 
 export function Card({ title, actions, children, id }: { title?: string; actions?: ReactNode; children: ReactNode; id?: string }) {
   return (
@@ -119,9 +127,14 @@ export function EmptyState({ title, children, action }: { title: string; childre
   );
 }
 
-export function Loading({ label = 'Loading…' }: { label?: string }) {
+/**
+ * Where a page waits for its first read of the API, `askAhead` is the address of that read: the HTML then has the browser ask
+ * while it still loads the scripts, and the read takes over the answer.
+ */
+export function Loading({ label = 'Loading…', askAhead }: { label?: string; askAhead?: string }) {
   return (
     <div role="status" className="space-y-3 py-4">
+      {askAhead && <link rel="preload" as="fetch" href={askAhead} crossOrigin="use-credentials" />}
       <span className="sr-only">{label}</span>
       <div aria-hidden className="oj-skeleton h-4 w-2/5" />
       <div aria-hidden className="oj-skeleton h-4 w-4/5" />
@@ -512,6 +525,16 @@ export function LoadError({ error, onRetry }: { error: string | undefined; onRet
         Try again
       </Button>
     </div>
+  );
+}
+
+/** What stands where a read of `useLoad` shows its data until that is there: a placeholder, or why it failed. With `retry`, a failure has a button to try again. */
+export function LoadState({ of: { data, error, reload }, retry = false }: { of: Pick<Loaded<unknown>, 'data' | 'error' | 'reload'>; retry?: boolean }) {
+  return (
+    <>
+      {retry ? <LoadError error={error} onRetry={reload} /> : <ErrorNote>{error}</ErrorNote>}
+      {!data && !error && <Loading />}
+    </>
   );
 }
 

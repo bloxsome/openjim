@@ -3,7 +3,9 @@
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { LeaderboardView, PartView } from '@/components/training';
-import { CopyDialog, PersonSearch, PublishDialog, ResultGrid, usePrograms, useTrainingSettings, WorkoutStatus } from '@/components/workouts';
+import { CopyDialog, PublishDialog, ResultGrid, WorkoutStatus } from '@/components/workouts';
+import { PersonSearch } from '@/components/person-search';
+import { usePrograms, useTrainingSettings } from '@/components/training-lists';
 import { api, failure, type Person, type Workout } from '@/lib/api';
 import { formatCalendarDate, todayIn } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';

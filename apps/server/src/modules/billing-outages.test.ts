@@ -312,6 +312,10 @@ describe('ending a membership while a payment is on its way', () => {
     ]);
     const listed = async () => (await call(owner, 'GET', `${org}/invoices?unexpectedMoney=true`)).json() as Json[];
     expect(await listed()).toMatchObject([{ id: invoiceId, status: 'void', unexpectedAmount: 15000 }]);
+    // Money for an invoice that was written off is just as unexpected.
+    await rows("update invoices set status = 'uncollectible' where id = $1", [invoiceId]);
+    expect(await listed()).toMatchObject([{ id: invoiceId, status: 'uncollectible', unexpectedAmount: 15000 }]);
+    await rows("update invoices set status = 'void' where id = $1", [invoiceId]);
     // Nothing in this test's provider has settled the debit, so the refund is recorded as if it had been made there.
     const refunded = (amount: number, id: string): PaymentEvent => ({
       type: 'refund.updated', providerRefundId: `re_${id}_${payment.id}`, providerPaymentId: payment.provider_payment_id, status: 'succeeded', amount: { amount, currency: 'USD' },
@@ -596,5 +600,41 @@ describe('members and their payment methods', () => {
     const old = await saveMethod(mia, FAKE_METHODS.pending);
     await call(owner, 'PUT', `${org}/payment-provider`, { provider: null });
     expect((await losingTheAnswerOf(h.fake, 'detachMethod', () => call(mia, 'DELETE', `${my}/payment-methods/${old.id}`), false)).statusCode).toBe(204);
+  });
+});
+
+describe('a provider that takes long to answer one gym', () => {
+  it('does not hold up the renewals of others, and is asked one thing after the other', async () => {
+    const [slow, other] = [await membership(), await membership()];
+    // A second membership at the slow gym.
+    const sam = await addMemberWithAccount(h, slow.owner.orgId);
+    const card = await saveMethod(sam, FAKE_METHODS.ok);
+    const bought = await call(sam, 'POST', `${slow.my}/subscriptions`, { requestId: randomUUID(), planId: slow.plan.id, payment: { type: 'method', paymentMethodId: card.id } });
+    const second = bought.json().subscription.id as string;
+    const open = async (id: string) => (await invoicesOf(id)).slice(1).map((i) => i.status);
+
+    const charge = h.fake.charge.bind(h.fake);
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    let asked = 0;
+    const spy = vi.spyOn(h.fake, 'charge').mockImplementation(async (account, input) => {
+      if (account.orgId === slow.owner.orgId) {
+        asked++;
+        await answered;
+      }
+      return charge(account, input);
+    });
+    try {
+      const run = h.runJob('billing.renewals', later(32 * DAY));
+      await expect.poll(() => open(other.subscriptionId)).toEqual(['paid']);
+      await expect.poll(() => asked).toBe(1);
+      answer();
+      await run;
+    } finally {
+      spy.mockRestore();
+    }
+    expect([await open(slow.subscriptionId), await open(second)]).toEqual([['paid'], ['paid']]);
+    expect(asked).toBe(2);
+    expect(h.errors).toEqual([]);
   });
 });

@@ -2,14 +2,16 @@
 
 import { CalendarCheck, MessageSquare, Tag } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { api, type Checkin, type Document, type Family, type Invoice, type Location, type Person, type Signature, type Subscription } from '@/lib/api';
+import { api, type Checkin, type Document, type Family, type Invoice, type Person, type Signature, type Subscription } from '@/lib/api';
 import { dayKey, formatDate, formatDateTime, formatMoney, fullName, todayIn } from '@/lib/format';
 import { useLoad, type Loaded } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
 import { Button, ErrorNote, Skeleton } from '@/app/ui';
 import { subscriptionCredits, SubscriptionStatus } from './billing';
 import { CheckInButton } from './checkin';
-import { FamilyCard, guardiansFor } from './family';
+import { FamilyCard } from './family';
+import { guardiansFor } from './family-data';
 import { membershipOutlook } from './memberships';
 
 type Section = 'memberships' | 'invoices' | 'waivers' | 'checkins' | 'messages';
@@ -101,7 +103,7 @@ export function PersonOverview({
   const documents = useLoad<Document[]>(() => api.GET('/v1/orgs/{orgId}/documents', { params: { path: { orgId } } }), [orgId]);
   const signatures = useLoad<Signature[]>(() => api.GET('/v1/orgs/{orgId}/people/{personId}/signatures', { params: { path } }), [orgId, person.id]);
   const checkins = useLoad<Checkin[]>(() => api.GET('/v1/orgs/{orgId}/people/{personId}/checkins', { params: { path } }), [orgId, person.id]);
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path: { orgId } } }), [orgId]);
+  const locations = useLocations();
 
   // Membership: what is running now; a pack that ran out or a canceled plan is history.
   const current = (subs.data ?? []).filter((s) => s.status === 'active' || s.status === 'past_due');

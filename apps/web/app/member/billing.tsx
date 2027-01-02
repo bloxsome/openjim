@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { CancelMembershipButton, InvoiceBreakdown, InvoiceStatus, methodLabel, SubscriptionStatus, subscriptionCredits } from '@/components/billing';
+import { CancelMembershipButton, InvoiceBreakdown, InvoiceStatus, SubscriptionStatus, subscriptionCredits } from '@/components/billing';
+import { methodLabel } from '@/components/payment-method-label';
 import { MemberHoldActions } from '@/components/membership-holds';
 import { MemberPlanActions } from '@/components/membership-plan-change';
 import { membershipOutlook, StartDay, useFirstCharge } from '@/components/memberships';
@@ -9,15 +10,7 @@ import { api, errorCode, failure, type BillingSettings, type Invoice, type Invoi
 import { formatDate, formatMoney, planHint } from '@/lib/format';
 import { useLoad, useRequestId } from '@/lib/hooks';
 import { useMembership } from '@/lib/session';
-import { ActionButton, Button, ErrorNote, Form, Loading, Modal, Select } from '../ui';
-
-export const isCurrent = (s: Subscription) => s.status === 'active' || s.status === 'past_due';
-
-/** The memberships of others that they pay for. That is about them, so there are none while the pages are about a child. */
-export function usePaidFor() {
-  const { orgId, child } = useMembership();
-  return useLoad<Subscription[]>(child ? null : () => api.GET('/v1/my/orgs/{orgId}/paid-memberships', { params: { path: { orgId } } }), [orgId, child]);
-}
+import { ActionButton, Button, Form, LoadState, Modal, Select } from '../ui';
 
 /** Says whom an invoice is for, or who pays it, where that is not the person whose list it is in. */
 export function forWhom(invoice: Invoice, personId: string): string {
@@ -37,8 +30,7 @@ export function MyInvoice({ invoice }: { invoice: Invoice }) {
         {formatDate(invoice.createdAt, timezone)} <InvoiceStatus invoice={invoice} />
         {invoice.payer && ` For ${invoice.personName}, paid by ${invoice.payer.name}.`}
       </p>
-      <ErrorNote>{detail.error}</ErrorNote>
-      {!detail.data && !detail.error && <Loading />}
+      <LoadState of={detail} />
       {detail.data && <InvoiceBreakdown invoice={detail.data} />}
     </div>
   );

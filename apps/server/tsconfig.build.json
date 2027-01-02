@@ -1,4 +1,4 @@
 {
   "extends": "./tsconfig.json",
-  "exclude": ["src/**/*.test.ts", "src/openapi.ts", "src/cloudflare/**"]
+  "exclude": ["src/**/*.test.ts", "src/test", "src/openapi.ts", "src/cloudflare/**"]
 }

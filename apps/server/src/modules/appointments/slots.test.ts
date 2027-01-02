@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, localDate, localTime, zonedTimeToUtc } from '../../lib/time.js';
 import { overlaps, type Interval } from '../coaching/availability.js';
-import { startsIn } from './slots.js';
+import { clockOf, startsIn } from './slots.js';
 
 const MINUTE = 60_000;
 const NEW_YORK = 'America/New_York';
@@ -19,7 +19,7 @@ function random(seed: number) {
 /** What the clock on the wall reads at each start in a day's hours. */
 function readings(date: string, from: string, to: string, zone: string, extra: Partial<typeof type> = {}): string[] {
   const hours = { from: zonedTimeToUtc(date, from, zone).getTime(), to: zonedTimeToUtc(date, to, zone).getTime() };
-  return startsIn([hours], [], { ...type, ...extra }, hours, zone).map((ms) => localTime(new Date(ms), zone));
+  return startsIn([hours], [], { ...type, ...extra }, hours, clockOf(zone)).map((ms) => localTime(new Date(ms), zone));
 }
 
 describe('bookable times', () => {
@@ -39,7 +39,7 @@ describe('bookable times', () => {
       const busy = some(pick(8), 150);
       const window = { from: base + pick(600) * MINUTE, to: base + (600 + pick(2000)) * MINUTE };
       const t = { durationMinutes: 5 * (1 + pick(24)), bufferBeforeMinutes: pick(3) * 10, bufferAfterMinutes: pick(3) * 15, startEveryMinutes: [15, 30, 60][pick(3)]! };
-      const starts = startsIn(working, busy, t, window, zone);
+      const starts = startsIn(working, busy, t, window, clockOf(zone));
 
       const fits = (at: number) => {
         const time = { from: at, to: at + t.durationMinutes * MINUTE };
@@ -54,6 +54,16 @@ describe('bookable times', () => {
       for (let at = window.from; at < window.to; at += MINUTE) if (fits(at)) expected.push(at);
       expect(starts, `seed ${seed}`).toEqual(expected);
     }
+  });
+
+  it('keep their buffers clear of what a coach does just before and after the working hours', () => {
+    const at = (time: string) => zonedTimeToUtc('2027-05-04', time, 'UTC').getTime();
+    const hours = { from: at('09:00'), to: at('12:00') };
+    const around = [{ from: at('08:00'), to: at('09:00') }, { from: at('12:00'), to: at('13:00') }];
+    const starts = (extra: Partial<typeof type>) => startsIn([hours], around, { ...type, ...extra }, hours, clockOf('UTC')).map((ms) => localTime(new Date(ms), 'UTC'));
+    expect(starts({})).toEqual(['09:00', '10:00', '11:00']);
+    expect(starts({ bufferBeforeMinutes: 15 })).toEqual(['10:00', '11:00']);
+    expect(starts({ bufferAfterMinutes: 15 })).toEqual(['09:00', '10:00']);
   });
 
   it('skip the hour the clocks skip', () => {

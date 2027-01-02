@@ -3,7 +3,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { Text, View } from 'react-native';
 import { ProgressChart } from '@/components/ProgressChart';
 import { RecordHero } from '@/components/RecordHero';
-import { Badge, Button, Card, Empty, ErrorNotice, Loading, Muted, Screen, SectionTitle } from '@/components/ui';
+import { Badge, Card, Empty, Loading, Muted, QueryError, Screen, SectionTitle } from '@/components/ui';
 import { unwrap } from '@/lib/api';
 import { calendarDate } from '@/lib/format';
 import { useGym } from '@/lib/gym';
@@ -25,7 +25,7 @@ export default function BenchmarkScreen() {
   const chart = data && benchmarkChart(data.attempts, data.repsPerRound);
   return (
     <Screen refreshing={query.refreshing} onRefresh={() => void query.refresh()}>
-      <ErrorNotice error={query.error} action={<Button label="Try again" variant="secondary" onPress={() => void query.reload()} />} />
+      <QueryError query={query} />
       {data && !best ? <Empty title={`No ${data.benchmark.name} logged`}>Log your result the next time it is the workout of the day.</Empty> : null}
       {data && best ? (
         <>

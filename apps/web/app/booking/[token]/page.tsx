@@ -1,7 +1,7 @@
 'use client';
 
 import { useParams } from 'next/navigation';
-import { appointmentWhen, BookingStatus } from '@/components/appointments';
+import { appointmentWhen, BookingStatus } from '@/components/appointment-words';
 import { api, failure, type GuestAppointment } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
@@ -17,7 +17,9 @@ export default function GuestBookingPage() {
   const a = load.data;
   if (!a) {
     return (
-      <AuthFrame title={load.error ? 'Booking not found' : 'Your booking'}>{load.error ? <ErrorNote>{load.error}</ErrorNote> : <Loading />}</AuthFrame>
+      <AuthFrame title={load.error ? 'Booking not found' : 'Your booking'}>
+        {load.error ? <ErrorNote>{load.error}</ErrorNote> : <Loading askAhead={`/v1/public/appointments/${token}`} />}
+      </AuthFrame>
     );
   }
   const heading = { booked: 'You are booked', completed: 'Thanks for coming', canceled: 'This booking is canceled', no_show: 'We missed you' }[a.status];

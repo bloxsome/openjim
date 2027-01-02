@@ -1,5 +1,5 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
-import { bareAddress, WebhookVerificationError, type EmailEvent, type MessagingWebhookRequest } from '@openjim/provider-kit';
+import { createHmac } from 'node:crypto';
+import { bareAddress, headerOf, sameSignature, WebhookVerificationError, type EmailEvent, type MessagingWebhookRequest } from '@openjim/provider-kit';
 import { record } from './json.js';
 
 /** Tag that carries OpenJim's message id through Resend and back in webhooks. */
@@ -10,29 +10,19 @@ export const WEBHOOK_SECRET_PATTERN = /^whsec_[A-Za-z0-9+/]+={0,2}$/;
 
 const TOLERANCE_SECONDS = 5 * 60;
 
-function header(headers: MessagingWebhookRequest['headers'], name: string): string {
-  const value = Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1];
-  return (Array.isArray(value) ? value.join(' ') : value) ?? '';
-}
-
 /** Resend signs webhooks with Svix. Throws WebhookVerificationError unless the request is authentic and recent. */
 export function verifySignature(request: Pick<MessagingWebhookRequest, 'headers' | 'rawBody'>, secret: string): void {
   if (!WEBHOOK_SECRET_PATTERN.test(secret)) throw new WebhookVerificationError();
-  const id = header(request.headers, 'svix-id');
-  const timestamp = header(request.headers, 'svix-timestamp');
-  const signatures = header(request.headers, 'svix-signature');
+  const id = headerOf(request.headers, 'svix-id');
+  const timestamp = headerOf(request.headers, 'svix-timestamp') ?? '';
+  const signatures = headerOf(request.headers, 'svix-signature');
   if (!id || !signatures || !/^\d{1,12}$/.test(timestamp)) throw new WebhookVerificationError();
   if (Math.abs(Date.now() / 1000 - Number(timestamp)) > TOLERANCE_SECONDS) throw new WebhookVerificationError();
 
   const key = Buffer.from(secret.slice('whsec_'.length), 'base64');
-  const expected = Buffer.from(createHmac('sha256', key).update(`${id}.${timestamp}.`).update(request.rawBody).digest('base64'));
+  const expected = createHmac('sha256', key).update(`${id}.${timestamp}.`).update(request.rawBody).digest('base64');
   // Several signatures are sent while a secret is being rotated.
-  const valid = signatures.split(' ').some((entry) => {
-    if (!entry.startsWith('v1,')) return false;
-    const given = Buffer.from(entry.slice('v1,'.length));
-    return given.length === expected.length && timingSafeEqual(given, expected);
-  });
-  if (!valid) throw new WebhookVerificationError();
+  if (!signatures.split(' ').some((entry) => sameSignature(entry, `v1,${expected}`))) throw new WebhookVerificationError();
 }
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);

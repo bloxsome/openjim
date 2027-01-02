@@ -15,8 +15,9 @@ import { ProviderForm } from '@/components/provider-form';
 import { TaxRatesCard } from '@/components/tax-rates';
 import { browserZone, text } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
+import { useLocations } from '@/lib/locations';
 import { useStaff } from '@/lib/session';
-import { Button, Card, ErrorNote, Field, Form, Loading, Modal, Notice, PageHeader } from '../../ui';
+import { Button, Card, ErrorNote, Field, Form, LoadState, Modal, Notice, PageHeader } from '../../ui';
 import { RolesCard } from './roles';
 import { StaffCard } from './staff';
 
@@ -151,7 +152,7 @@ function LocationsCard() {
   const { orgId, can, reloadMe } = useStaff();
   const manage = can('location.manage');
   const [editing, setEditing] = useState<Location>();
-  const locations = useLoad<Location[]>(() => api.GET('/v1/orgs/{orgId}/locations', { params: { path: { orgId } } }), [orgId]);
+  const locations = useLocations();
   const saved = () => {
     locations.reload();
     // The first location's zone is the gym's.
@@ -160,8 +161,7 @@ function LocationsCard() {
 
   return (
     <Card title="Locations">
-      <ErrorNote>{locations.error}</ErrorNote>
-      {!locations.data && !locations.error && <Loading />}
+      <LoadState of={locations} />
       {locations.data?.length === 0 && (
         <p className="mb-4 text-sm text-muted">No locations yet. {manage ? 'Add your first one below: classes are scheduled at a location.' : 'Ask an admin to add one.'}</p>
       )}
@@ -268,8 +268,7 @@ function ProviderCard() {
 
   return (
     <Card title="Payment provider">
-      <ErrorNote>{providers.error}</ErrorNote>
-      {!providers.data && !providers.error && <Loading />}
+      <LoadState of={providers} />
       {providers.data && (
         <ProviderForm
           providers={providers.data}
