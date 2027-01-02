@@ -268,6 +268,11 @@ test('on a phone the cart is one tap away', async ({ owner, gym }) => {
   await shop(gym);
   await owner.setViewportSize(PHONE);
   await owner.goto('/till');
+  // Also before the price is there, without which the cart is short.
+  await owner.route(apiPath('/orgs/*/till/quote'), async (route) => {
+    await new Promise((done) => setTimeout(done, 800));
+    await route.continue();
+  });
   await key(owner, 'Water').click();
   await owner.getByRole('link', { name: 'Go to the cart (1)' }).click();
   await expect(pay(owner, 'Take $2.50 in cash')).toBeInViewport();
