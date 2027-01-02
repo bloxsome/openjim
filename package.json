@@ -21,6 +21,8 @@
     "coverage": "vitest run --coverage",
     "lint": "oxlint",
     "e2e": "pnpm --filter @openjim/e2e e2e",
+    "e2e:cloudflare": "pnpm --filter @openjim/e2e e2e:cloudflare",
+    "build:cloudflare": "pnpm --filter @openjim/cloudflare build:cloudflare",
     "dev": "turbo run dev --parallel",
     "db:up": "docker compose up -d postgres",
     "db:migrate": "pnpm --filter @openjim/server db:migrate",

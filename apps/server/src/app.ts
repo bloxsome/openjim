@@ -76,15 +76,20 @@ export interface AppDeps {
   limitGuesses: GuessLimit;
 }
 
+/** Where log lines go instead of the standard output. */
+export interface LogTo {
+  write(line: string): void;
+}
+
 /** Browsers must take the declared type of an answer for its type. */
 const NO_GUESSING = { 'x-content-type-options': 'nosniff' };
 
-export async function buildApp(deps: Pick<AppDeps, 'config' | 'db' | 'payments'> & Partial<Pick<AppDeps, 'credentials' | 'commerce' | 'messaging' | 'messenger'>>): Promise<FastifyInstance> {
+export async function buildApp(deps: Pick<AppDeps, 'config' | 'db' | 'payments'> & Partial<Pick<AppDeps, 'credentials' | 'commerce' | 'messaging' | 'messenger'>> & { logTo?: LogTo | undefined }): Promise<FastifyInstance> {
   const { config, db } = deps;
   const quiet = { info: () => {}, error: () => {} };
   const messaging = deps.messaging ?? new MessagingRegistry();
   const app = Fastify({
-    logger: config.env === 'test' ? false : { level: config.logLevel, serializers: { err: (err: unknown) => serializeError(err), req: serializeRequest } },
+    logger: config.env === 'test' ? false : { level: config.logLevel, serializers: { err: (err: unknown) => serializeError(err), req: serializeRequest }, ...(deps.logTo ? { stream: deps.logTo } : {}) },
     // An address that cannot be decoded is refused before any hook runs.
     frameworkErrors: (err, _req, reply: FastifyReply) => {
       void reply.code(err.statusCode ?? 500).headers(NO_GUESSING).send({ error: { code: 'bad_request', message: err.message } });

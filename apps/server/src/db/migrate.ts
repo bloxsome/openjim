@@ -3,12 +3,24 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import pg from 'pg';
 
-const MIGRATIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), 'migrations');
 // Arbitrary constant; serializes concurrent migrators (e.g. several replicas starting).
 const LOCK_KEY = 7_265_101;
 
-/** Apply pending SQL migrations in file-name order. Each runs in its own transaction. */
-export async function migrate(databaseUrl: string, log: (msg: string) => void = () => {}): Promise<string[]> {
+/** What each migration does, by file name. */
+export type Migrations = Record<string, string>;
+
+export async function readMigrations(): Promise<Migrations> {
+  const dir = join(dirname(fileURLToPath(import.meta.url)), 'migrations');
+  const files = (await readdir(dir)).filter((f) => f.endsWith('.sql'));
+  return Object.fromEntries(await Promise.all(files.map(async (f) => [f, await readFile(join(dir, f), 'utf8')] as const)));
+}
+
+/**
+ * Apply pending SQL migrations in file-name order. Each runs in its own transaction.
+ * `migrations` is for a server without files, which has them built in.
+ */
+export async function migrate(databaseUrl: string, log: (msg: string) => void = () => {}, migrations?: Migrations): Promise<string[]> {
+  const all = migrations ?? (await readMigrations());
   const client = new pg.Client({ connectionString: databaseUrl });
   await client.connect();
   const applied: string[] = [];
@@ -18,13 +30,11 @@ export async function migrate(databaseUrl: string, log: (msg: string) => void = 
       'create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())',
     );
     const done = new Set((await client.query<{ name: string }>('select name from schema_migrations')).rows.map((r) => r.name));
-    const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith('.sql')).sort();
-    for (const file of files) {
+    for (const file of Object.keys(all).sort()) {
       if (done.has(file)) continue;
-      const body = await readFile(join(MIGRATIONS_DIR, file), 'utf8');
       try {
         await client.query('begin');
-        await client.query(body);
+        await client.query(all[file]!);
         await client.query('insert into schema_migrations (name) values ($1)', [file]);
         await client.query('commit');
       } catch (err) {

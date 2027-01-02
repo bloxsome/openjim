@@ -15,18 +15,16 @@ const SHOWN = 10;
 /** Today's workout for a television in the gym. It keeps itself up to date and moves on to the next day by itself. */
 export default function WorkoutDisplayPage() {
   const [ids, setIds] = useState<{ orgId: string; programId: string }>();
-  const [tick, setTick] = useState(0);
   const [boards, setBoards] = useState(true);
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     setIds({ orgId: query.get('org') ?? '', programId: query.get('program') ?? '' });
-    const timer = setInterval(() => setTick((t) => t + 1), REFRESH_MS);
-    return () => clearInterval(timer);
   }, []);
   const display = useLoad<WorkoutDisplay>(
     ids ? () => api.GET('/v1/orgs/{orgId}/workout-display', { params: { path: { orgId: ids.orgId }, query: { programId: ids.programId } } }) : null,
-    [ids, tick],
+    [ids],
   );
+  usePoll(!!ids, display, REFRESH_MS);
   const org = useLoad<Org>(ids ? () => api.GET('/v1/orgs/{orgId}', { params: { path: { orgId: ids.orgId } } }) : null, [ids]);
   // A dropped connection should not blank the screen in the middle of a class.
   const [shown, setShown] = useState<WorkoutDisplay>();

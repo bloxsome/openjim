@@ -3,7 +3,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { PgBoss } from 'pg-boss';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createDatabase, type Database } from './db/client.js';
-import { orgs } from './db/schema.js';
+import { messages, orgs } from './db/schema.js';
 import { emit } from './events/outbox.js';
 import type { EventSubscriber } from './events/subscribers.js';
 import type { JobDeps } from './jobs/index.js';
@@ -212,6 +212,68 @@ describe('worker', () => {
     release();
     await stopping;
     expect({ running, most, rounds }).toEqual({ running: 0, most: 1, rounds: 3 });
+  }, 30_000);
+
+  it('says when everything is done, and when something is due again', async () => {
+    const received: string[] = [];
+    let release = () => {};
+    const subscriber = collector(received);
+    const { handle } = subscriber;
+    subscriber.handle = async (event) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      await handle(event);
+    };
+    const worker = await start({ subscribers: [subscriber] });
+    expect(await worker.settle()).toEqual({ busy: false });
+
+    // Being handled is not done.
+    await rename('Slow');
+    expect((await worker.settle()).busy).toBe(true);
+    expect(await waiting()).toBe(0);
+    await expect.poll(() => (release(), received), soon).toEqual(['Slow']);
+    await expect.poll(async () => (await worker.settle()).busy, soon).toBe(false);
+
+    const message = (sendAfter: Date) => ({ orgId, channel: 'email' as const, category: 'transactional' as const, recipient: 'a@example.com', subject: 'x', bodyText: 'x', idempotencyKey: unique(), sendAfter });
+    // Long overdue and still there: nobody here sends it, so there is no point in waiting for it.
+    await db.system.insert(messages).values(message(new Date(Date.now() - 3_600_000)));
+    expect(await worker.settle()).toEqual({ busy: false });
+    const at = new Date(Date.now() + 3_600_000);
+    await db.system.insert(messages).values(message(at));
+    expect(await worker.settle()).toEqual({ busy: false, nextAt: at });
+    await db.system.delete(messages);
+  }, 30_000);
+
+  it('comes back for an event that failed', async () => {
+    const worker = await start({
+      subscribers: [
+        collector([], () => {
+          throw new Error('not now');
+        }),
+      ],
+    });
+    // Its first retry is seconds away; a later one is due in minutes.
+    await rename('Again');
+    await worker.relayNow();
+    await expect.poll(() => log.error.mock.calls.length, soon).toBeGreaterThan(0);
+    await db.pool.query("update pgboss.job set start_after = now() + interval '10 minutes' where state = 'retry'");
+    const { busy, nextAt } = await worker.settle();
+    expect(busy).toBe(false);
+    expect(nextAt!.getTime() - Date.now()).toBeGreaterThan(9 * 60_000);
+    await db.pool.query("delete from pgboss.job where state = 'retry'");
+  }, 30_000);
+
+  it('catches up once on a timed job whose times passed while no worker ran', async () => {
+    const run = vi.fn(async () => undefined);
+    const jobs = [{ name: `test-${unique()}`, cron: '*/5 * * * *', run }];
+    const jobDeps = { db } as JobDeps;
+    await (await start({ jobs, jobDeps })).stop();
+    workers = [];
+    run.mockClear();
+    await db.pool.query("update pgboss.version set cron_on = now() - interval '3 hours'");
+    await db.pool.query("update pgboss.schedule set created_on = now() - interval '1 day', sent_on = now() - interval '3 hours'");
+    const worker = await start({ jobs, jobDeps });
+    await expect.poll(async () => (await worker.settle()).busy, soon).toBe(false);
+    expect(run).toHaveBeenCalledTimes(1);
   }, 30_000);
 
   it('runs scheduled jobs from the queue', async () => {

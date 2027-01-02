@@ -1,0 +1,20 @@
+{
+  "name": "@openjim/cloudflare",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "build:cloudflare": "./build.sh",
+    "preview": "wrangler dev",
+    "deploy": "cf deploy",
+    "deploy:check": "cf build && cf deploy --prebuilt --dry-run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@opennextjs/cloudflare": "^1.21.2",
+    "cf": "1.1.0",
+    "tslib": "^2.9.1",
+    "wrangler": "^4.177.0"
+  }
+}

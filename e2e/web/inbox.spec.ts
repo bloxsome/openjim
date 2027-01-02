@@ -260,3 +260,26 @@ test('on a phone the list and a conversation take turns, and both fit', async ({
   await owner.getByRole('link', { name: '← Inbox' }).click();
   await expect(owner.getByRole('list', { name: 'Conversations' })).toBeVisible();
 });
+
+test('a tab nobody sees asks for nothing, and reads at once when it is looked at again', async ({ owner }) => {
+  await owner.clock.install();
+  await owner.goto('/inbox');
+  await expect(owner.getByText('Nothing to answer')).toBeVisible();
+  const show = (state: 'visible' | 'hidden') =>
+    owner.evaluate((now) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: now });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+  let reads = 0;
+  owner.on('request', (request) => (reads += request.url().includes('/v1/') ? 1 : 0));
+
+  await owner.clock.runFor(11_000);
+  await expect.poll(() => reads).toBeGreaterThan(0);
+  await show('hidden');
+  await owner.waitForLoadState('networkidle');
+  reads = 0;
+  await owner.clock.runFor(120_000);
+  expect(reads).toBe(0);
+  await show('visible');
+  await expect.poll(() => reads).toBeGreaterThan(0);
+});
